@@ -8,10 +8,7 @@ begin
     or p_command->>'type' not in ('createTask','completeTask') then raise exception 'INVALID_HISTORY_FIXTURE'; end if;
   v_now:=(p_occurred_on + time '12:00') at time zone 'Asia/Shanghai';
   v_command:=case when p_command->>'type'='createTask' then jsonb_set(p_command,'{plannedOn}',to_jsonb(v_today)) else p_command end;
-  if to_regprocedure('public.adventure_create_task(uuid,text,bigint,jsonb)') is null then
-    -- Historical four-table runner.
-    v_result:=public.adventure_planning_command(p_owner,p_request_id,p_expected_version,v_command);
-  elsif p_command->>'type'='createTask' then
+  if p_command->>'type'='createTask' then
     v_result:=public.adventure_create_task(p_owner,p_request_id,p_expected_version,v_command-'type');
   else
     v_result:=public.adventure_complete_task(p_owner,p_request_id,p_expected_version,v_command-'type');
