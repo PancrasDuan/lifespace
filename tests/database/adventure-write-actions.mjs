@@ -6,6 +6,12 @@ export async function verifyWriteRollback({ client, actions, previousFunctions, 
   const created = await command(client, owner, 'p1-rollback-create', 0, create)
   const complete = { type: 'completeTask', id: created.result.entityId }
   const completed = await command(client, owner, 'p1-rollback-complete', 1, complete)
+  const parent = await command(client, owner, 'p1-rollback-parent', completed.version, { type: 'createRecurringTask', title: 'P1 周期回退对账', description: '', periodType: 'week', startOn: today, requiredCount: 1, destination: '', today })
+  const record = { type: 'recordRecurringCompletion', id: parent.result.entityId, today }
+  const recorded = await command(client, owner, 'p1-rollback-record', parent.version, record)
+  const recurringFacts = async () => (await client.query(`select a.total_xp::integer as xp,p.completed_periods::integer as periods
+    from public.adventure_accounts a join public.adventure_recurring_tasks p using(owner_id) where a.owner_id=$1 and p.id=$2`, [owner, parent.result.entityId])).rows[0]
+  assert.deepEqual(await recurringFacts(), { xp: 2, periods: 1 })
   const before = await facts(client)
   // Exact new functions from this reviewed migration, no CASCADE or table changes.
   const newNames = [...actions.matchAll(/create function public\.(adventure_[a-z_]+)\(/g)].map(match => match[1])
@@ -25,13 +31,18 @@ export async function verifyWriteRollback({ client, actions, previousFunctions, 
   assert.deepEqual(await facts(client), before)
   const oldWrite = async (id, version, value) => (await client.query('select public.adventure_planning_command($1,$2,$3,$4) r', [owner,id,version,value])).rows[0].r
   assert.deepEqual(await oldWrite('p1-rollback-complete', 0, complete), completed)
+  assert.deepEqual(await oldWrite('p1-rollback-record', 0, record), recorded)
   assert.deepEqual(await facts(client), before)
   const cancel = { type: 'cancelTaskCompletion', completionId: completed.result.completionId }
-  const cancelled = await oldWrite('p1-rollback-cancel', completed.version, cancel)
+  const cancelled = await oldWrite('p1-rollback-cancel', recorded.version, cancel)
+  const cancelRecurring = { type: 'cancelRecurringCompletion', completionId: recorded.result.completionId, today }
+  const cancelledRecurring = await oldWrite('p1-rollback-cancel-recurring', cancelled.version, cancelRecurring)
+  assert.deepEqual(await recurringFacts(), { xp: 0, periods: 0 })
   const after = await facts(client)
   await client.query(actions)
   assert.deepEqual(await facts(client), after)
   assert.deepEqual(await command(client, owner, 'p1-rollback-cancel', 0, cancel), cancelled)
+  assert.deepEqual(await command(client, owner, 'p1-rollback-cancel-recurring', 0, cancelRecurring), cancelledRecurring)
   assert.deepEqual(await facts(client), after)
   console.log('PASS: function-only rollback and re-upgrade retain new facts and bidirectional original receipts')
 }

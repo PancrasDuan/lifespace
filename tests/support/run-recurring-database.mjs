@@ -112,6 +112,10 @@ try {
     'tasks',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_tasks t),
     'events',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_events t),
     'parents',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_recurring_tasks t)) r`)).rows[0].r
+  const recurringOwner = crypto.randomUUID()
+  const oldParent = await command(upgrade, recurringOwner, 'old-recurring-create', 0, { type: 'createRecurringTask', title: '切换前周期', description: '', periodType: 'week', startOn: today, requiredCount: 1, destination: '', today })
+  const oldRecurringCommand = { type: 'recordRecurringCompletion', id: oldParent.result.entityId, today }
+  const oldRecurringReceipt = await command(upgrade, recurringOwner, 'old-recurring-complete', oldParent.version, oldRecurringCommand)
   const beforeActions = await currentFacts(upgrade)
   const previousFunctions = (await fresh.query(`select pg_get_functiondef(oid) definition,oid::regprocedure::text signature from pg_proc
     where pronamespace='public'::regnamespace and proname in ('adventure_planning_command','adventure_task_apply','adventure_goal_apply','adventure_lifecycle_apply','adventure_recurring_apply')`)).rows
@@ -131,6 +135,8 @@ try {
     return (await c.query(`select public.${rpc}($1,$2,$3,$4) r`, [owner,id,version,payload])).rows[0].r
   }
   assert.deepEqual(await command(upgrade, owner, 'old-complete-task', 0, oldFixture.envelope.command), historicalReceipt)
+  assert.deepEqual(await command(upgrade, recurringOwner, 'old-recurring-complete', 0, oldRecurringCommand), oldRecurringReceipt)
+  assert.deepEqual((await upgrade.query('select public.adventure_receipt_lookup($1,$2,$3) r', [recurringOwner, 'old-recurring-complete', oldRecurringCommand])).rows[0].r, oldRecurringReceipt)
   assert.deepEqual(await currentFacts(upgrade), beforeActions)
   await assert.rejects(upgrade.query(actions), /already exists/)
   await upgrade.query('rollback')
@@ -183,7 +189,7 @@ try {
   console.log(`PASS: real RPC + Worker HTTP ${result.numPassedTests} tests, 0 skipped`)
   if (process.argv.includes('--browser')) {
     const browserReport = join(root, '.cache/recurring-browser-report.json')
-    run(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', 'adventure-recurring-database.spec.ts', 'adventure-recovery-database.spec.ts', '--reporter=json', '--output=.cache/recurring-browser-results'], {
+    run(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', 'adventure-recurring-database.spec.ts', 'adventure-recovery-database.spec.ts', 'adventure-client-version-database.spec.ts', '--reporter=json', '--output=.cache/recurring-browser-results'], {
       env: { ...env, ADVENTURE_LOCAL_RPC_URL: url, PLAYWRIGHT_PORT: process.env.PLAYWRIGHT_PORT || '5231', PLAYWRIGHT_JSON_OUTPUT_FILE: browserReport }, stdio: 'inherit',
     })
     const browser = JSON.parse(await readFile(browserReport, 'utf8'))

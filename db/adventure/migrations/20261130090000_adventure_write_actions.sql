@@ -645,6 +645,41 @@ begin
       or not has_function_privilege('service_role',oid,'EXECUTE') or has_function_privilege('service_role',oid,'EXECUTE WITH GRANT OPTION')
       or not exists(select 1 from unnest(proconfig) config where config in ('search_path=""','search_path='))))
     then raise exception 'ADVENTURE_WRITE_CONTRACT_UNSAFE'; end if;
+
+  -- The replaced write functions must not leave callers or weaken the existing
+  -- five-table permission and uniqueness boundary on the migration target.
+  if exists(select 1 from pg_proc p where ((p.pronamespace='public'::regnamespace and p.proname like 'adventure\_%' escape '\')
+      or p.pronamespace='adventure_private'::regnamespace) and
+      (p.prosrc ~ 'adventure_(planning_command|task_apply|goal_apply|lifecycle_apply|recurring_apply)\M'
+        or p.prosecdef or not exists(select 1 from unnest(coalesce(p.proconfig,array[]::text[])) config where config in ('search_path=""','search_path='))
+        or not has_function_privilege('service_role',p.oid,'EXECUTE')
+        or exists(select 1 from pg_roles r where
+          ((pg_has_role('anon',r.oid,'MEMBER') or pg_has_role('authenticated',r.oid,'MEMBER')) and has_function_privilege(r.oid,p.oid,'EXECUTE'))
+          or (pg_has_role('service_role',r.oid,'MEMBER') and has_function_privilege(r.oid,p.oid,'EXECUTE WITH GRANT OPTION')))))
+    or not has_schema_privilege('service_role','adventure_private','USAGE')
+    or exists(select 1 from pg_roles r where
+      ((pg_has_role('anon',r.oid,'MEMBER') or pg_has_role('authenticated',r.oid,'MEMBER')) and
+        (has_schema_privilege(r.oid,'adventure_private','USAGE') or r.rolsuper or r.rolbypassrls))
+      or (pg_has_role('service_role',r.oid,'MEMBER') and has_schema_privilege(r.oid,'adventure_private','CREATE')))
+    then raise exception 'ADVENTURE_WRITE_CONTRACT_UNSAFE'; end if;
+
+  foreach n in array array['adventure_accounts','adventure_goals','adventure_tasks','adventure_events','adventure_recurring_tasks'] loop
+    f:=to_regclass('public.'||n);
+    if f is null or not exists(select 1 from pg_class where oid=f and relkind='r' and relrowsecurity and not relforcerowsecurity)
+      or exists(select 1 from unnest(array['SELECT','INSERT','UPDATE']) privilege where not has_table_privilege('service_role',f,privilege))
+      or exists(select 1 from pg_roles r where
+        ((pg_has_role('anon',r.oid,'MEMBER') or pg_has_role('authenticated',r.oid,'MEMBER')) and
+          (has_table_privilege(r.oid,f,'select,insert,update,delete,truncate,references,trigger') or has_any_column_privilege(r.oid,f,'select,insert,update,references')))
+        or (pg_has_role('service_role',r.oid,'MEMBER') and
+          (has_table_privilege(r.oid,f,'delete,truncate,references,trigger,select with grant option,insert with grant option,update with grant option')
+            or has_any_column_privilege(r.oid,f,'references,select with grant option,insert with grant option,update with grant option'))))
+      then raise exception 'ADVENTURE_WRITE_TABLE_BOUNDARY'; end if;
+  end loop;
+  foreach n in array array['adventure_recurring_goal','adventure_recurring_start','adventure_recurring_end','adventure_child_parent','adventure_recurring_completions','adventure_event_request','adventure_one_valid_completion'] loop
+    if not exists(select 1 from pg_index where indexrelid=to_regclass('public.'||n) and indisvalid and indisready
+      and (n not in ('adventure_event_request','adventure_one_valid_completion') or indisunique))
+      then raise exception 'ADVENTURE_WRITE_INDEX_BOUNDARY'; end if;
+  end loop;
 end $$;
 notify pgrst,'reload schema';
 commit;

@@ -133,6 +133,17 @@ export async function verifyRecurring({client:c,connect,command,today,assert}) {
   assert.deepEqual(replays[0],replays[1]);revision++
   assert.equal((await parent(q)).effectiveChildren,1)
  })
+ await test('account lock times out without changing facts or issuing a receipt',async()=>{
+  const q=(await create(1)).result.entityId
+  const blocker=await connect(),waiting=await connect(),before=await state()
+  await blocker.query('begin')
+  try {
+   await blocker.query('select * from public.adventure_accounts where owner_id=$1 for update',[owner])
+   await assert.rejects(command(waiting,owner,'lock-timeout-record',revision,{type:'recordRecurringCompletion',id:q,today}),{code:'55P03'})
+   assert.deepEqual(await state(),before)
+  } finally {await blocker.query('rollback')}
+  assert.equal((await parent(q)).effectiveChildren,0)
+ })
  // A real SQL clock seam exists only in this disposable database. Production
  // still uses clock_timestamp() after its account lock, with no time parameter.
  await c.query('create table public.adventure_test_clock_value(t timestamptz not null)')

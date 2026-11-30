@@ -86,7 +86,11 @@ function RecurringDetail({ view, workspace, blocked, readBlocked, action, confir
     return <><h3>{parent.title}</h3><p className="recurring-confirm-copy">{view.type === 'end' ? '结束后不可恢复，已有记录保留。' : '删除此任务？'}</p>
       {view.type === 'end' && parent.currentPeriod && <p className="recurring-hint">本期 {parent.currentPeriod.completed}/{parent.currentPeriod.required} · 已完成 {parent.completedPeriods} 期</p>}
       {!ready && !blocked && <button type="button" onClick={() => { void refresh(command) }}>重新预览</button>}
-      <div className="adventure-form-footer"><button type="button" autoFocus data-initial-focus="" onClick={close}>取消</button><button type="button" className="recurring-danger" disabled={blocked || !ready || !capability.allowed} title={capability.reason} onClick={() => { void confirmation.confirm(command, close) }}>{view.type === 'end' ? '确认结束' : '确认删除'}</button></div></>
+      <div className="adventure-form-footer"><button type="button" autoFocus data-initial-focus="" onClick={close}>取消</button><button type="button" className="recurring-danger" disabled={blocked || !ready || !capability.allowed} title={capability.reason} onClick={() => {
+        const payload = { id: parentId, today: workspace.today }
+        if (view.type === 'end') void confirmation.endRecurringTask(payload, close)
+        else void confirmation.deleteRecurringTask(payload, close)
+      }}>{view.type === 'end' ? '确认结束' : '确认删除'}</button></div></>
   }
   if (child) {
     const snapshot = child.snapshot

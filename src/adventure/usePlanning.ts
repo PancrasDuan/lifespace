@@ -3,7 +3,7 @@ import { useVerifiedIdentity } from '../auth/identity'
 import { planningEnvelopeSchema, type PlanningCommand, type PlanningPage, type PlanningPreview, type PlanningQuery } from '../shared/adventure-planning'
 import { canRetryPlanningEnvelope, type StoredPlanningEnvelope } from '../shared/adventure-recovery'
 import { planningApi, PlanningError, sendPendingPlanningOperation } from './planning-api'
-import type { ActivePlanningEnvelope, PlanningActions } from '../shared/adventure-actions'
+import type { ActionPayload, ActivePlanningEnvelope, PlanningActions } from '../shared/adventure-actions'
 import { readTerminalPreference } from './planning-preferences'
 import { clearPending, PendingBusyError, readPending, savePending, watchPending, withPendingLock } from './pending-command'
 
@@ -31,7 +31,11 @@ export type PendingReviewState = { envelope: StoredPlanningEnvelope; reason: str
 export type PlanningConfirmation = {
   preview?: PlanningPreview; stale: boolean; blocked: boolean;
   refresh: (command?: ConfirmationCommand, ready?: () => void) => Promise<void>;
-  confirm: (command: ConfirmationCommand, saved: () => void) => Promise<void>;
+  achieveGoal: (payload: ActionPayload<'achieveGoal'>, saved: () => void) => Promise<void>;
+  endGoal: (payload: ActionPayload<'endGoal'>, saved: () => void) => Promise<void>;
+  deleteTask: (payload: ActionPayload<'deleteTask'>, saved: () => void) => Promise<void>;
+  endRecurringTask: (payload: ActionPayload<'endRecurringTask'>, saved: () => void) => Promise<void>;
+  deleteRecurringTask: (payload: ActionPayload<'deleteRecurringTask'>, saved: () => void) => Promise<void>;
   invalidate: () => void;
 }
 
@@ -373,25 +377,25 @@ export function usePlanning(enabled = true) {
   const confirmation: PlanningConfirmation = {
     preview: confirmationPreview?.value,
     stale: !confirmationPreview || confirmationPreview.value.version !== data?.version,
-    blocked, refresh: preview, confirm, invalidate: invalidateConfirmation,
+    blocked, refresh: preview, invalidate: invalidateConfirmation,
+    achieveGoal: (payload, saved) => confirm({ type: 'achieveGoal', ...payload }, saved),
+    endGoal: (payload, saved) => confirm({ type: 'endGoal', ...payload }, saved),
+    deleteTask: (payload, saved) => confirm({ type: 'deleteTask', ...payload }, saved),
+    endRecurringTask: (payload, saved) => confirm({ type: 'endRecurringTask', ...payload }, saved),
+    deleteRecurringTask: (payload, saved) => confirm({ type: 'deleteRecurringTask', ...payload }, saved),
   }
-  const actions: PlanningActions = {
+  const actions: Omit<PlanningActions, 'achieveGoal' | 'endGoal' | 'deleteTask' | 'endRecurringTask' | 'deleteRecurringTask'> = {
     createGoal: (payload, version) => command({ type: 'createGoal', ...payload }, version),
     editGoal: (payload, version) => command({ type: 'editGoal', ...payload }, version),
     reorderGoals: (payload, version) => command({ type: 'reorderGoals', ...payload }, version),
-    achieveGoal: (payload, version) => command({ type: 'achieveGoal', ...payload }, version),
-    endGoal: (payload, version) => command({ type: 'endGoal', ...payload }, version),
     createTask: (payload, version) => command({ type: 'createTask', ...payload }, version),
     editTask: (payload, version) => command({ type: 'editTask', ...payload }, version),
     completeTask: (payload, version) => command({ type: 'completeTask', ...payload }, version),
     cancelTaskCompletion: (payload, version) => command({ type: 'cancelTaskCompletion', ...payload }, version),
-    deleteTask: (payload, version) => command({ type: 'deleteTask', ...payload }, version),
     createRecurringTask: (payload, version) => command({ type: 'createRecurringTask', ...payload }, version),
     editRecurringTask: (payload, version) => command({ type: 'editRecurringTask', ...payload }, version),
     recordRecurringCompletion: (payload, version) => command({ type: 'recordRecurringCompletion', ...payload }, version),
     cancelRecurringCompletion: (payload, version) => command({ type: 'cancelRecurringCompletion', ...payload }, version),
-    endRecurringTask: (payload, version) => command({ type: 'endRecurringTask', ...payload }, version),
-    deleteRecurringTask: (payload, version) => command({ type: 'deleteRecurringTask', ...payload }, version),
   }
   return { dateChanged, refreshDate: async () => { if (await load()) setDateChanged(false) }, lastAchievement, clearGoal, canLoad, data, busy, blocked, readBlocked, storageReady, recoveryLabel: pending.current && canRetryPlanningEnvelope(pending.current) ? '安全重试同一次操作' : '确认上次操作结果', error, clearError, notice, clearNotice, uncertain, readRequired, actions, load, confirmation, recover, pendingReview, reviewPending }
 }
