@@ -1,3 +1,4 @@
+import { adventureWriteRoute } from '../support/adventure-actions'
 import { openRecordActions } from './adventure-record-helpers'
 import { test, expect } from './authenticated-test'
 import { allowed, later, planningFixture, withGoal } from './adventure-fixture'
@@ -17,7 +18,7 @@ test('提交尚未完成时，所有成长入口禁用，不会提前读取旧�
   let release!: () => void, started!: () => void
   const held = new Promise<void>(resolve => { release = resolve })
   const seen = new Promise<void>(resolve => { started = resolve })
-  await context.route('**/api/adventure/commands', async route => { started(); await held; await route.fallback() })
+  await context.route(adventureWriteRoute, async route => { started(); await held; await route.fallback() })
   await page.goto('/adventure')
   await openRecordActions(page.getByRole('article', { name: '任务：待提交行动', exact: true }))
   await page.getByRole('article', { name: '任务：待提交行动', exact: true }).getByRole('button', { name: '完成', exact: true }).click()

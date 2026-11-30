@@ -122,12 +122,12 @@ export async function previewPlanning(c: PlanningContext) {
   return c.json(await rpc(c, 'adventure_planning_preview', { p_expected_version: value.expectedVersion, p_command: value.command }, planningPreviewSchema))
 }
 
-export async function commandPlanning(c: PlanningContext) {
+export async function writePlanningAction(c: PlanningContext, action: { rpc: string; body: z.ZodType<{ requestId: string; expectedVersion: number }> }) {
   if (c.req.header(adventureClientVersionHeader) !== adventureClientVersion)
     throw oldClientUnavailable()
-  const value = await input(c, storedPlanningEnvelopeSchema)
-  return c.json(await rpc(c, 'adventure_planning_command', {
-    p_request_id: value.requestId, p_expected_version: value.expectedVersion, p_command: value.command,
+  const { requestId, expectedVersion, ...payload } = await input(c, action.body)
+  return c.json(await rpc(c, action.rpc, {
+    p_request_id: requestId, p_expected_version: expectedVersion, p_payload: payload,
   }, planningReceiptSchema))
 }
 

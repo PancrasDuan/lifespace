@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Check, ListTodo } from 'lucide-react'
-import type { PlanningCommand, PlanningPage, PlanningTask, TaskRange, TaskScope } from '../shared/adventure-planning'
+import type { PlanningPage, PlanningTask, TaskRange, TaskScope } from '../shared/adventure-planning'
+import type { PlanningActions } from '../shared/adventure-actions'
 
 import { useVerifiedIdentity } from '../auth/identity'
 import { planningApi } from './planning-api'
@@ -10,9 +11,8 @@ import { PlanningCompletionOrigin } from './PlanningCompletionOrigin'
 import { PlanningProgress } from './PlanningProgress'
 import { PlanningRecord, PlanningMore } from './PlanningRecord'
 
-type Action = (command: PlanningCommand, expectedVersion?: number) => Promise<boolean>
 export function TaskForm({ task, data: workspace, action, busy, close, remove, deleteConfirmation }: {
-  task?: PlanningTask; data: PlanningPage; action: Action; busy: boolean; close: () => void; changeGoalPage: (page: number) => void; remove?: () => void; deleteConfirmation?: ReactNode
+  task?: PlanningTask; data: PlanningPage; action: Pick<PlanningActions, 'createTask' | 'editTask'>; busy: boolean; close: () => void; changeGoalPage: (page: number) => void; remove?: () => void; deleteConfirmation?: ReactNode
 }) {
   const identity = useVerifiedIdentity()
   const [candidates, setCandidates] = useState<PlanningPage>()
@@ -38,9 +38,8 @@ export function TaskForm({ task, data: workspace, action, busy, close, remove, d
   const [selectedLabel, setSelectedLabel] = useState(task?.goalTitle ?? '')
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    const command: PlanningCommand = task ? { type: 'editTask', id: task.id, title, description, plannedOn, destination }
-      : { type: 'createTask', title, description, plannedOn, destination }
-    if (await action(command)) close()
+    const payload = { title, description, plannedOn, destination }
+    if (await (task ? action.editTask({ id: task.id, ...payload }) : action.createTask(payload))) close()
   }
   // Keep this component mounted through deletion so cancelling restores its draft.
   if (deleteConfirmation) return <>{deleteConfirmation}</>

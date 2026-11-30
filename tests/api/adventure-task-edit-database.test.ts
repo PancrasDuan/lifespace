@@ -4,7 +4,7 @@ import { planningDatabase, localPlanningRpc } from '../support/planning-database
 
 const database = planningDatabase('task-edit@example.invalid')
 // Goal setup and workspace reads use the isolated RPC until #171's Worker is integrated.
-const { readFourTable: read, commandFourTable: command, request, send, envelope } = database
+const { readFourTable: read, commandFourTable: command, request, write, send, envelope } = database
 let owner: string
 
 describe.skipIf(!localPlanningRpc)('统一任务编辑的真实事务', () => {
@@ -30,14 +30,14 @@ describe.skipIf(!localPlanningRpc)('统一任务编辑的真实事务', () => {
     const before = await read(owner)
     const value = { requestId: crypto.randomUUID(), expectedVersion: before.version,
       command: { type: 'editTask', id, title: '新任务', description: '新说明', plannedOn: '2099-01-01', destination: goal } }
-    const response = await request(owner, '/api/adventure/commands', value)
+    const response = await write(owner, value)
     expect(response.status).toBe(200)
     const receipt = await response.json()
     const after = await read(owner, '?taskRange=future')
     expect(after.tasks[0]).toMatchObject({ id, title: '新任务', description: '新说明', plannedOn: '2099-01-01', goalId: goal, status: 'pending' })
     expect(after.version).toBe(before.version + 1)
     expect(after.growth).toEqual(before.growth)
-    expect(await (await request(owner, '/api/adventure/commands', value)).json()).toEqual(receipt)
+    expect(await (await write(owner, value)).json()).toEqual(receipt)
     expect(await read(owner, '?taskRange=future')).toEqual(after)
   })
   it('旧独立改期、迁移和缺少四字段的新编辑请求均不可写入', async () => {
@@ -49,8 +49,8 @@ describe.skipIf(!localPlanningRpc)('统一任务编辑的真实事务', () => {
       { type: 'migrateTask', id, destination: '' },
       { type: 'editTask', id, title: '缺少日期归属', description: '' },
     ]) {
-      const response = await request(owner, '/api/adventure/commands', { requestId: crypto.randomUUID(), expectedVersion: before.version, command: value })
-      expect(response.status).toBe(400)
+      const response = await write(owner, { requestId: crypto.randomUUID(), expectedVersion: before.version, command: value })
+      expect(response.status).toBe(value.type === 'editTask' ? 400 : 503)
       expect(await read(owner)).toEqual(before)
     }
   })
@@ -64,7 +64,7 @@ describe.skipIf(!localPlanningRpc)('统一任务编辑的真实事务', () => {
     expect(after.tasks[0]).toMatchObject({ id, title: '保留日期的新名称', plannedOn: '2020-01-01', overdue: true })
     expect(after.version).toBe(before.version + 1)
     for (const change of [{ plannedOn: '2020-01-02' }, { destination: crypto.randomUUID() }]) {
-      const response = await request(owner, '/api/adventure/commands', { requestId: crypto.randomUUID(), expectedVersion: after.version, command: { ...value, ...change } })
+      const response = await write(owner, { requestId: crypto.randomUUID(), expectedVersion: after.version, command: { ...value, ...change } })
       expect([400, 404]).toContain(response.status)
       expect(await read(owner, '?taskRange=past')).toEqual(after)
     }

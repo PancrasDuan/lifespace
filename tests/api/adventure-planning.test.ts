@@ -3,6 +3,7 @@ import app from '../../worker/index'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
 import { goalRewardSchema, planningCommandSchema } from '../../src/shared/adventure-planning'
 import { authEnv } from '../support/auth-kv'
+import { actionRequest } from '../support/adventure-actions'
 
 const owner = '00000000-0000-4000-8000-000000000054'
 const env = authEnv('planning@example.com', {
@@ -13,6 +14,10 @@ const env = authEnv('planning@example.com', {
 const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
 const token = `${encode({ alg: 'HS256' })}.${encode({ sub: owner, session_id: owner, exp: 4102444800 })}.test-signature`
 const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion }
+const postAction = (envelope: unknown) => {
+  const { path, body } = actionRequest(envelope)
+  return app.request(path, { method: 'POST', headers, body: JSON.stringify(body) }, env)
+}
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -45,15 +50,12 @@ it('命令只返回稳定回执；分页页面通过下一次查询读取', asyn
     calls.push({ path: url.pathname, body: JSON.parse(String(init.body)) })
     return Response.json({ version: 1, result: { entityId: owner, message: '已创建' } })
   })
-  const response = await app.request('/api/adventure/commands', {
-    method: 'POST', headers,
-    body: JSON.stringify({ requestId: 'planning-create-1', expectedVersion: 0, command: { type: 'createGoal', title: '健康', standards: ['标准'] } }),
-  }, env)
+  const response = await postAction({ requestId: 'planning-create-1', expectedVersion: 0, command: { type: 'createGoal', title: '健康', standards: ['标准'] } })
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual({ version: 1, result: { entityId: owner, message: '已创建' } })
-  expect(calls).toEqual([{ path: '/rest/v1/rpc/adventure_planning_command', body: {
+  expect(calls).toEqual([{ path: '/rest/v1/rpc/adventure_create_goal', body: {
     p_owner: owner, p_request_id: 'planning-create-1', p_expected_version: 0,
-    p_command: { type: 'createGoal', title: '健康', standards: ['标准'] },
+    p_payload: { title: '健康', standards: ['标准'] },
   } }])
 })
 
@@ -64,13 +66,13 @@ it('严格拒绝客户端身份、日期、经验、额外字段和本票未交�
   for (const payload of [
     { ...base, owner }, { ...base, today: '2030-01-01' }, { ...base, state: {} },
     { ...base, command: { ...base.command, xp: 500 } },
-    { ...base, command: { type: 'refresh' } },
+    { ...base, command: { ...base.command, state: 'refresh' } },
     { ...base, command: { type: 'createGoal', title: '目标', standards: [] } },
     { ...base, command: { type: 'createGoal', title: '   ', standards: ['标准'] } },
     { ...base, command: { type: 'createGoal', title: '字'.repeat(201), standards: ['标准'] } },
     { ...base, command: { type: 'createGoal', title: '目标', standards: ['字'.repeat(4001)] } },
   ]) {
-    expect((await app.request('/api/adventure/commands', { method: 'POST', headers, body: JSON.stringify(payload) }, env)).status).toBe(400)
+    expect((await postAction(payload)).status).toBe(400)
   }
   expect(upstream.mock.calls).toHaveLength(9)
 })
@@ -85,11 +87,11 @@ it('创建目标允许标签留空并过滤空白标准；空标准与超过 50 
   })
   const command = { type: 'createGoal', title: '阅读', standards: ['读完一本', ' ', '写下笔记'] }
   const envelope = { requestId: 'goal-default-1', expectedVersion: 0, command }
-  expect((await app.request('/api/adventure/commands', { method: 'POST', headers, body: JSON.stringify(envelope) }, env)).status).toBe(200)
-  expect(calls[0].body.p_command).toEqual({ ...command, standards: ['读完一本', '写下笔记'] })
+  expect((await postAction(envelope)).status).toBe(200)
+  expect(calls[0].body.p_payload).toEqual({ title: command.title, standards: ['读完一本', '写下笔记'] })
   for (const standards of [[], [' ', '\n'], Array.from({ length: 51 }, () => '标准')]) {
     const invalid = { ...envelope, requestId: 'goal-invalid-1', command: { ...command, standards } }
-    expect((await app.request('/api/adventure/commands', { method: 'POST', headers, body: JSON.stringify(invalid) }, env)).status).toBe(400)
+    expect((await postAction(invalid)).status).toBe(400)
   }
 })
 
@@ -127,8 +129,8 @@ it('限制分页、请求体和内容类型，拒绝未登录请求', async () =
   for (const query of ['page=0', 'pageSize=51', 'page=1.5', 'owner=x', 'taskRange=all', 'taskPage=0', 'taskPage=1.5', 'goalId=x', 'goalTaskPage=0', 'goalTaskPage=1.5', 'taskScope=x', 'search=' + '字'.repeat(101)])
     expect((await app.request(`/api/adventure?${query}`, { headers }, env)).status).toBe(400)
   expect((await app.request('/api/adventure', {}, env)).status).toBe(401)
-  expect((await app.request('/api/adventure/commands', { method: 'POST', headers, body: 'x'.repeat(33000) }, env)).status).toBe(400)
-  expect((await app.request('/api/adventure/commands', { method: 'POST', headers: { ...headers, 'Content-Type': 'text/plain' }, body: '{}' }, env)).status).toBe(400)
+  expect((await app.request('/api/adventure/goals/create', { method: 'POST', headers, body: 'x'.repeat(33000) }, env)).status).toBe(400)
+  expect((await app.request('/api/adventure/goals/create', { method: 'POST', headers: { ...headers, 'Content-Type': 'text/plain' }, body: '{}' }, env)).status).toBe(400)
 })
 
 it('一次性任务命令传递明确归属和执行日，取消命令定位具体完成记录', async () => {
@@ -143,17 +145,16 @@ it('一次性任务命令传递明确归属和执行日，取消命令定位具�
     { type: 'createTask', title: '行动', description: '', plannedOn: '2026-10-21', destination: '' },
     { type: 'cancelTaskCompletion', completionId: owner },
   ]) {
-    expect((await app.request('/api/adventure/commands', { method: 'POST', headers,
-      body: JSON.stringify({ requestId: 'actions-http-01', expectedVersion: 0, command }) }, env)).status).toBe(200)
-    expect(calls.at(-1)).toMatchObject({ p_owner: owner, p_command: command })
+    expect((await postAction({ requestId: 'actions-http-01', expectedVersion: 0, command })).status).toBe(200)
+    const { type: _type, ...payload } = command
+    expect(calls.at(-1)).toMatchObject({ p_owner: owner, p_payload: payload })
   }
   for (const command of [
     { type: 'createTask', title: '行动', description: '', plannedOn: '2026-02-30', destination: '' },
     { type: 'createTask', title: '行动', description: '', plannedOn: '2026-10-21', destination: 'independent' },
     { type: 'cancelTaskCompletion', id: owner },
     { type: 'completeTask', id: owner, xp: 1 },
-  ]) expect((await app.request('/api/adventure/commands', { method: 'POST', headers,
-    body: JSON.stringify({ requestId: 'actions-invalid-01', expectedVersion: 0, command }) }, env)).status).toBe(400)
+  ]) expect((await postAction({ requestId: 'actions-invalid-01', expectedVersion: 0, command })).status).toBe(400)
 })
 
 
@@ -167,8 +168,7 @@ it('Worker 原样传递事件冻结的历史奖励和取消变化，不按当前
       return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
     return Response.json(receipt)
   })
-  const response = await app.request('/api/adventure/commands', { method: 'POST', headers,
-    body: JSON.stringify({ requestId: 'frozen-reward-01', expectedVersion: 2, command: { type: 'cancelTaskCompletion', completionId: owner } }) }, env)
+  const response = await postAction({ requestId: 'frozen-reward-01', expectedVersion: 2, command: { type: 'cancelTaskCompletion', completionId: owner } })
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual(receipt)
 })

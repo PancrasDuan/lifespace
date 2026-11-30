@@ -13,16 +13,16 @@ it('目标命令接受可选分类标签并拒绝旧归属', async () => {
   const commands: unknown[] = []
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
     if (new URL(input instanceof Request ? input.url : input).pathname === '/auth/v1/user') return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
-    const command = JSON.parse(String(init.body)).p_command
+    const command = JSON.parse(String(init.body)).p_payload
     if ('destination' in command) return Response.json({ message: 'INVALID_COMMAND' }, { status: 400 })
     commands.push(command)
     return Response.json({ version: 1, result: { entityId: owner, message: '已创建' } })
   })
-  const post = (command: unknown) => app.request('/api/adventure/commands', { method: 'POST', headers, body: JSON.stringify({ requestId: 'goal-test-001', expectedVersion: 0, command }) }, env)
-  expect((await post({ type: 'createGoal', title: '阅读', standards: ['读完'], categoryLabel: '  学习  ' })).status).toBe(200)
-  expect(commands).toEqual([{ type: 'createGoal', title: '阅读', standards: ['读完'], categoryLabel: '学习' }])
-  expect((await post({ type: 'createGoal', title: '阅读', standards: ['读完'], destination: '' })).status).toBe(400)
-  expect((await post({ type: 'createGoal', title: '阅读', standards: ['读完'], categoryLabel: '字'.repeat(201) })).status).toBe(400)
+  const post = (payload: Record<string, unknown>) => app.request('/api/adventure/goals/create', { method: 'POST', headers, body: JSON.stringify({ requestId: 'goal-test-001', expectedVersion: 0, ...payload }) }, env)
+  expect((await post({ title: '阅读', standards: ['读完'], categoryLabel: '  学习  ' })).status).toBe(200)
+  expect(commands).toEqual([{ title: '阅读', standards: ['读完'], categoryLabel: '学习' }])
+  expect((await post({ title: '阅读', standards: ['读完'], destination: '' })).status).toBe(400)
+  expect((await post({ title: '阅读', standards: ['读完'], categoryLabel: '字'.repeat(201) })).status).toBe(400)
 })
 
 it('读取四表目标列表并明确拒绝旧主线参数', async () => {

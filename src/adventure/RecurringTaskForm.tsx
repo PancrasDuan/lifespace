@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ListTodo, LockKeyhole, Repeat2 } from 'lucide-react'
 import { useVerifiedIdentity } from '../auth/identity'
-import type { PlanningCommand, PlanningPage } from '../shared/adventure-planning'
+import type { PlanningPage } from '../shared/adventure-planning'
+import type { PlanningActions } from '../shared/adventure-actions'
 import type { RecurringParent } from '../shared/adventure-recurring'
 import { planningApi } from './planning-api'
 import { recurringDate, periodLabels } from './RecurringTasks'
@@ -10,7 +11,7 @@ import { TaskDateField } from './TaskDateField'
 type PeriodType = RecurringParent['periodType']
 export function RecurringTaskForm({ parent, workspace, blocked, action, close }: {
   parent?: RecurringParent; workspace: PlanningPage; blocked: boolean;
-  action: (command: PlanningCommand, expectedVersion?: number) => Promise<boolean>; close: () => void
+  action: Pick<PlanningActions, 'createTask' | 'createRecurringTask' | 'editRecurringTask'>; close: () => void
 }) {
   const identity = useVerifiedIdentity()
   const [kind, setKind] = useState<'once' | 'recurring'>('recurring')
@@ -42,11 +43,11 @@ export function RecurringTaskForm({ parent, workspace, blocked, action, close }:
     const requiredCount = Number(required)
     if (!title.trim() || (kind === 'recurring' && (!Number.isSafeInteger(requiredCount) || requiredCount < 1))) { setDraftError('每期次数须为大于等于 1 的安全整数，任务名称不能为空。'); return }
     const common = { title, description }
-    const command: PlanningCommand = parent ? { type: 'editRecurringTask', id: parent.id, ...common, requiredCount, today: workspace.today,
-      ...(parent.capabilities.changeStartOn.allowed ? { startOn } : {}), ...(parent.capabilities.changeDestination.allowed ? { destination } : {}) }
-      : kind === 'recurring' ? { type: 'createRecurringTask', ...common, periodType, startOn, requiredCount, destination, today: workspace.today }
-      : { type: 'createTask', ...common, plannedOn: startOn, destination }
-    if (await action(command, workspace.version) && mounted.current) close()
+    const saved = parent ? await action.editRecurringTask({ id: parent.id, ...common, requiredCount, today: workspace.today,
+      ...(parent.capabilities.changeStartOn.allowed ? { startOn } : {}), ...(parent.capabilities.changeDestination.allowed ? { destination } : {}) }, workspace.version)
+      : kind === 'recurring' ? await action.createRecurringTask({ ...common, periodType, startOn, requiredCount, destination, today: workspace.today }, workspace.version)
+      : await action.createTask({ ...common, plannedOn: startOn, destination }, workspace.version)
+    if (saved && mounted.current) close()
   }
   const disabled = blocked || (!!parent && !parent.capabilities.editRecurringTask.allowed)
   return <form onSubmit={event => { void submit(event) }}><fieldset disabled={disabled}>

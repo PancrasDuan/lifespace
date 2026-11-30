@@ -50,13 +50,13 @@ describe.skipIf(!localPlanningRpc)('周期任务真实 Worker → RPC → Postgr
     expect(response.headers.get('X-Lifespace-Adventure-Model')).toBe('goal-categories-1')
     expect(await json(response)).toMatchObject({ receipt: fixture.receipt })
     expect(planningReceiptSchema.parse(fixture.receipt).result.reward?.amount).toBe(7)
-    await error(await db.request(fixture.owner, '/api/adventure/commands', fixture.envelope, 'goal-categories-1'), 503, 'CLIENT_UPDATE_REQUIRED')
+    await error(await db.write(fixture.owner, fixture.envelope, 'goal-categories-1'), 503, 'CLIENT_UPDATE_REQUIRED')
     await error(await db.request(fixture.owner, '/api/adventure/legacy-retry', fixture.envelope, 'goal-categories-1'), 503, 'CLIENT_UPDATE_REQUIRED')
     expect(await db.read(fixture.owner)).toEqual(before)
     const retired = fixture.retired
     const restored = await db.request(retired.owner, '/api/adventure/receipts/lookup', { ...retired.envelope, nonce: 'b'.repeat(64) }, null)
     expect(await json(restored)).toMatchObject({ receipt: retired.receipt })
-    await error(await db.request(retired.owner, '/api/adventure/commands', retired.envelope, 'goal-categories-1'), 503, 'CLIENT_UPDATE_REQUIRED')
+    await error(await db.write(retired.owner, retired.envelope, 'goal-categories-1'), 503, 'CLIENT_UPDATE_REQUIRED')
   })
 
   it('激活声明、直接完成、完整父子能力、不可变快照与同封套成功回执', async () => {
@@ -129,7 +129,7 @@ describe.skipIf(!localPlanningRpc)('周期任务真实 Worker → RPC → Postgr
       const command: PlanningCommand = type === 'achieveGoal' ? { type, id: goal, coefficient: 1, reflection: '' } : { type, id: goal }
       await error(await db.request(owner, '/api/adventure/preview', { expectedVersion: (await basis(owner)).expectedVersion, command }), 400, 'PENDING_RECURRING_TASKS')
       await error(await db.send(owner, db.envelope((await basis(owner)).expectedVersion, command)), 400, 'PENDING_RECURRING_TASKS')
-      await error(await db.request(owner, '/api/adventure/commands', db.envelope((await basis(owner)).expectedVersion, command), 'goal-categories-1'), 503, 'CLIENT_UPDATE_REQUIRED')
+      await error(await db.write(owner, db.envelope((await basis(owner)).expectedVersion, command), 'goal-categories-1'), 503, 'CLIENT_UPDATE_REQUIRED')
     }
     const probe = z.strictObject({ model: z.literal('goal-categories'), version: z.literal(1), receiptLookup: z.literal(true), legacyRetry: z.literal(false) })
     probe.parse(await json(await db.request(owner, '/api/adventure/compatibility')))

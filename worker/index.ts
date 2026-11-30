@@ -1,7 +1,8 @@
 import { Hono } from 'hono'
 import { startTokenRegistration, claimTokenRegistration, inspectTokenRegistration, decideTokenRegistration, disableTokenDevice, queryTokenDashboard, queryTokenDevices, summarizeTokenDashboard } from './token-usage'
 import { listLedger, detailLedger, createLedger, createLedgerEntry, createLedgerRefund, createLedgerTransfer, refundLedger, previewLedgerDelete, deleteLedger, listLedgerAccounts, readLedgerAccounts, readLedgerList, readLedgerDetail, createLedgerAccount, updateLedgerAccount } from './ledger'
-import { readRecurringList, readRecurringParent, readRecurringChildren, readRecurringChild, readDateTaskList, readTaskList, readRewardSource, readGrowth, readTaskHistory, readMigrationOptions, readPlanning, previewPlanning, commandPlanning, lookupPlanningReceipt, oldClientUnavailable } from './adventure/planning'
+import { readRecurringList, readRecurringParent, readRecurringChildren, readRecurringChild, readDateTaskList, readTaskList, readRewardSource, readGrowth, readTaskHistory, readMigrationOptions, readPlanning, previewPlanning, writePlanningAction, lookupPlanningReceipt, oldClientUnavailable } from './adventure/planning'
+import { adventureActions } from '../src/shared/adventure-actions'
 import { adventureClientVersion, adventureClientVersionHeader, planningCompatibility } from '../src/shared/adventure-client-version'
 import { readHoroscope } from './horoscope'
 import { readTasks } from './tasks'
@@ -99,9 +100,10 @@ app.post('/api/auth/hooks/before-user-created', async c => {
 })
 // A fixed failure before authentication keeps an old client's unknown envelope
 // pending. No request body, identity, receipt or business data is accessed.
+const adventureWritePaths = new Set(Object.values(adventureActions).map(action => action.path))
 app.use('/api/*', async (c, next) => {
-  if (c.req.method === 'POST' && c.req.path === '/api/adventure/commands'
-    && c.req.header(adventureClientVersionHeader) !== adventureClientVersion) throw oldClientUnavailable()
+  if (c.req.method === 'POST' && (c.req.path === '/api/adventure/commands'
+    || (adventureWritePaths.has(c.req.path) && c.req.header(adventureClientVersionHeader) !== adventureClientVersion))) throw oldClientUnavailable()
   await next()
 })
 // Retired before all identity middleware: stale configuration or credentials
@@ -178,7 +180,9 @@ app.get('/api/adventure/compatibility', c => c.json(planningCompatibility))
 app.post('/api/adventure/legacy-retry', () => { throw oldClientUnavailable() })
 app.post('/api/adventure/preview', previewPlanning)
 app.post('/api/adventure/receipts/lookup', lookupPlanningReceipt)
-app.post('/api/adventure/commands', commandPlanning)
+for (const action of Object.values(adventureActions)) {
+  app.post(action.path, c => writePlanningAction(c, action))
+}
 app.get('/api/tasks/today', async c => c.json(await readTasks(c.env, c.req.query('timeZone'))))
 app.get('/api/domains', async c => c.json(await readDomainCard(c.env)))
 app.get('/api/ai-status', async c => c.json(await readAiStatus()))

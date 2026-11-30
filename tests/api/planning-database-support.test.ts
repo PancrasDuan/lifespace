@@ -29,12 +29,12 @@ describe('真实数据库测试支持的隔离与转发约定', () => {
     const runtime = await createDatabase()
     runtime.install()
     const owners = [crypto.randomUUID(), crypto.randomUUID()]
-    const value = runtime.envelope(7, { type: 'createMainline', name: '原封套' })
+    const value = runtime.envelope(7, { type: 'createGoal', title: '原封套', standards: ['标准'] })
     for (const owner of owners) expect((await runtime.send(owner, value)).status).toBe(503)
     expect(nativeFetch).toHaveBeenCalledTimes(2)
     for (const [index, [input, init]] of nativeFetch.mock.calls.entries()) {
-      expect(String(input)).toBe('http://127.0.0.1:43210/rpc/adventure_planning_command')
-      expect(JSON.parse(String(init?.body))).toEqual({ p_owner: owners[index], p_request_id: value.requestId, p_expected_version: 7, p_command: value.command })
+      expect(String(input)).toBe('http://127.0.0.1:43210/rpc/adventure_create_goal')
+      expect(JSON.parse(String(init?.body))).toEqual({ p_owner: owners[index], p_request_id: value.requestId, p_expected_version: 7, p_payload: { title: '原封套', standards: ['标准'] } })
       expect(new Headers(init?.headers).get('apikey')).toBe('sb_secret_local-test-only')
       expect(init?.signal).toBeInstanceOf(AbortSignal)
       expect(init?.redirect).toBe('manual')

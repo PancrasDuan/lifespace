@@ -1,5 +1,6 @@
 import type { BrowserContext } from '@playwright/test'
 import type { PlanningEnvelope, PlanningPage, PlanningPreview } from '../../src/shared/adventure-planning'
+import { browserActionEnvelope } from '../support/adventure-actions'
 
 export const mainlineId = '00000000-0000-4000-8000-000000000054'
 export const goalId = '00000000-0000-4000-8000-000000000055'
@@ -66,7 +67,7 @@ export async function planningFixture(context: BrowserContext, initial = emptyPl
       if (!previewResult) throw new Error('必须显式配置预览结果')
       return route.fulfill({ json: previewResult })
     }
-    envelopes.push(route.request().postDataJSON())
+    envelopes.push(browserActionEnvelope(route.request()))
     const delay = commandDelay
     commandDelay = 0
     if (delay) await new Promise(resolve => setTimeout(resolve, delay))

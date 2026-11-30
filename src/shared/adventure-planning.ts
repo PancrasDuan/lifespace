@@ -11,40 +11,51 @@ export const recurringCountSchema = version.refine(value => value >= 1)
 export const recurringDateSchema = z.iso.date().refine(value => value >= '0001-01-01')
 const recurringBasis = { today: recurringDateSchema }
 // today is copied from a server read, never from the selected date or device clock.
-export const recurringCommandSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('createRecurringTask'), title: name, description: z.string().trim().max(4000),
+const recurringCommands = {
+  createRecurringTask: z.strictObject({ type: z.literal('createRecurringTask'), title: name, description: z.string().trim().max(4000),
     periodType: recurringPeriodTypeSchema, startOn: recurringDateSchema, requiredCount: recurringCountSchema,
     destination: z.union([z.literal(''), z.uuid()]), ...recurringBasis }),
-  z.strictObject({ type: z.literal('editRecurringTask'), id: z.uuid(), title: name, description: z.string().trim().max(4000),
+  editRecurringTask: z.strictObject({ type: z.literal('editRecurringTask'), id: z.uuid(), title: name, description: z.string().trim().max(4000),
     requiredCount: recurringCountSchema, startOn: recurringDateSchema.optional(),
     destination: z.union([z.literal(''), z.uuid()]).optional(), ...recurringBasis }),
-  z.strictObject({ type: z.literal('recordRecurringCompletion'), id: z.uuid(), ...recurringBasis }),
-  z.strictObject({ type: z.literal('cancelRecurringCompletion'), completionId: z.uuid(), ...recurringBasis }),
-  z.strictObject({ type: z.literal('endRecurringTask'), id: z.uuid(), ...recurringBasis }),
-  z.strictObject({ type: z.literal('deleteRecurringTask'), id: z.uuid(), ...recurringBasis }),
-])
+  recordRecurringCompletion: z.strictObject({ type: z.literal('recordRecurringCompletion'), id: z.uuid(), ...recurringBasis }),
+  cancelRecurringCompletion: z.strictObject({ type: z.literal('cancelRecurringCompletion'), completionId: z.uuid(), ...recurringBasis }),
+  endRecurringTask: z.strictObject({ type: z.literal('endRecurringTask'), id: z.uuid(), ...recurringBasis }),
+  deleteRecurringTask: z.strictObject({ type: z.literal('deleteRecurringTask'), id: z.uuid(), ...recurringBasis }),
+}
+export const recurringCommandSchema = z.discriminatedUnion('type', [recurringCommands.createRecurringTask, recurringCommands.editRecurringTask,
+  recurringCommands.recordRecurringCompletion, recurringCommands.cancelRecurringCompletion, recurringCommands.endRecurringTask, recurringCommands.deleteRecurringTask])
 export type RecurringCommand = z.infer<typeof recurringCommandSchema>
+export const activePlanningCommands = {
+  ...recurringCommands,
+  createGoal: z.strictObject({ type: z.literal('createGoal'), title: name, standards, categoryLabel }),
+  editGoal: z.strictObject({ type: z.literal('editGoal'), id: z.uuid(), title: name, standards, categoryLabel }),
+  achieveGoal: z.strictObject({ type: z.literal('achieveGoal'), id: z.uuid(), coefficient: z.number().int().min(1).max(3).default(1), reflection: z.string().trim().max(4000).default('') }),
+  endGoal: z.strictObject({ type: z.literal('endGoal'), id: z.uuid() }),
+  reorderGoals: z.strictObject({ type: z.literal('reorderGoals'), direction: z.enum(['up', 'down']), id: z.uuid(), targetId: z.uuid().optional() }),
+  createTask: z.strictObject({ type: z.literal('createTask'), title: name, description: z.string().trim().max(4000), plannedOn: z.iso.date(), destination: z.union([z.literal(''), z.uuid()]) }),
+  editTask: z.strictObject({ type: z.literal('editTask'), id: z.uuid(), title: name, description: z.string().trim().max(4000), plannedOn: z.iso.date(), destination: z.union([z.literal(''), z.uuid()]) }),
+  completeTask: z.strictObject({ type: z.literal('completeTask'), id: z.uuid() }),
+  cancelTaskCompletion: z.strictObject({ type: z.literal('cancelTaskCompletion'), completionId: z.uuid() }),
+  deleteTask: z.strictObject({ type: z.literal('deleteTask'), id: z.uuid() }),
+}
+export type ActivePlanningAction = keyof typeof activePlanningCommands
+export type ActivePlanningCommand = z.infer<(typeof activePlanningCommands)[ActivePlanningAction]>
 export const planningCommandSchema = z.discriminatedUnion('type', [
   ...recurringCommandSchema.options,
+  activePlanningCommands.createGoal, activePlanningCommands.editGoal, activePlanningCommands.achieveGoal,
+  activePlanningCommands.endGoal, activePlanningCommands.reorderGoals, activePlanningCommands.createTask,
+  activePlanningCommands.editTask.partial({ plannedOn: true, destination: true }), activePlanningCommands.completeTask,
+  activePlanningCommands.cancelTaskCompletion, activePlanningCommands.deleteTask,
   z.strictObject({ type: z.literal('createMainline'), name }),
   z.strictObject({ type: z.literal('renameMainline'), id: z.uuid(), name }),
   z.strictObject({ type: z.literal('endMainline'), id: z.uuid() }),
-  z.strictObject({ type: z.literal('createGoal'), title: name, standards, categoryLabel }),
-  z.strictObject({ type: z.literal('createTask'), title: name, description: z.string().trim().max(4000), plannedOn: z.iso.date(), destination: z.union([z.literal(''), z.uuid()]) }),
   // Retired command shapes remain parseable only for historical successful-request replay.
   z.strictObject({ type: z.literal('rescheduleTask'), id: z.uuid(), plannedOn: z.iso.date() }),
-  z.strictObject({ type: z.literal('editTask'), id: z.uuid(), title: name, description: z.string().trim().max(4000), plannedOn: z.iso.date().optional(), destination: z.union([z.literal(''), z.uuid()]).optional() }),
   z.strictObject({ type: z.literal('migrateTask'), id: z.uuid(), destination: z.union([z.literal(''), z.uuid()]) }),
   z.strictObject({ type: z.literal('endTask'), id: z.uuid() }),
-  z.strictObject({ type: z.literal('deleteTask'), id: z.uuid() }),
   z.strictObject({ type: z.literal('migrateGoal'), id: z.uuid(), destination: z.union([z.literal(''), z.literal('independent'), z.uuid()]) }),
-  z.strictObject({ type: z.literal('completeTask'), id: z.uuid() }),
-  z.strictObject({ type: z.literal('cancelTaskCompletion'), completionId: z.uuid() }),
-  z.strictObject({ type: z.literal('editGoal'), id: z.uuid(), title: name, standards, categoryLabel }),
-  z.strictObject({ type: z.literal('achieveGoal'), id: z.uuid(), coefficient: z.number().int().min(1).max(3).default(1), reflection: z.string().trim().max(4000).default('') }),
-  z.strictObject({ type: z.literal('endGoal'), id: z.uuid() }),
   z.strictObject({ type: z.literal('focusGoal'), id: z.uuid(), focused: z.boolean() }),
-  z.strictObject({ type: z.literal('reorderGoals'), direction: z.enum(['up', 'down']), id: z.uuid(), targetId: z.uuid().optional() }),
 ])
 export type PlanningCommand = z.infer<typeof planningCommandSchema>
 export const planningEnvelopeSchema = z.strictObject({

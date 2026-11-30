@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { growthPageSchema, rewardSourceSchema } from '../shared/adventure-growth'
 import { authorizedFetch, authorizedMutation } from '../auth/request'
-import { adventureClientVersion, adventureClientVersionHeader, adventureReceiptModel, planningCompatibilitySchema, recurringAdventureClientVersion } from '../shared/adventure-client-version'
+import { adventureClientVersion, adventureClientVersionHeader, adventureReceiptModel, planningCompatibilitySchema } from '../shared/adventure-client-version'
+import { adventureActions, type ActionBody, type ActivePlanningEnvelope } from '../shared/adventure-actions'
 import {
   dateTaskListInputSchema, dateTaskListSchema, recurringChildrenInputSchema, recurringChildrenSchema,
   recurringChildDetailSchema, recurringDefinitiveErrors, recurringDetailInputSchema, recurringListInputSchema,
@@ -9,7 +10,7 @@ import {
   type DateTaskListInput, type RecurringChildrenInput, type RecurringDetailInput, type RecurringListInput,
 } from '../shared/adventure-recurring'
 import type { StoredPlanningEnvelope } from '../shared/adventure-recovery'
-import { recurringCommandSchema, taskListSchema, type TaskListInput, taskHistorySchema, migrationOptionsSchema, planningPageSchema, planningReceiptSchema, planningPreviewSchema, type PlanningEnvelope, type PlanningCommand, type PlanningQuery } from '../shared/adventure-planning'
+import { taskListSchema, type TaskListInput, taskHistorySchema, migrationOptionsSchema, planningPageSchema, planningReceiptSchema, planningPreviewSchema, type ActivePlanningAction, type PlanningCommand, type PlanningQuery } from '../shared/adventure-planning'
 
 export class PlanningError extends Error {
   constructor(message: string, readonly status: number, readonly uncertain = false, readonly code?: string) { super(message) }
@@ -68,7 +69,34 @@ async function readPinned<T extends { version: number; today: string }>(response
   if (result.version !== basis.expectedVersion) throw new PlanningError('数据已更新，请重新读取', 409, false, 'VERSION_CONFLICT')
   return result
 }
+function writeAction<K extends ActivePlanningAction>(kind: K) {
+  return async (owner: string, body: ActionBody<K>, signal: AbortSignal) => {
+    try {
+      return await read(await authorizedMutation(adventureActions[kind].path, JSON.stringify(body), signal, owner, 'POST', { [adventureClientVersionHeader]: adventureClientVersion }), planningReceiptSchema, true)
+    } catch (error) {
+      if (error instanceof PlanningError) throw error
+      throw new PlanningError('连接中断，尚不能确认是否保存。请安全重试同一次操作。', 0, true)
+    }
+  }
+}
+
 export const planningApi = {
+  createGoal: writeAction('createGoal'),
+  editGoal: writeAction('editGoal'),
+  reorderGoals: writeAction('reorderGoals'),
+  achieveGoal: writeAction('achieveGoal'),
+  endGoal: writeAction('endGoal'),
+  createTask: writeAction('createTask'),
+  editTask: writeAction('editTask'),
+  completeTask: writeAction('completeTask'),
+  cancelTaskCompletion: writeAction('cancelTaskCompletion'),
+  deleteTask: writeAction('deleteTask'),
+  createRecurringTask: writeAction('createRecurringTask'),
+  editRecurringTask: writeAction('editRecurringTask'),
+  recordRecurringCompletion: writeAction('recordRecurringCompletion'),
+  cancelRecurringCompletion: writeAction('cancelRecurringCompletion'),
+  endRecurringTask: writeAction('endRecurringTask'),
+  deleteRecurringTask: writeAction('deleteRecurringTask'),
   async lookupReceipt(owner: string, envelope: StoredPlanningEnvelope, signal: AbortSignal) {
     const uncertain = () => new PlanningError('操作结果尚未确认，请稍后再次确认；如仍无法确认，请联系管理员核对，暂勿重复操作。', 0, true)
     try {
@@ -141,13 +169,27 @@ export const planningApi = {
   async preview(owner: string, expectedVersion: number, command: PlanningCommand, signal: AbortSignal) {
     return read(await authorizedMutation('/api/adventure/preview', JSON.stringify({ expectedVersion, command }), signal, owner), planningPreviewSchema)
   },
-  async send(owner: string, envelope: PlanningEnvelope, signal: AbortSignal) {
-    try {
-      const clientVersion = recurringCommandSchema.safeParse(envelope.command).success ? recurringAdventureClientVersion : adventureClientVersion
-      return await read(await authorizedMutation('/api/adventure/commands', JSON.stringify(envelope), signal, owner, 'POST', { [adventureClientVersionHeader]: clientVersion }), planningReceiptSchema, true)
-    } catch (error) {
-      if (error instanceof PlanningError) throw error
-      throw new PlanningError('连接中断，尚不能确认是否保存。请安全重试同一次操作。', 0, true)
-    }
-  },
+}
+
+// Only the pending-operation coordinator maps a stored envelope to its fixed action.
+export function sendPendingPlanningOperation(owner: string, envelope: ActivePlanningEnvelope, signal: AbortSignal) {
+  const { command, ...metadata } = envelope
+  switch (command.type) {
+    case 'createGoal': { const { type: _type, ...payload } = command; return planningApi.createGoal(owner, { ...metadata, ...payload }, signal) }
+    case 'editGoal': { const { type: _type, ...payload } = command; return planningApi.editGoal(owner, { ...metadata, ...payload }, signal) }
+    case 'reorderGoals': { const { type: _type, ...payload } = command; return planningApi.reorderGoals(owner, { ...metadata, ...payload }, signal) }
+    case 'achieveGoal': { const { type: _type, ...payload } = command; return planningApi.achieveGoal(owner, { ...metadata, ...payload }, signal) }
+    case 'endGoal': { const { type: _type, ...payload } = command; return planningApi.endGoal(owner, { ...metadata, ...payload }, signal) }
+    case 'createTask': { const { type: _type, ...payload } = command; return planningApi.createTask(owner, { ...metadata, ...payload }, signal) }
+    case 'editTask': { const { type: _type, ...payload } = command; return planningApi.editTask(owner, { ...metadata, ...payload }, signal) }
+    case 'completeTask': { const { type: _type, ...payload } = command; return planningApi.completeTask(owner, { ...metadata, ...payload }, signal) }
+    case 'cancelTaskCompletion': { const { type: _type, ...payload } = command; return planningApi.cancelTaskCompletion(owner, { ...metadata, ...payload }, signal) }
+    case 'deleteTask': { const { type: _type, ...payload } = command; return planningApi.deleteTask(owner, { ...metadata, ...payload }, signal) }
+    case 'createRecurringTask': { const { type: _type, ...payload } = command; return planningApi.createRecurringTask(owner, { ...metadata, ...payload }, signal) }
+    case 'editRecurringTask': { const { type: _type, ...payload } = command; return planningApi.editRecurringTask(owner, { ...metadata, ...payload }, signal) }
+    case 'recordRecurringCompletion': { const { type: _type, ...payload } = command; return planningApi.recordRecurringCompletion(owner, { ...metadata, ...payload }, signal) }
+    case 'cancelRecurringCompletion': { const { type: _type, ...payload } = command; return planningApi.cancelRecurringCompletion(owner, { ...metadata, ...payload }, signal) }
+    case 'endRecurringTask': { const { type: _type, ...payload } = command; return planningApi.endRecurringTask(owner, { ...metadata, ...payload }, signal) }
+    case 'deleteRecurringTask': { const { type: _type, ...payload } = command; return planningApi.deleteRecurringTask(owner, { ...metadata, ...payload }, signal) }
+  }
 }

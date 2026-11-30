@@ -3,6 +3,7 @@ import { planningReceiptSchema } from '../../src/shared/adventure-planning'
 import { growthPageSchema } from '../../src/shared/adventure-growth'
 import { localPlanningRpc, planningDatabase } from './planning-database'
 import { adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
+import { isAdventureWrite } from './adventure-actions'
 
 export { localPlanningRpc }
 
@@ -13,7 +14,7 @@ export function planningDatabaseBrowser() {
   const request = (path: string, body?: unknown) => database.request(owner, path, body)
   const snapshot = (query = '') => database.read(owner, query)
   return {
-    request, snapshot,
+    request, snapshot, writeEnvelope: (value: unknown) => database.write(owner, value),
     createHistoricalTask: (command: Parameters<typeof database.createHistoricalTask>[1], completedOn?: string) => database.createHistoricalTask(owner, command, completedOn),
     async install(context: BrowserContext, options?: { afterCommand?: () => Promise<void> }) {
       owner = crypto.randomUUID()
@@ -21,13 +22,13 @@ export function planningDatabaseBrowser() {
       await context.route('**/api/adventure**', async route => {
         const input = route.request(), url = new URL(input.url())
         const response = await database.request(owner, url.pathname + url.search, input.method() === 'GET' ? undefined : input.postDataJSON(), input.headers()[adventureClientVersionHeader.toLowerCase()] ?? null)
-        if (url.pathname === '/api/adventure/commands') await options?.afterCommand?.()
+        if (isAdventureWrite(url.pathname)) await options?.afterCommand?.()
         await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() })
       })
     },
     restore: database.restore,
     async write(command: unknown) {
-      const response = await request('/api/adventure/commands', { expectedVersion: (await snapshot()).version, requestId: crypto.randomUUID(), command })
+      const response = await database.write(owner, { expectedVersion: (await snapshot()).version, requestId: crypto.randomUUID(), command })
       expect(response.status).toBe(200)
       return planningReceiptSchema.parse(await response.json())
     },

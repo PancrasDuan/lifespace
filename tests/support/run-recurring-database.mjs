@@ -48,7 +48,7 @@ try {
     for (const path of ['db/adventure/create-planning.sql', 'db/adventure/list-tasks.sql']) await c.query(await readFile(join(root, path), 'utf8'))
   }
   const owner = crypto.randomUUID()
-  const command = async (c, owner, id, version, value) => (await c.query('select public.adventure_planning_command($1,$2,$3,$4) r', [owner,id,version,value])).rows[0].r
+  let command = async (c, owner, id, version, value) => (await c.query('select public.adventure_planning_command($1,$2,$3,$4) r', [owner,id,version,value])).rows[0].r
   const today = (await upgrade.query("select to_char(clock_timestamp() at time zone 'Asia/Shanghai','YYYY-MM-DD') d")).rows[0].d
   const oldEnvelope = { type: 'createTask', title: '保留一次性事实', description: '升级前', destination: '', plannedOn: today }
   const oldCreate = await command(upgrade,owner,'old-create-task',0,oldEnvelope)
@@ -85,7 +85,7 @@ try {
   assert.equal((await upgrade.query("select to_regclass('public.adventure_recurring_tasks') r")).rows[0].r,null)
   assert.deepEqual(await data(upgrade),before)
   await fresh.query('grant usage on schema public to service_role')
-  const install=await buildRecurringInstall()
+  const install=await buildRecurringInstall({ includeWriteActions: false })
   await assert.rejects(fresh.query(install.replace(/\ncommit;\n$/, () => "\ndo $$ begin raise exception 'TEST_INSTALL_FAILURE'; end $$;\ncommit;\n")),/TEST_INSTALL_FAILURE/)
   await fresh.query('rollback')
   assert.equal((await fresh.query("select to_regclass('public.adventure_accounts') r")).rows[0].r,null)
@@ -96,7 +96,7 @@ try {
   await assert.rejects(upgrade.query(migration),/RECURRING_ALREADY_INSTALLED/);await upgrade.query('rollback')
   assert.deepEqual(await data(upgrade),before)
   const schema = async c => (await c.query(`select jsonb_build_object(
-    'functions',(select jsonb_agg(pg_get_functiondef(p.oid) order by p.proname,p.oid::regprocedure::text) from pg_proc p where pronamespace='public'::regnamespace and proname like 'adventure_%'),
+    'functions',(select jsonb_agg(pg_get_functiondef(p.oid) order by p.proname,p.oid::regprocedure::text) from pg_proc p where (pronamespace='public'::regnamespace and proname like 'adventure_%') or pronamespace=to_regnamespace('adventure_private')),
     'constraints',(select jsonb_agg(jsonb_build_array(c.relname,k.conname,pg_get_constraintdef(k.oid)) order by c.relname,k.conname) from pg_constraint k join pg_class c on c.oid=k.conrelid where c.relnamespace='public'::regnamespace),
     'indexes',(select jsonb_agg(indexdef order by indexname) from pg_indexes where schemaname='public'),
     'permissions',(select jsonb_agg(jsonb_build_array(relname,relrowsecurity,relacl::text) order by relname) from pg_class where relnamespace='public'::regnamespace and relkind='r')) r`)).rows[0].r
@@ -104,6 +104,45 @@ try {
   assert.deepEqual((await upgrade.query('select public.adventure_receipt_lookup($1,$2,$3) r',[owner,'old-create-task',oldEnvelope])).rows[0].r,oldCreate)
   console.log('PASS: empty install/nonempty upgrade equivalence, full old-row/receipt reconciliation, injected failure rollback, repeat rejected without effects')
   await (await import('./recurring-backup-restore.mjs')).verifyRecurringRestore({ admin, client: upgrade, connect, command, today, bin, run, work, port, migration })
+  // Exercise P1 against both the previous schema and existing persisted facts.
+  const actions = await readFile(join(root, 'db/adventure/migrations/20261130090000_adventure_write_actions.sql'), 'utf8')
+  const currentFacts = async c => (await c.query(`select jsonb_build_object(
+    'accounts',(select jsonb_agg(to_jsonb(t) order by owner_id) from public.adventure_accounts t),
+    'goals',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_goals t),
+    'tasks',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_tasks t),
+    'events',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_events t),
+    'parents',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_recurring_tasks t)) r`)).rows[0].r
+  const beforeActions = await currentFacts(upgrade)
+  const previousFunctions = (await fresh.query(`select pg_get_functiondef(oid) definition,oid::regprocedure::text signature from pg_proc
+    where pronamespace='public'::regnamespace and proname in ('adventure_planning_command','adventure_task_apply','adventure_goal_apply','adventure_lifecycle_apply','adventure_recurring_apply')`)).rows
+  assert.equal(previousFunctions.length, 5)
+  await assert.rejects(upgrade.query(actions.replace("notify pgrst,'reload schema';", () => "do $$ begin raise exception 'TEST_WRITE_UPGRADE_FAILURE'; end $$;")), /TEST_WRITE_UPGRADE_FAILURE/)
+  await upgrade.query('rollback')
+  assert.deepEqual(await currentFacts(upgrade), beforeActions)
+  assert.ok((await upgrade.query("select to_regprocedure('public.adventure_planning_command(uuid,text,bigint,jsonb)') r")).rows[0].r)
+  await upgrade.query(actions)
+  await fresh.query(actions)
+  assert.deepEqual(await currentFacts(upgrade), beforeActions)
+  assert.deepEqual(await schema(fresh),await schema(upgrade))
+  command = async (c, owner, id, version, value) => {
+    const { type, ...payload } = value
+    if (!/^[a-z]+(?:[A-Z][a-z]+)*$/.test(type)) throw new Error('Invalid test action')
+    const rpc = 'adventure_' + type.replace(/[A-Z]/g, char => '_' + char.toLowerCase())
+    return (await c.query(`select public.${rpc}($1,$2,$3,$4) r`, [owner,id,version,payload])).rows[0].r
+  }
+  assert.deepEqual(await command(upgrade, owner, 'old-complete-task', 0, oldFixture.envelope.command), historicalReceipt)
+  assert.deepEqual(await currentFacts(upgrade), beforeActions)
+  await assert.rejects(upgrade.query(actions), /already exists/)
+  await upgrade.query('rollback')
+  assert.deepEqual(await currentFacts(upgrade), beforeActions)
+  console.log('PASS: P1 function migration, no fact mutation, rollback/repeat and prior successful receipt')
+  await (await import('../database/adventure-write-actions.mjs')).verifyWriteRollback({ client: fresh, actions, previousFunctions, command, today, assert, facts: currentFacts })
+  await admin.query('create database adventure_actions_fresh')
+  const actionsFresh=await connect('adventure_actions_fresh')
+  await actionsFresh.query('grant usage on schema public to service_role')
+  await actionsFresh.query(await buildRecurringInstall())
+  assert.deepEqual(await schema(actionsFresh), await schema(fresh))
+  console.log('PASS: empty database install includes all P1 write actions')
   await (await import('../database/adventure-first-account-read.mjs')).verifyFirstAccountReads({client:upgrade,connect:()=>connect('recurring_upgrade'),command,today,assert})
   await (await import('../database/adventure-recurring.mjs')).verifyRecurring({client:upgrade,connect:()=>connect('recurring_upgrade'),command,today,assert,root})
   await upgrade.query(await readFile(join(root,'tests/database/adventure-goal-model-history-seed.sql'),'utf8'))
@@ -129,7 +168,7 @@ try {
   const suites = [
     'adventure-recurring', 'adventure-category', 'adventure-task-edit', 'adventure-task-delete', 'adventure-actions',
     'adventure-overdue', 'adventure-date-list', 'adventure-future-completion', 'adventure-lifecycle',
-    'adventure-reschedule', 'adventure-growth', 'adventure-integration', 'adventure-goal-relations', 'adventure-recovery',
+    'adventure-reschedule', 'adventure-growth', 'adventure-integration', 'adventure-goal-relations', 'adventure-recovery', 'adventure-client-version',
   ].map(name => `tests/api/${name}-database.test.ts`)
   let httpFailure
   try { run(process.execPath,['node_modules/vitest/vitest.mjs','run',...suites,'--maxWorkers=2','--reporter=json',`--outputFile=${report}`],{

@@ -1,6 +1,7 @@
+import { actionRequest } from '../support/adventure-actions'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import app from '../../worker/index'
-import { planningApi, PlanningError } from '../../src/adventure/planning-api'
+import { planningApi, PlanningError, sendPendingPlanningOperation } from '../../src/adventure/planning-api'
 import { authorizedFetch, authorizedMutation } from '../../src/auth/request'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
 import { canRetryPlanningEnvelope, storedPlanningEnvelopeSchema } from '../../src/shared/adventure-recovery'
@@ -17,7 +18,7 @@ const receipt = { version: 3, result: { entityId: owner, message: '已保存' } 
 const calls: { path: string; body: unknown }[] = []
 let rpcResult: unknown, rpcError: string | undefined, authDenied: boolean
 const request = (path: string, body?: unknown) => app.request(path, { method: body ? 'POST' : 'GET', headers, ...(body ? { body: JSON.stringify(body) } : {}) }, env)
-const retry = () => planningApi.send(owner, envelope, new AbortController().signal)
+const retry = () => sendPendingPlanningOperation(owner, envelope, new AbortController().signal)
 const lookup = () => planningApi.lookupReceipt(owner, legacy, new AbortController().signal)
 beforeEach(() => {
   calls.length = 0; rpcResult = receipt; rpcError = undefined; authDenied = false
@@ -35,11 +36,11 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks() })
 
-it('原封套直接复用 commands 与锁内幂等 RPC，不改 ID、版本或命令', async () => {
+it('原封套映射至独立动作及锁内幂等 RPC，不改 ID、版本或命令', async () => {
   const original = structuredClone(envelope)
   expect(await retry()).toEqual(receipt)
-  expect(calls).toEqual([{ path: '/rest/v1/rpc/adventure_planning_command', body: {
-    p_owner: owner, p_request_id: envelope.requestId, p_expected_version: 2, p_command: envelope.command,
+  expect(calls).toEqual([{ path: '/rest/v1/rpc/adventure_create_goal', body: {
+    p_owner: owner, p_request_id: envelope.requestId, p_expected_version: 2, p_payload: { title: envelope.command.title, standards: envelope.command.standards },
   } }])
   expect(authorizedMutation).toHaveBeenCalledTimes(1)
   expect(envelope).toEqual(original)
@@ -54,8 +55,8 @@ it('原入口合法的大封套恢复不增加传输元数据', async () => {
   const large = { ...envelope, command: { ...envelope.command, standards: [...Array<string>(8).fill('x'.repeat(4000)), ''] } }
   large.command.standards[8] = 'y'.repeat(32_720 - new TextEncoder().encode(JSON.stringify(large)).byteLength)
   expect(new TextEncoder().encode(JSON.stringify(large)).byteLength).toBe(32_720)
-  expect(await planningApi.send(owner, large, new AbortController().signal)).toEqual(receipt)
-  expect(JSON.parse(vi.mocked(authorizedMutation).mock.calls[0][1])).toEqual(large)
+  expect(await sendPendingPlanningOperation(owner, large, new AbortController().signal)).toEqual(receipt)
+  expect(JSON.parse(vi.mocked(authorizedMutation).mock.calls[0][1])).toEqual(actionRequest(large).body)
 })
 it('旧封套缺失回执保留原关联字段，不发送写入', async () => {
   rpcError = 'RECEIPT_UNKNOWN'

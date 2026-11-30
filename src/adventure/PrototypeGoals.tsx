@@ -1,16 +1,16 @@
 import { useRef } from 'react'
 import { GripVertical, List } from 'lucide-react'
-import type { PlanningCommand, PlanningGoal } from '../shared/adventure-planning'
+import type { PlanningGoal } from '../shared/adventure-planning'
+import type { PlanningActions } from '../shared/adventure-actions'
 import { Progress } from './PrototypeRecord'
 
-type Action = (command: PlanningCommand) => Promise<boolean>
 export function PrototypeGoals({ goals, blocked, readBlocked = blocked, action, openGoal, toggleGoal, edit, achieve, end }: {
-  goals: PlanningGoal[]; blocked: boolean; readBlocked?: boolean; action: Action; openGoal?: string; toggleGoal: (id: string) => void
+  goals: PlanningGoal[]; blocked: boolean; readBlocked?: boolean; action: Pick<PlanningActions, 'reorderGoals'>; openGoal?: string; toggleGoal: (id: string) => void
   edit: (goal: PlanningGoal) => void; achieve: (goal: PlanningGoal) => void; end: (goal: PlanningGoal) => void
 }) {
   const dragged = useRef<PlanningGoal | undefined>(undefined)
   const move = (goal: PlanningGoal, direction: 'up' | 'down', targetId?: string) => {
-    if (goal.status === 'active') void action({ type: 'reorderGoals', id: goal.id, direction, ...(targetId ? { targetId } : {}) })
+    if (goal.status === 'active') void action.reorderGoals({ id: goal.id, direction, ...(targetId ? { targetId } : {}) })
   }
   return <div className="goal-console-table" role="table" aria-label="目标列表">
     <div role="row" className="goal-console-head"><span role="columnheader">目标</span><span role="columnheader">分类标签</span><span role="columnheader">一次性进度</span><span role="columnheader">任务</span><span role="columnheader">状态</span><span role="columnheader">操作</span></div>

@@ -1,5 +1,7 @@
 # #198 周期共享契约 v1
 
+> #244 P1 写入口及写版本由 [单动作写入契约](write-actions.md) 取代；以下保留原业务、只读和历史回执规则。原统一写入口不再执行。
+
 状态：2026-11-15，面向 #199／#200 的共同实施依据；共享 schema、纯客户端及契约测试已实现，Worker 路由、SQL 业务及产品 UI 尚未实现。父规格为 [#56](https://github.com/PancrasDuan/lifespace/issues/56)，交付属需确认变更；允许开发、验证、提交和功能分支准备，未授权合并 main、生产迁移或部署。基线为 `7730a2f17ebe5fa6e191637c02429c24692ab84b`。
 
 业务来源固定为 `3a45dab02e59cf1ac486b86a313463acbcbfe2e4` 的 [spec](recurring-spec.md)、[R01–R54](recurring-requirements.md) 和 implementation；只逐文件导入，没有带入原型代码或图片包。来源 ADR0012 与 main 的 MCP OAuth ADR0012 重号，周期领域 ADR 仅重编号为 [0013](../adr/0013-recurring-periods-and-completion-facts.md)，物理决定为 [0014](../adr/0014-recurring-storage-and-counters.md)。approved-v1 的[固定26状态及范围](https://github.com/PancrasDuan/lifespace/blob/d2a0fa4ccb0b52edc44595fd2fc2dff27364df97/docs/evidence/56-recurring-approved-v1/README.md)仍是前端唯一视觉／交互依据；本契约不替代原型。

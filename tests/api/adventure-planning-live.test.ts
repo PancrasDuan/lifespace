@@ -20,19 +20,19 @@ describe.skipIf(!liveEnabled)('正式 HTTP → 在线身份核验 → 隔离四�
     await live.command({ type: 'editGoal', id: goal.result.entityId, title: '首次五公里', standards: ['户外连续跑完五公里'], categoryLabel: '运动' })
     expect(await live.read()).toMatchObject({ version: 2, goals: [{ id: goal.result.entityId, title: '首次五公里', categoryLabel: '运动' }], growth: { totalXp: 0 } })
     expect((await live.read(1)).goals).toEqual([])
-    expect((await live.request(1, '/api/adventure/commands', { requestId: crypto.randomUUID(), expectedVersion: 0, command: { type: 'editGoal', id: goal.result.entityId, title: '偷改', standards: ['无效'] } })).status).toBe(404)
+    expect((await live.write(1, { requestId: crypto.randomUUID(), expectedVersion: 0, command: { type: 'editGoal', id: goal.result.entityId, title: '偷改', standards: ['无效'] } })).status).toBe(404)
   }, 30_000)
 
   it('同一封套并发及重试只提交一次，不同摘要冲突', async () => {
     const page = await live.read()
     const envelope = { requestId: crypto.randomUUID(), expectedVersion: page.version, command: { type: 'createGoal', title: '阅读', standards: ['读完一本书'] } }
-    const responses = await Promise.all([live.request(0, '/api/adventure/commands', envelope), live.request(0, '/api/adventure/commands', envelope)])
+    const responses = await Promise.all([live.write(0, envelope), live.write(0, envelope)])
     expect(responses.map(response => response.status)).toEqual([200, 200])
     const receipt = await responses[0].json()
     expect(await responses[1].json()).toEqual(receipt)
     await live.command({ type: 'createGoal', title: '创作', standards: ['完成一幅画'] })
-    expect(await (await live.request(0, '/api/adventure/commands', envelope)).json()).toEqual(receipt)
-    expect((await live.request(0, '/api/adventure/commands', { ...envelope, command: { ...envelope.command, title: '不同命令' } })).status).toBe(409)
+    expect(await (await live.write(0, envelope)).json()).toEqual(receipt)
+    expect((await live.write(0, { ...envelope, command: { ...envelope.command, title: '不同命令' } })).status).toBe(409)
     expect((await live.read()).goals.filter(goal => goal.title === '阅读')).toHaveLength(1)
   }, 30_000)
 
@@ -52,7 +52,7 @@ describe.skipIf(!liveEnabled)('正式 HTTP → 在线身份核验 → 隔离四�
     const page = await live.read(1)
     expect((await live.database(`adventure_accounts?owner_id=eq.${live.users[1].id}`, { method: 'PATCH', body: JSON.stringify({ total_xp: 1 }) })).ok).toBe(true)
     try {
-      const failed = await live.request(1, '/api/adventure/commands', { requestId: crypto.randomUUID(), expectedVersion: page.version, command: { type: 'createGoal', title: '必须回滚', standards: ['标准'] } })
+      const failed = await live.write(1, { requestId: crypto.randomUUID(), expectedVersion: page.version, command: { type: 'createGoal', title: '必须回滚', standards: ['标准'] } })
       expect(failed.status).toBe(503)
       expect(await failed.text()).not.toMatch(/INCONSISTENT_REWARDS|sb_secret/)
     } finally {

@@ -138,13 +138,12 @@ export async function verifyRecurring({client:c,connect,command,today,assert}) {
  await c.query('create table public.adventure_test_clock_value(t timestamptz not null)')
  await c.query("insert into public.adventure_test_clock_value values('2024-01-31 12:00:00+08')")
  await c.query("create function public.adventure_test_clock() returns timestamptz language sql volatile as 'select t from public.adventure_test_clock_value'")
- let def=(await c.query("select pg_get_functiondef('public.adventure_planning_command(uuid,text,bigint,jsonb)'::regprocedure) d")).rows[0].d
- def=def.replace('FUNCTION public.adventure_planning_command(', 'FUNCTION public.adventure_test_recurring_command(').replaceAll('clock_timestamp()','public.adventure_test_clock()')
- await c.query(def)
+ const originalBegin=(await c.query("select pg_get_functiondef('adventure_private.begin_write(uuid,text,bigint,jsonb,text,boolean)'::regprocedure) d")).rows[0].d
+ await c.query(originalBegin.replaceAll('clock_timestamp()','public.adventure_test_clock()'))
  const historical=crypto.randomUUID();let hv=0,hs=0
  const at=async(day,value)=>{
   await c.query('update public.adventure_test_clock_value set t=$1',[`${day}T12:00:00+08:00`])
-  const r=await query('select public.adventure_test_recurring_command($1,$2,$3,$4) r',[historical,`historical-${++hs}`,hv,{...value,today:day}]);hv=r.version;return r
+  const r=await command(c,historical,`historical-${++hs}`,hv,{...value,today:day});hv=r.version;return r
  }
  await test('cross-period history stays frozen without per-period rows, long unused skip and exact audit reconciliation',async()=>{
   const h=(await at('2024-01-31',{type:'createRecurringTask',title:'月末历史',description:'',periodType:'month',startOn:'2024-01-31',requiredCount:5,destination:''})).result.entityId
@@ -168,7 +167,7 @@ export async function verifyRecurring({client:c,connect,command,today,assert}) {
   const blocker=await connect(),waiting=await connect()
   await blocker.query('begin');await blocker.query('select * from public.adventure_accounts where owner_id=$1 for update',[historical])
   await c.query("update public.adventure_test_clock_value set t='2024-01-31 23:59:59+08'")
-  const waitingResult=waiting.query('select public.adventure_test_recurring_command($1,$2,$3,$4) r',[historical,'lock-midnight-failed',hv,{type:'recordRecurringCompletion',id:h,today:'2024-01-31'}]).then(v=>({v}),e=>({e}))
+  const waitingResult=command(waiting,historical,'lock-midnight-failed',hv,{type:'recordRecurringCompletion',id:h,today:'2024-01-31'}).then(v=>({v}),e=>({e}))
   let blocked=false
   for(let i=0;i<40;i++) {
    const r=await c.query("select 1 from pg_stat_activity where pid=$1 and wait_event_type='Lock'",[waiting.processID]);if(r.rowCount){blocked=true;break}
@@ -183,8 +182,10 @@ export async function verifyRecurring({client:c,connect,command,today,assert}) {
   const done=await at('2024-02-01',{type:'recordRecurringCompletion',id:h})
   const requestId=`historical-${hs}`
   await c.query("update public.adventure_test_clock_value set t='2024-02-02 12:00:00+08'")
-  assert.deepEqual(await query('select public.adventure_test_recurring_command($1,$2,$3,$4) r',[historical,requestId,0,{type:'recordRecurringCompletion',id:h,today:'2024-02-01'}]),done)
+  assert.deepEqual(await command(c,historical,requestId,0,{type:'recordRecurringCompletion',id:h,today:'2024-02-01'}),done)
  })
+ await c.query(originalBegin)
+ await c.query('drop function public.adventure_test_clock(); drop table public.adventure_test_clock_value')
  await test('XP/revision/date overflow and post-write failure roll back all facts/counters/receipts',async()=>{
   const rollback=(await create(2)).result.entityId
   await c.query(`create function public.adventure_test_fail_event() returns trigger language plpgsql as $$ begin if new.request_id='injected-write-fail' then raise exception 'INJECTED_WRITE_FAILURE'; end if;return new;end $$;create trigger test_recurring_fail before insert on public.adventure_events for each row execute function public.adventure_test_fail_event()`)

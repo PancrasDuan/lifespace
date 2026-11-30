@@ -50,7 +50,7 @@ describe.skipIf(!rpcOrigin)('正式 Worker HTTP → 本机真实 PostgREST → �
     const before = await read(owner)
     const inputs = [envelope(before.version, { type: 'migrateGoal', id: incoming, destination: '' }), envelope(before.version, { type: 'focusGoal', id: incoming, focused: true })]
     const responses = await Promise.all(inputs.map(value => send(owner, value)))
-    expect(responses.map(r => r.status)).toEqual([400, 400])
+    expect(responses.map(r => r.status)).toEqual([503, 503])
     expect(await read(owner)).toEqual(before)
   })
 

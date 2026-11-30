@@ -104,7 +104,7 @@ test('真实旧构建跨切换保留未知封套并由受控人员核对', async
     await expect(page.getByText('旧页面操作结果可能未知，请不要刷新或重新提交，请联系维护人员核对。')).toBeVisible()
     expect(envelopes[3]).toEqual(original)
     expect(identityChecks).toBe(0)
-    const currentDenied = await newWorker.request('/api/adventure/commands', { method: 'POST', headers: { Authorization: authorization, 'Content-Type': 'application/json', 'X-Adventure-Client-Version': 'goal-categories-1' }, body: JSON.stringify(original) }, env)
+    const currentDenied = await newWorker.request('/api/adventure/tasks/create', { method: 'POST', headers: { Authorization: authorization, 'Content-Type': 'application/json', 'X-Adventure-Client-Version': 'adventure-actions-1' }, body: '{}' }, env)
     expect(currentDenied.status).toBe(403)
     expect(identityChecks).toBe(1)
     denyIdentity = false

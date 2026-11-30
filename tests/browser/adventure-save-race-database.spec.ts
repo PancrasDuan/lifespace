@@ -1,3 +1,4 @@
+import { adventureWriteRoute } from '../support/adventure-actions'
 import { test, expect } from './authenticated-test'
 import { localPlanningRpc, planningDatabaseBrowser } from '../support/planning-database-browser'
 
@@ -29,12 +30,12 @@ test.describe('保存与刷新期间的真实数据库回执', () => {
     await database.install(context)
     const { goal, task, frozen } = await seed()
     let requests = 0
-    await context.route('**/api/adventure/commands', async route => { requests++; if (requests === 1) await route.abort('failed'); else await route.fallback() })
+    await context.route(adventureWriteRoute, async route => { requests++; if (requests === 1) await route.abort('failed'); else await route.fallback() })
     await editGoal(page)
     await expect(page.getByText(/保存结果未知|安全重试/).first()).toBeVisible()
     await page.reload()
     await expect(page.getByRole('button', { name: '安全重试同一次操作' })).toBeVisible()
-    const lookup = page.waitForResponse(response => response.url().endsWith('/api/adventure/commands'))
+    const lookup = page.waitForResponse(response => adventureWriteRoute.test(response.url()))
     await page.getByRole('button', { name: '安全重试同一次操作' }).click()
     const missing = await lookup
     expect(missing.status()).toBe(200)
@@ -57,7 +58,7 @@ test.describe('保存与刷新期间的真实数据库回执', () => {
       await page.reload()
       release.release()
       await expect(page.getByRole('button', { name: '安全重试同一次操作' })).toBeVisible()
-      const lookup = page.waitForResponse(response => response.url().endsWith('/api/adventure/commands'))
+      const lookup = page.waitForResponse(response => adventureWriteRoute.test(response.url()))
       await page.getByRole('button', { name: '安全重试同一次操作' }).click()
       expect((await lookup).status()).toBe(200)
       await expect(page.getByRole('button', { name: '安全重试同一次操作' })).toHaveCount(0)
@@ -71,7 +72,7 @@ test.describe('保存与刷新期间的真实数据库回执', () => {
     await database.install(context)
     const { goal, task, frozen } = await seed()
     const entered = gate(), release = gate()
-    await context.route('**/api/adventure/commands', async route => { entered.release(); await release.promise; await route.fallback() })
+    await context.route(adventureWriteRoute, async route => { entered.release(); await release.promise; await route.fallback() })
     try {
       await editGoal(page)
       await entered.promise

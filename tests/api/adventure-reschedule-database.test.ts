@@ -4,7 +4,7 @@ import { taskHistorySchema, planningPreviewSchema, planningReceiptSchema } from 
 import { localPlanningRpc as rpcOrigin, planningDatabase } from '../support/planning-database'
 
 const database = planningDatabase('lifecycle@example.invalid')
-const { request, readFourTable: read, envelope, send, commandFourTable: command } = database
+const { request, write, readFourTable: read, envelope, send, commandFourTable: command } = database
 const edit = (id: string, title: string, plannedOn: string, description = '', destination = '') => ({ type: 'editTask' as const, id, title, description, plannedOn, destination })
 describe.skipIf(!rpcOrigin)('正式 Worker HTTP → 本机真实 PostgREST → 独立 PostgreSQL 统一任务编辑事务', () => {
   beforeEach(() => database.install())
@@ -22,11 +22,11 @@ describe.skipIf(!rpcOrigin)('正式 Worker HTTP → 本机真实 PostgREST → �
     expect(planningPreviewSchema.parse(await preview.json())).toMatchObject({ requiresConfirmation: false, allowed: true })
     expect(await read(owner, '?taskRange=past')).toEqual(before)
     const value = { requestId: crypto.randomUUID(), expectedVersion: before.version, command: change }
-    const response = await request(owner, '/api/adventure/commands', value)
+    const response = await write(owner, value)
     expect(response.status).toBe(200)
     const receipt = planningReceiptSchema.parse(await response.json())
     expect(receipt.result).toMatchObject({ entityId: id, growthChange: { xpDelta: 0 } })
-    expect(await (await request(owner, '/api/adventure/commands', value)).json()).toEqual(receipt)
+    expect(await (await write(owner, value)).json()).toEqual(receipt)
     const after = await read(owner)
     expect(after.tasks).toHaveLength(1)
     expect(after.tasks[0]).toMatchObject({ id, plannedOn: before.today, status: 'pending', reward: null, arrangements: [
@@ -83,7 +83,7 @@ describe.skipIf(!rpcOrigin)('正式 Worker HTTP → 本机真实 PostgREST → �
     const id = (await command(owner, { type: 'createTask', title: '日期边界', description: '', plannedOn: '2099-01-01', destination: '' })).result.entityId
     const before = await read(owner, '?taskRange=future')
     for (const [date, code] of [['2020-01-01', 'RESCHEDULE_PAST'], ['2026-02-30', 'INVALID_COMMAND']]) {
-      const response = await request(owner, '/api/adventure/commands', { requestId: crypto.randomUUID(), expectedVersion: before.version, command: edit(id, '日期边界', date) })
+      const response = await write(owner, { requestId: crypto.randomUUID(), expectedVersion: before.version, command: edit(id, '日期边界', date) })
       expect(response.status).toBe(400)
       expect(await response.json()).toMatchObject({ error: { code } })
       expect(await read(owner, '?taskRange=future')).toEqual(before)
@@ -112,8 +112,8 @@ describe.skipIf(!rpcOrigin)('正式 Worker HTTP → 本机真实 PostgREST → �
     const today = (await read(owner)).today
     const id = (await command(owner, { type: 'createTask', title: '不再单独结束', description: '', plannedOn: today, destination: '' })).result.entityId
     const before = await read(owner)
-    expect((await send(owner, envelope(before.version, { type: 'rescheduleTask', id, plannedOn: '2099-01-01' }))).status).toBe(400)
-    expect((await send(owner, envelope(before.version, { type: 'migrateTask', id, destination: '' }))).status).toBe(400)
+    expect((await send(owner, envelope(before.version, { type: 'rescheduleTask', id, plannedOn: '2099-01-01' }))).status).toBe(503)
+    expect((await send(owner, envelope(before.version, { type: 'migrateTask', id, destination: '' }))).status).toBe(503)
     expect(await read(owner)).toEqual(before)
   })
 

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, GitBranch, ListTodo, Pencil, Repeat2, X } from 'lucide-react'
-import type { PlanningCommand, PlanningPage } from '../shared/adventure-planning'
+import type { PlanningPage } from '../shared/adventure-planning'
+import type { PlanningActions } from '../shared/adventure-actions'
 import type { RecurringChild, RecurringParent } from '../shared/adventure-recurring'
 import type { PlanningConfirmation } from './usePlanning'
 import { planningApi } from './planning-api'
@@ -11,7 +12,7 @@ import { RecurringTaskForm } from './RecurringTaskForm'
 
 export function RecurringDialog({ view, workspace, blocked, readBlocked = blocked, action, confirmation, change, close, reload, recovery }: {
   view: RecurringView; workspace: PlanningPage; blocked: boolean; readBlocked?: boolean;
-  action: (command: PlanningCommand, expectedVersion?: number) => Promise<boolean>; confirmation: PlanningConfirmation;
+  action: Pick<PlanningActions, 'createTask' | 'createRecurringTask' | 'editRecurringTask' | 'recordRecurringCompletion' | 'cancelRecurringCompletion'>; confirmation: PlanningConfirmation;
   change: (view: RecurringView) => void; close: () => void; reload: () => Promise<unknown>; recovery: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -37,7 +38,7 @@ export function RecurringDialog({ view, workspace, blocked, readBlocked = blocke
 
 function RecurringDetail({ view, workspace, blocked, readBlocked, action, confirmation, change, close, reload }: {
   view: Exclude<RecurringView, { type: 'create' }>; workspace: PlanningPage; blocked: boolean; readBlocked: boolean;
-  action: (command: PlanningCommand, expectedVersion?: number) => Promise<boolean>; confirmation: PlanningConfirmation;
+  action: Pick<PlanningActions, 'createTask' | 'createRecurringTask' | 'editRecurringTask' | 'recordRecurringCompletion' | 'cancelRecurringCompletion'>; confirmation: PlanningConfirmation;
   change: (view: RecurringView) => void; close: () => void; reload: () => Promise<unknown>
 }) {
   const [page, setPage] = useState(1)
@@ -69,10 +70,10 @@ function RecurringDetail({ view, workspace, blocked, readBlocked, action, confir
     if (view.type === 'end' || view.type === 'delete') void refresh({ type: view.type === 'end' ? 'endRecurringTask' : 'deleteRecurringTask', id: parentId, today: workspace.today })
   }, [view.type, parentId, workspace.today, workspace.version, refresh])
   const record = async (parent: RecurringParent) => {
-    if (await action({ type: 'recordRecurringCompletion', id: parent.id, today: workspace.today }, workspace.version) && mounted.current) close()
+    if (await action.recordRecurringCompletion({ id: parent.id, today: workspace.today }, workspace.version) && mounted.current) close()
   }
   const cancel = async (child: RecurringChild) => {
-    if (await action({ type: 'cancelRecurringCompletion', completionId: child.completionId, today: workspace.today }, workspace.version) && mounted.current) change({ type: 'parent', id: child.parentId })
+    if (await action.cancelRecurringCompletion({ completionId: child.completionId, today: workspace.today }, workspace.version) && mounted.current) change({ type: 'parent', id: child.parentId })
   }
   if (state.error) return <div role="alert" className="planning-recovery"><p>{state.error}</p><button type="button" disabled={readBlocked} onClick={() => { void reload().then(state.retry) }}>重新读取详情</button></div>
   if (!state.value) return <p role="status">正在读取任务详情…</p>

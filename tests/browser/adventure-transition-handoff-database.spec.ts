@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test, expect } from './authenticated-test'
+import { isAdventureWrite } from '../support/adventure-actions'
 import { planningDatabase } from '../support/planning-database'
 import { openCutoverDatabase } from '../support/old-cutover-pg.mjs'
 import { openRecordActions } from './adventure-record-helpers'
@@ -74,7 +75,7 @@ test('过渡版持久封套跨关闭与迁移由新构建只读接续，并隔�
       const body = request.method() === 'GET' ? undefined : request.postDataJSON()
       if (phase === 'maintenance') return route.fulfill({ status: 503, headers: { 'Cache-Control': 'no-store' }, json: { error: { code: 'MAINTENANCE', message: '维护中，操作结果尚未确认' } } })
       if (phase === 'legacy' && url.pathname === '/api/adventure/commands') oldEnvelopes.push(body)
-      if (phase === 'current' && url.pathname === '/api/adventure/commands') newCommands.push(body)
+      if (phase === 'current' && (url.pathname === '/api/adventure/commands' || isAdventureWrite(url.pathname))) newCommands.push(body)
       if (phase === 'current' && url.pathname === '/api/adventure/receipts/lookup') lookups.push(body)
       if (phase === 'current' && url.pathname === '/api/adventure/receipts/lookup' && lookupFault) {
         if (lookupFault === 'delay') {
@@ -127,6 +128,8 @@ test('过渡版持久封套跨关闭与迁移由新构建只读接续，并隔�
     await page.close()
     phase = 'maintenance'
     await sql.query(await readFile('db/adventure/migrations/20261111000000_goal_categories.sql', 'utf8'))
+    await sql.query(await readFile('db/adventure/migrations/20261115082114_recurring_tasks.sql', 'utf8'))
+    await sql.query(await readFile('db/adventure/migrations/20261130090000_adventure_write_actions.sql', 'utf8'))
     phase = 'current'; activeOwner = secondOwner
     const other = await context.newPage()
     await other.goto('/adventure')

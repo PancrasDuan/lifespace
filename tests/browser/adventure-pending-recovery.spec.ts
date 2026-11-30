@@ -1,3 +1,4 @@
+import { adventureWriteRoute, browserActionEnvelope } from '../support/adventure-actions'
 import { test, expect } from './authenticated-test'
 import { emptyPlanning, planningFixture, withGoal } from './adventure-fixture'
 
@@ -49,8 +50,8 @@ test('提交等待 10 秒后结束加载，重载后仍用原封套重试', asyn
   const fixture = await planningFixture(context)
   const envelopes: unknown[] = []
   const held: import('@playwright/test').Route[] = []
-  await context.route('**/api/adventure/commands', route => {
-    envelopes.push(route.request().postDataJSON())
+  await context.route(adventureWriteRoute, route => {
+    envelopes.push(browserActionEnvelope(route.request()))
     if (envelopes.length === 1) { held.push(route); return }
     fixture.show({ ...emptyPlanning, version: 3 })
     return route.fulfill({ json: { version: 3, result: { entityId: goal, message: '已保存' } } })
@@ -87,8 +88,8 @@ for (const stored of [currentEnvelope, legacyEnvelope]) {
     const fixture = await planningFixture(context)
     const requests: Record<string, unknown>[] = []
     const held: import('@playwright/test').Route[] = []
-    await context.route('destination' in stored.command ? '**/api/adventure/receipts/lookup' : '**/api/adventure/commands', route => {
-      requests.push(route.request().postDataJSON())
+    await context.route('destination' in stored.command ? '**/api/adventure/receipts/lookup' : adventureWriteRoute, route => {
+      requests.push(adventureWriteRoute.test(route.request().url()) ? browserActionEnvelope(route.request()) : route.request().postDataJSON())
       if (requests.length === 1) { held.push(route); return }
       fixture.show({ ...emptyPlanning, version: 3 })
       return route.fulfill({ headers: { 'Cache-Control': 'no-store', 'X-Lifespace-Adventure-Model': 'goal-categories-1' },
@@ -198,8 +199,8 @@ test('RECEIPT_UNKNOWN 后重载的 pending 可按原封套恢复，不再永久�
   const fixture = await planningFixture(context)
   const retries: unknown[] = []
   await context.route('**/api/adventure/receipts/lookup', route => route.fulfill({ status: 404, json: { error: { code: 'RECEIPT_UNKNOWN', message: '未知' } } }))
-  await context.route('**/api/adventure/commands', route => {
-    retries.push(route.request().postDataJSON())
+  await context.route(adventureWriteRoute, route => {
+    retries.push(browserActionEnvelope(route.request()))
     fixture.show({ ...emptyPlanning, version: 3 })
     return route.fulfill({ json: { version: 3, result: { entityId: goal, message: '已恢复目标' } } })
   })
@@ -217,8 +218,8 @@ for (const code of ['network', 'RECEIPT_UNKNOWN', 'REQUEST_ID_REUSED', 'REPLAY_U
   test(`当前原封套重试 ${code} 保留 pending 且不允许人工解除`, async ({ page, context }) => {
     await planningFixture(context)
     const retries: unknown[] = []
-    await context.route('**/api/adventure/commands', route => {
-      retries.push(route.request().postDataJSON())
+    await context.route(adventureWriteRoute, route => {
+      retries.push(browserActionEnvelope(route.request()))
       if (code === 'network') return route.abort()
       if (code === 'bad-receipt') return route.fulfill({ json: { version: 3, result: {} } })
       return route.fulfill({ status: code === 'RECEIPT_UNKNOWN' ? 404 : ['INVALID_COMMAND', 'COMMAND_TOO_LARGE'].includes(code) ? 400 : 409,
@@ -245,7 +246,7 @@ for (const [code, stored] of [
     const fixture = await planningFixture(context, withGoal)
     let attempts = 0, reads = 0
     page.on('request', request => { if (request.method() === 'GET' && /\/api\/adventure\?/.test(request.url())) reads++ })
-    await context.route(code === 'LEGACY_RECEIPT_MISSING' ? '**/api/adventure/receipts/lookup' : '**/api/adventure/commands', route => {
+    await context.route(code === 'LEGACY_RECEIPT_MISSING' ? '**/api/adventure/receipts/lookup' : adventureWriteRoute, route => {
       attempts++
       const { requestId, nonce } = route.request().postDataJSON()
       return route.fulfill({ status: code === 'LEGACY_RECEIPT_MISSING' ? 404 : ['VERSION_CONFLICT', 'PLANNING_DATE_CHANGED'].includes(code) ? 409 : 400,

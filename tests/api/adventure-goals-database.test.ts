@@ -9,7 +9,7 @@ describe.skipIf(!localPlanningRpc)('目标控制台真实数据库 HTTP', () => 
   it('任务迁移候选可查询，目标候选退役且账户隔离', async () => {
     const owner = crypto.randomUUID(), other = crypto.randomUUID()
     const goal = await db.command(owner, { type: 'createGoal', title: '目标', standards: ['标准'] })
-    const taskResponse = await db.request(owner, '/api/adventure/commands', { requestId: crypto.randomUUID(), expectedVersion: goal.version,
+    const taskResponse = await db.write(owner, { requestId: crypto.randomUUID(), expectedVersion: goal.version,
       command: { type: 'createTask', title: '任务', description: '', plannedOn: '2099-01-01', destination: '' } })
     expect(taskResponse.status).toBe(200)
     const task = planningReceiptSchema.parse(await taskResponse.json()).result.entityId
@@ -58,12 +58,13 @@ describe.skipIf(!localPlanningRpc || !process.env.GOAL_REPLAY_FIXTURE)('旧目�
   afterEach(() => db.restore())
   it('跨旧主线和旧聚焦组排序后稳定分页', async () => {
     const { orderOwner, goalA, goalB, oldOrder, orderReceipt } = JSON.parse(process.env.GOAL_REPLAY_FIXTURE!)
-    const replay = await db.request(orderOwner, '/api/adventure/commands', { requestId: 'order-replay-a', expectedVersion: 5, command: oldOrder })
+    const lookup = (command: unknown) => db.request(orderOwner, '/api/adventure/receipts/lookup', { requestId: 'order-replay-a', expectedVersion: 5, command, nonce: 'a'.repeat(64) }, null)
+    const replay = await lookup(oldOrder)
     expect(replay.status).toBe(200)
-    expect(await replay.json()).toEqual(orderReceipt)
+    expect(await replay.json()).toEqual({ requestId: 'order-replay-a', nonce: 'a'.repeat(64), receipt: orderReceipt })
     const before = await db.read(orderOwner)
-    expect((await db.request(orderOwner, '/api/adventure/commands', { requestId: 'order-replay-a', expectedVersion: before.version, command: { ...oldOrder, direction: 'up' } })).status).toBe(409)
-    expect((await db.request(orderOwner, '/api/adventure/commands', { requestId: 'order-new-old-shape', expectedVersion: before.version, command: oldOrder })).status).toBe(400)
+    expect((await lookup({ ...oldOrder, direction: 'up' })).status).toBe(409)
+    expect((await db.write(orderOwner, { requestId: 'order-new-old-shape', expectedVersion: before.version, command: oldOrder })).status).toBe(400)
     expect((await db.request(orderOwner, '/api/adventure/preview', { expectedVersion: before.version, command: oldOrder })).status).toBe(400)
     expect(before.goals.map(g => g.id)).toEqual([goalA, goalB])
     expect(before.goals.map(g => g.categoryLabel)).toEqual(['同类', '另一类'])
@@ -75,14 +76,14 @@ describe.skipIf(!localPlanningRpc || !process.env.GOAL_REPLAY_FIXTURE)('旧目�
   })
   it('旧创建及编辑的精确封套重放，不匹配或新旧形状请求被拒绝', async () => {
     const fixture = JSON.parse(process.env.GOAL_REPLAY_FIXTURE!)
-    const post = (requestId: string, command: unknown) => db.request(fixture.owner, '/api/adventure/commands', { requestId, expectedVersion: 0, command })
+    const post = (requestId: string, command: unknown) => db.request(fixture.owner, '/api/adventure/receipts/lookup', { requestId, expectedVersion: 0, command, nonce: 'a'.repeat(64) }, null)
     for (const [id, command, receipt] of [['legacy-create-171', fixture.create, fixture.created], ['legacy-edit-171', fixture.edit, fixture.edited]] as const) {
       const replay = await post(id, command)
       expect(replay.status).toBe(200)
-      expect(await replay.json()).toEqual(receipt)
+      expect(await replay.json()).toEqual({ requestId: id, nonce: 'a'.repeat(64), receipt })
       expect((await post(id, { ...command, title: '不同内容' })).status).toBe(409)
     }
-    expect((await db.request(fixture.owner, '/api/adventure/commands', { requestId: 'legacy-new-171', expectedVersion: 2, command: fixture.create })).status).toBe(400)
+    expect((await db.write(fixture.owner, { requestId: 'legacy-new-171', expectedVersion: 2, command: fixture.create })).status).toBe(400)
     expect((await db.request(fixture.owner, '/api/adventure/preview', { expectedVersion: 2, command: fixture.edit })).status).toBe(400)
   })
 })

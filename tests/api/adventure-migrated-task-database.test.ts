@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { planningReceiptSchema } from '../../src/shared/adventure-planning'
+import { canRetryPlanningEnvelope, storedPlanningEnvelopeSchema } from '../../src/shared/adventure-recovery'
 import { localPlanningRpc, planningDatabase } from '../support/planning-database'
 
 const fixtureSchema = z.object({
@@ -29,9 +30,13 @@ describe.skipIf(!localPlanningRpc || !fixture)('旧库迁移后的真实 Worker 
       const lookup = await api.request(owner, '/api/adventure/receipts/lookup', { ...envelope, nonce: 'a'.repeat(64) }, null)
       expect(lookup.status, row.request_id).toBe(200)
       expect(await lookup.json(), row.request_id).toEqual({ requestId: row.request_id, nonce: 'a'.repeat(64), receipt: row.receipt })
-      const replay = await api.request(owner, '/api/adventure/commands', envelope)
-      expect(replay.status, row.request_id).toBe(200)
-      expect(await replay.json(), row.request_id).toEqual(row.receipt)
+      if (canRetryPlanningEnvelope(storedPlanningEnvelopeSchema.parse(envelope))) {
+        const replay = await api.write(owner, envelope)
+        expect(replay.status, row.request_id).toBe(200)
+        expect(await replay.json(), row.request_id).toEqual(row.receipt)
+      } else {
+        expect((await api.request(owner, '/api/adventure/commands', envelope)).status, row.request_id).toBe(503)
+      }
       const foreign = await api.request(crypto.randomUUID(), '/api/adventure/receipts/lookup', { ...envelope, nonce: 'a'.repeat(64) }, null)
       expect(foreign.status, row.request_id).toBe(404)
     }
@@ -43,12 +48,12 @@ describe.skipIf(!localPlanningRpc || !fixture)('旧库迁移后的真实 Worker 
       const row = fixture!.receipts.find(item => item.request_id === id)!
       if (id === 'rpc-complete-task') expect(row.receipt).toMatchObject({ result: { mainlineName: '旧方向', source: { goalTitle: '保留的旧名称' } } })
       const expected = planningReceiptSchema.parse(row.receipt)
-      const response = await api.request(row.owner_id, '/api/adventure/commands', { requestId: id, expectedVersion: 0, command: row.command })
+      const response = await api.request(row.owner_id, '/api/adventure/receipts/lookup', { requestId: id, expectedVersion: 0, command: row.command, nonce: 'a'.repeat(64) }, null)
       expect(response.status, id).toBe(200)
-      const actual = await response.json()
+      const actual = z.object({ receipt: z.unknown() }).parse(await response.json()).receipt
       expect(actual, id).toEqual(expected)
       expect(JSON.stringify(actual), id).not.toMatch(/mainline|主线/i)
-      const conflict = await api.request(row.owner_id, '/api/adventure/commands', { requestId: id, expectedVersion: 0, command: { type: 'deleteTask', id: expected.result.entityId } })
+      const conflict = await api.write(row.owner_id, { requestId: id, expectedVersion: 0, command: { type: 'deleteTask', id: expected.result.entityId } })
       expect(conflict.status, id).toBe(409)
       expect(await conflict.json()).toMatchObject({ error: { code: 'REQUEST_ID_REUSED' } })
     }
@@ -76,16 +81,16 @@ describe.skipIf(!localPlanningRpc || !fixture)('旧库迁移后的真实 Worker 
       const expected = planningReceiptSchema.parse(row.receipt)
       const before = await (await api.request(row.owner_id, '/api/adventure/growth')).json()
       const envelope = { requestId: id, expectedVersion: 0, command: row.command }
-      const response = await api.request(row.owner_id, '/api/adventure/commands', envelope)
+      const response = await api.request(row.owner_id, '/api/adventure/receipts/lookup', { ...envelope, nonce: 'a'.repeat(64) }, null)
       expect(response.status, id).toBe(200)
-      const actual = await response.json()
+      const actual = z.object({ receipt: z.unknown() }).parse(await response.json()).receipt
       expect(actual, id).toEqual(expected)
       expect(JSON.stringify(actual), id).not.toMatch(/mainline|主线/i)
-      const conflict = await api.request(row.owner_id, '/api/adventure/commands', { ...envelope, command: { type: 'deleteTask', id: expected.result.entityId } })
+      const conflict = await api.write(row.owner_id, { ...envelope, command: { type: 'deleteTask', id: expected.result.entityId } })
       expect(conflict.status, id).toBe(409)
       expect(await conflict.json()).toMatchObject({ error: { code: 'REQUEST_ID_REUSED' } })
-      const fresh = await api.request(row.owner_id, '/api/adventure/commands', { ...envelope, requestId: `new-${id}`, expectedVersion: z.object({ version: z.number() }).parse(before).version })
-      expect(fresh.status, id).toBe(400)
+      const fresh = await api.write(row.owner_id, { ...envelope, requestId: `new-${id}`, expectedVersion: z.object({ version: z.number() }).parse(before).version })
+      expect(fresh.status, id).toBe(503)
       expect(await (await api.request(row.owner_id, '/api/adventure/growth')).json()).toEqual(before)
     }
   })
@@ -97,10 +102,10 @@ describe.skipIf(!localPlanningRpc || !fixture)('旧库迁移后的真实 Worker 
       expect(old.result.message).toMatch(/主线|mainline/i)
       const before = await (await api.request(row.owner_id, '/api/adventure/growth')).json()
       const envelope = { requestId: id, expectedVersion: 0, command: row.command }
-      const conflict = await api.request(row.owner_id, '/api/adventure/commands', { ...envelope, command: { type: 'deleteTask', id: old.result.entityId } })
+      const conflict = await api.write(row.owner_id, { ...envelope, command: { type: 'deleteTask', id: old.result.entityId } })
       expect(conflict.status).toBe(409)
       expect(await conflict.json()).toMatchObject({ error: { code: 'REQUEST_ID_REUSED' } })
-      const response = await api.request(row.owner_id, '/api/adventure/commands', envelope)
+      const response = await api.write(row.owner_id, envelope)
       expect(response.status).toBe(409)
       const error = await response.json()
       expect(error).toMatchObject({ error: { code: 'REPLAY_UNAVAILABLE' } })
@@ -112,7 +117,7 @@ describe.skipIf(!localPlanningRpc || !fixture)('旧库迁移后的真实 Worker 
   it('迁移后旧主线结束不再冻结完成，完成可正常撤销且不产生主线残留', async () => {
     const legacy = fixture!.legacyCompletions[0]
     const growthBefore = z.object({ version: z.number() }).parse(await (await api.request(legacy.owner_id, '/api/adventure/growth')).json())
-    const cancel = await api.request(legacy.owner_id, '/api/adventure/commands', { requestId: 'legacy-http-cancel', expectedVersion: legacy.expected_version, command: { type: 'cancelTaskCompletion', completionId: legacy.completion_id } })
+    const cancel = await api.write(legacy.owner_id, { requestId: 'legacy-http-cancel', expectedVersion: legacy.expected_version, command: { type: 'cancelTaskCompletion', completionId: legacy.completion_id } })
     expect(cancel.status).toBe(200)
     const growthAfter = await (await api.request(legacy.owner_id, '/api/adventure/growth')).json()
     expect(growthAfter).toMatchObject({ version: legacy.expected_version + 1, growth: { totalXp: 1, actions: 1 } })

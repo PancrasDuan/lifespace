@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { localPlanningRpc, planningDatabase } from '../support/planning-database'
 import { planningReceiptSchema } from '../../src/shared/adventure-planning'
+import { actionRequest } from '../support/adventure-actions'
 
 describe.skipIf(!localPlanningRpc)('无主线任务的真实数据库 API', () => {
   const api = planningDatabase('category-db@example.invalid')
@@ -26,12 +27,12 @@ describe.skipIf(!localPlanningRpc)('无主线任务的真实数据库 API', () =
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' })
       const currentOwner = crypto.randomUUID()
       const envelope = { requestId: `fresh-boundary-${index}`, expectedVersion: 0, command: { type: 'createTask', title: `boundary-fresh-${index}`, description: '', plannedOn: today, destination: '' } }
-      expect((await api.request(currentOwner, '/api/adventure/commands', envelope)).status).toBe(200)
+      expect((await api.write(currentOwner, envelope)).status).toBe(200)
       const before = await (await api.request(currentOwner, '/api/adventure/growth')).json()
       const observed: Array<{ path: string; status: number; body: unknown }> = []
       for (const [path, body] of [
         ['/api/adventure/receipts/lookup', { ...envelope, nonce: 'a'.repeat(64) }],
-        ['/api/adventure/commands', envelope],
+        [actionRequest(envelope).path, actionRequest(envelope).body],
       ] as const) {
         const response = await api.request(currentOwner, path, body, path.endsWith('/lookup') ? null : undefined)
         observed.push({ path, status: response.status, body: await response.json() })
@@ -51,7 +52,7 @@ describe.skipIf(!localPlanningRpc)('无主线任务的真实数据库 API', () =
   }
 
   it('独立任务完成、取消及旧回执重试保持奖励和账户隔离', async () => {
-    const send = async (requestId: string, expectedVersion: number, command: unknown) => api.request(owner, '/api/adventure/commands', { requestId, expectedVersion, command })
+    const send = async (requestId: string, expectedVersion: number, command: unknown) => api.write(owner, { requestId, expectedVersion, command })
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' })
     const created = await send('category-create-1', 0, { type: 'createTask', title: '独立行动', description: '', plannedOn: today, destination: '' })
     expect(created.status).toBe(200)
@@ -78,8 +79,8 @@ describe.skipIf(!localPlanningRpc)('无主线任务的真实数据库 API', () =
     const other = crypto.randomUUID()
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' })
     const envelope = { requestId: 'unsafe-receipt-1', expectedVersion: 0, command: { type: 'createTask', title: 'unsafe-receipt-fixture', description: '', plannedOn: today, destination: '' } }
-    expect((await api.request(other, '/api/adventure/commands', envelope)).status).toBe(200)
-    const retry = await api.request(other, '/api/adventure/commands', envelope)
+    expect((await api.write(other, envelope)).status).toBe(200)
+    const retry = await api.write(other, envelope)
     expect(retry.status).toBe(409)
     expect(await retry.json()).toMatchObject({ error: { code: 'REPLAY_UNAVAILABLE' } })
     const list = await api.request(other, '/api/adventure/tasks/list', { date: today, today, scope: 'all', expectedVersion: 1 })
@@ -91,13 +92,13 @@ describe.skipIf(!localPlanningRpc)('无主线任务的真实数据库 API', () =
       const other = crypto.randomUUID()
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' })
       const envelope = { requestId: `unsafe-${suffix}-fixture`, expectedVersion: 0, command: { type: 'createTask', title: `unsafe-${suffix}-fixture`, description: '', plannedOn: today, destination: '' } }
-      const initial = await api.request(other, '/api/adventure/commands', envelope)
+      const initial = await api.write(other, envelope)
       expect(initial.status).toBe(200)
       const task = planningReceiptSchema.parse(await initial.json()).result.entityId
-      const conflict = await api.request(other, '/api/adventure/commands', { ...envelope, command: { type: 'deleteTask', id: task } })
+      const conflict = await api.write(other, { ...envelope, command: { type: 'deleteTask', id: task } })
       expect(conflict.status).toBe(409)
       expect(await conflict.json()).toMatchObject({ error: { code: 'REQUEST_ID_REUSED' } })
-      const retry = await api.request(other, '/api/adventure/commands', envelope)
+      const retry = await api.write(other, envelope)
       expect(retry.status).toBe(409)
       const error = await retry.json()
       expect(error).toMatchObject({ error: { code: 'REPLAY_UNAVAILABLE' } })
@@ -111,11 +112,11 @@ describe.skipIf(!localPlanningRpc)('无主线任务的真实数据库 API', () =
     const other = crypto.randomUUID()
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' })
     const command = { type: 'createTask', title: '并发行动', description: '', plannedOn: today, destination: '' }
-    const [a, b] = await Promise.all(['concurrent-a', 'concurrent-b'].map(requestId => api.request(other, '/api/adventure/commands', { requestId, expectedVersion: 0, command })))
+    const [a, b] = await Promise.all(['concurrent-a', 'concurrent-b'].map(requestId => api.write(other, { requestId, expectedVersion: 0, command })))
     expect([a.status, b.status].sort()).toEqual([200, 409])
     const receipt = planningReceiptSchema.parse(await (a.status === 200 ? a : b).json())
     for (const command of [{ type: 'endTask', id: receipt.result.entityId }, { type: 'rescheduleTask', id: receipt.result.entityId, plannedOn: today }, { type: 'migrateTask', id: receipt.result.entityId, destination: '' }]) {
-      expect((await api.request(other, '/api/adventure/commands', { requestId: crypto.randomUUID(), expectedVersion: 1, command })).status).toBe(400)
+      expect((await api.write(other, { requestId: crypto.randomUUID(), expectedVersion: 1, command })).status).toBe(503)
     }
     const list = await api.request(other, '/api/adventure/tasks/list', { date: today, today, scope: 'all', expectedVersion: 1 })
     expect(await list.json()).toMatchObject({ version: 1, total: 1, tasks: [{ id: receipt.result.entityId, status: 'pending' }] })
@@ -125,7 +126,7 @@ describe.skipIf(!localPlanningRpc)('无主线任务的真实数据库 API', () =
     const other = crypto.randomUUID()
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' })
     const goal = (await api.fixtureGoal(other, 0, { type: 'createGoal', title: '目标原名', standards: ['原标准'], categoryLabel: '原分类' })).result.entityId
-    const send = (requestId: string, expectedVersion: number, command: unknown) => api.request(other, '/api/adventure/commands', { requestId, expectedVersion, command })
+    const send = (requestId: string, expectedVersion: number, command: unknown) => api.write(other, { requestId, expectedVersion, command })
     const created = await send('freeze-task-1', 1, { type: 'createTask', title: '行动原名', description: '原说明', plannedOn: today, destination: goal })
     const task = planningReceiptSchema.parse(await created.json()).result.entityId
     const done = planningReceiptSchema.parse(await (await send('freeze-done-1', 2, { type: 'completeTask', id: task })).json())

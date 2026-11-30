@@ -1,3 +1,4 @@
+import { adventureWriteRoute } from '../support/adventure-actions'
 import { test, expect } from './authenticated-test'
 import { localPlanningRpc, planningDatabaseBrowser } from '../support/planning-database-browser'
 
@@ -9,7 +10,7 @@ test.describe('客户端版本切换', () => {
   test('缓存的旧客户端写入被拒绝，刷新后的新客户端可以保存', async ({ page }) => {
     const before = await db.snapshot()
     await page.goto('/adventure?view=planning')
-    const path = '**/api/adventure/commands'
+    const path = adventureWriteRoute
     await page.route(path, async route => {
       const headers = { ...route.request().headers() }
       delete headers['x-adventure-client-version']

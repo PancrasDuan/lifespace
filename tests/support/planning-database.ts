@@ -3,6 +3,7 @@ import app from '../../worker/index'
 import { planningPageSchema, planningReceiptSchema, type PlanningCommand } from '../../src/shared/adventure-planning'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
 import { authEnv } from './auth-kv'
+import { actionRequest } from './adventure-actions'
 
 export const localPlanningRpc = process.env.ADVENTURE_LOCAL_RPC_URL
 const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
@@ -28,7 +29,11 @@ export function planningDatabase(email = 'lifecycle@example.invalid') {
   const readFourTable = read
   const envelope = (version: number, command: PlanningCommand) => ({ requestId: crypto.randomUUID(), expectedVersion: version, command })
   // Send an existing envelope unchanged, including intentionally stale versions and historical requestIds.
-  const send = (owner: string, value: ReturnType<typeof envelope>) => request(owner, '/api/adventure/commands', value)
+  const write = (owner: string, value: unknown, clientVersion: string | null = adventureClientVersion) => {
+    const { path, body } = actionRequest(value)
+    return request(owner, path, body, clientVersion)
+  }
+  const send = (owner: string, value: ReturnType<typeof envelope>) => write(owner, value)
   const command = async (owner: string, value: PlanningCommand) => {
     const response = await send(owner, envelope((await read(owner)).version, value))
     assert.equal(response.status, 200)
@@ -76,7 +81,7 @@ export function planningDatabase(email = 'lifecycle@example.invalid') {
     return receipt
   }
   return {
-    request, read, readFourTable, envelope, send, command, commandFourTable, fixtureGoal, fixtureFocused, historicalCommand, createHistoricalTask, createHistoricalTaskFourTable,
+    request, write, read, readFourTable, envelope, send, command, commandFourTable, fixtureGoal, fixtureFocused, historicalCommand, createHistoricalTask, createHistoricalTaskFourTable,
     install(options?: { browserOwner: string }) {
       const target = new URL(localPlanningRpc!)
       if (target.hostname !== '127.0.0.1' || target.protocol !== 'http:' || target.username || target.password) throw new Error('仅允许独立本机 RPC 验收')

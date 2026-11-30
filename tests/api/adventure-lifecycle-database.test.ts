@@ -93,7 +93,7 @@ describe.skipIf(!rpcOrigin)('正式 Worker HTTP → 本机真实 PostgREST → �
     expect(before.tasks[0].capabilities.end.allowed).toBe(false)
     const value = { type: 'endTask' as const, id: pending }
     expect((await request(owner, '/api/adventure/preview', { expectedVersion: before.version, command: value })).status).toBe(400)
-    expect((await send(owner, envelope(before.version, value))).status).toBe(400)
+    expect((await send(owner, envelope(before.version, value))).status).toBe(503)
     expect(await read(owner)).toEqual(before)
   })
 

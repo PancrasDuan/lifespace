@@ -2,6 +2,7 @@ import type { BrowserContext } from '@playwright/test'
 import { planningGoalSchema, planningTaskSchema, type PlanningEnvelope, type PlanningPage } from '../../src/shared/adventure-planning'
 import { recurringChildSchema, recurringParentSchema, type RecurringChild, type RecurringParent } from '../../src/shared/adventure-recurring'
 import { emptyPlanning } from './adventure-fixture'
+import { isAdventureWrite, browserActionEnvelope } from '../support/adventure-actions'
 
 export const today = '2026-11-15'
 export const uuid = (value: number) => `20000000-0000-4000-8000-${String(value).padStart(12, '0')}`
@@ -71,7 +72,8 @@ export async function recurringFixture(context: BrowserContext, supplied = initi
       return route.fulfill({ json: { ...basis, ...body, pageSize: 10, total: tasks.length, tasks: tasks.slice((body.page - 1) * 10, body.page * 10), progress } })
     }
     if (path === '/api/adventure/preview') return route.fulfill({ json: { version: state.workspace.version, today: state.workspace.today, allowed: true, message: '请确认', operation: body.command.type, entityId: body.command.id, title: state.parents.find(parent => parent.id === body.command.id)?.title, requiresConfirmation: true, effectiveChildren: 3, completedPeriods: 1 } })
-    if (path === '/api/adventure/commands') {
+    if (isAdventureWrite(path)) {
+      const body = browserActionEnvelope(route.request())
       envelopes.push(body)
       if (commandDelay) await new Promise(resolve => setTimeout(resolve, commandDelay))
       if (failure) { const fault = failure; failure = undefined; state = next; return route.fulfill({ status: fault.status, json: { error: { code: fault.code, message: '请刷新后重新确认' } } }) }

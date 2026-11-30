@@ -1,3 +1,4 @@
+import { adventureWriteRoute } from '../support/adventure-actions'
 import { test, expect, type Page } from './authenticated-test'
 import { recurringFixture, today } from './adventure-recurring-fixture'
 
@@ -76,7 +77,7 @@ for (const legacy of [false, true]) test(`${legacy ? '旧编辑' : '统一新建
   const fixture = await recurringFixture(context)
   let release!: () => void
   const held = new Promise<void>(resolve => { release = resolve })
-  await context.route('**/api/adventure/commands', async route => { await held; await route.fallback() })
+  await context.route(adventureWriteRoute, async route => { await held; await route.fallback() })
   await page.goto('/adventure')
   if (legacy) await page.getByRole('article', { name: '任务：出门散步三十分钟', exact: true }).getByRole('button', { name: '编辑任务', exact: true }).click()
   else await page.getByRole('button', { name: '新建行动', exact: true }).click()

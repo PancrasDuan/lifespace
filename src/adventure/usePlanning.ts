@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVerifiedIdentity } from '../auth/identity'
-import { planningEnvelopeSchema, type PlanningCommand, type PlanningEnvelope, type PlanningPage, type PlanningPreview, type PlanningQuery } from '../shared/adventure-planning'
+import { planningEnvelopeSchema, type PlanningCommand, type PlanningPage, type PlanningPreview, type PlanningQuery } from '../shared/adventure-planning'
 import { canRetryPlanningEnvelope, type StoredPlanningEnvelope } from '../shared/adventure-recovery'
-import { planningApi, PlanningError } from './planning-api'
+import { planningApi, PlanningError, sendPendingPlanningOperation } from './planning-api'
+import type { ActivePlanningEnvelope, PlanningActions } from '../shared/adventure-actions'
 import { readTerminalPreference } from './planning-preferences'
 import { clearPending, PendingBusyError, readPending, savePending, watchPending, withPendingLock } from './pending-command'
 
@@ -110,7 +111,7 @@ export function usePlanning(enabled = true) {
     finally { if (lifecycle.current === epoch && !epoch.signal.aborted) { active.current = false; setBusy(false) } }
   }, [refresh, identity.signal, setPendingReview])
 
-  const send = useCallback(async (envelope: PlanningEnvelope) => {
+  const send = useCallback(async (envelope: ActivePlanningEnvelope) => {
     if (active.current) return false
     const epoch = lifecycle.current
     const requestSignal = signal(10_000)
@@ -118,7 +119,7 @@ export function usePlanning(enabled = true) {
     setBusy(true)
     setError('')
     try {
-      const receipt = await waitForRequest(requestSignal, () => planningApi.send(identity.ownerId, envelope, requestSignal))
+      const receipt = await waitForRequest(requestSignal, () => sendPendingPlanningOperation(identity.ownerId, envelope, requestSignal))
       epoch.signal.throwIfAborted()
       identity.signal.throwIfAborted()
       await clearPending(identity.ownerId, envelope, AbortSignal.any([identity.signal, epoch.signal]))
@@ -157,7 +158,7 @@ export function usePlanning(enabled = true) {
   const command = useCallback(async (command: PlanningCommand, expectedVersion?: number) => {
     if (active.current || submitting.current || pending.current || !storageReady || readRequired || !current.current || current.current.version < minimumVersion.current) return false
     const parsed = planningEnvelopeSchema.safeParse({ requestId: crypto.randomUUID(), expectedVersion: expectedVersion ?? current.current.version, command })
-    if (!parsed.success) { setError('提交内容无效，请检查后重试。'); return false }
+    if (!parsed.success || !canRetryPlanningEnvelope(parsed.data)) { setError('提交内容无效，请检查后重试。'); return false }
     const envelope = parsed.data
     submitting.current = true
     try {
@@ -244,7 +245,7 @@ export function usePlanning(enabled = true) {
         const requestSignal = signal(10_000)
         try {
           const receipt = await waitForRequest(requestSignal, () => canRetryPlanningEnvelope(stored)
-            ? planningApi.send(identity.ownerId, stored, requestSignal)
+            ? sendPendingPlanningOperation(identity.ownerId, stored, requestSignal)
             : planningApi.lookupReceipt(identity.ownerId, stored, requestSignal))
           epoch.signal.throwIfAborted(); identity.signal.throwIfAborted()
           await clearPending(identity.ownerId, stored, AbortSignal.any([identity.signal, epoch.signal]))
@@ -374,5 +375,23 @@ export function usePlanning(enabled = true) {
     stale: !confirmationPreview || confirmationPreview.value.version !== data?.version,
     blocked, refresh: preview, confirm, invalidate: invalidateConfirmation,
   }
-  return { dateChanged, refreshDate: async () => { if (await load()) setDateChanged(false) }, lastAchievement, clearGoal, canLoad, data, busy, blocked, readBlocked, storageReady, recoveryLabel: pending.current && canRetryPlanningEnvelope(pending.current) ? '安全重试同一次操作' : '确认上次操作结果', error, clearError, notice, clearNotice, uncertain, readRequired, command, load, confirmation, recover, pendingReview, reviewPending }
+  const actions: PlanningActions = {
+    createGoal: (payload, version) => command({ type: 'createGoal', ...payload }, version),
+    editGoal: (payload, version) => command({ type: 'editGoal', ...payload }, version),
+    reorderGoals: (payload, version) => command({ type: 'reorderGoals', ...payload }, version),
+    achieveGoal: (payload, version) => command({ type: 'achieveGoal', ...payload }, version),
+    endGoal: (payload, version) => command({ type: 'endGoal', ...payload }, version),
+    createTask: (payload, version) => command({ type: 'createTask', ...payload }, version),
+    editTask: (payload, version) => command({ type: 'editTask', ...payload }, version),
+    completeTask: (payload, version) => command({ type: 'completeTask', ...payload }, version),
+    cancelTaskCompletion: (payload, version) => command({ type: 'cancelTaskCompletion', ...payload }, version),
+    deleteTask: (payload, version) => command({ type: 'deleteTask', ...payload }, version),
+    createRecurringTask: (payload, version) => command({ type: 'createRecurringTask', ...payload }, version),
+    editRecurringTask: (payload, version) => command({ type: 'editRecurringTask', ...payload }, version),
+    recordRecurringCompletion: (payload, version) => command({ type: 'recordRecurringCompletion', ...payload }, version),
+    cancelRecurringCompletion: (payload, version) => command({ type: 'cancelRecurringCompletion', ...payload }, version),
+    endRecurringTask: (payload, version) => command({ type: 'endRecurringTask', ...payload }, version),
+    deleteRecurringTask: (payload, version) => command({ type: 'deleteRecurringTask', ...payload }, version),
+  }
+  return { dateChanged, refreshDate: async () => { if (await load()) setDateChanged(false) }, lastAchievement, clearGoal, canLoad, data, busy, blocked, readBlocked, storageReady, recoveryLabel: pending.current && canRetryPlanningEnvelope(pending.current) ? '安全重试同一次操作' : '确认上次操作结果', error, clearError, notice, clearNotice, uncertain, readRequired, actions, load, confirmation, recover, pendingReview, reviewPending }
 }

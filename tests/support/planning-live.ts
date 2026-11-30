@@ -4,6 +4,7 @@ import app from '../../worker/index'
 import { planningPageSchema, planningReceiptSchema, type PlanningCommand } from '../../src/shared/adventure-planning'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
 import { authEnv } from './auth-kv'
+import { actionRequest } from './adventure-actions'
 
 export const liveEnabled = process.env.ADVENTURE_LIVE_TEST === '1'
 type User = { id: string; email: string; token: string; session: Record<string, unknown> }
@@ -55,13 +56,17 @@ export async function livePlanning() {
     if (!response.ok) throw new Error(`正式页面读取失败 HTTP ${response.status}`)
     return planningPageSchema.parse(await response.json())
   }
+  const write = (index: number, value: unknown) => {
+    const { path, body } = actionRequest(value)
+    return request(index, path, body)
+  }
   const command = async (command: PlanningCommand, index = 0) => {
     const page = await read(index)
-    const response = await request(index, '/api/adventure/commands', { requestId: crypto.randomUUID(), expectedVersion: page.version, command })
+    const response = await write(index, { requestId: crypto.randomUUID(), expectedVersion: page.version, command })
     if (!response.ok) throw new Error(`正式命令失败 HTTP ${response.status}`)
     return planningReceiptSchema.parse(await response.json())
   }
   const database = (path: string, init: RequestInit = {}) => fetch(`${url}/rest/v1/${path}`, { ...init, headers, signal: AbortSignal.timeout(15_000) })
-  return { users, env, request, read, command, database, cleanup }
+  return { users, env, request, write, read, command, database, cleanup }
 }
 export type LivePlanning = Awaited<ReturnType<typeof livePlanning>>

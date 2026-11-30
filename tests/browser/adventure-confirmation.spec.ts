@@ -1,3 +1,4 @@
+import { adventureWriteRoute } from '../support/adventure-actions'
 import { test, expect, type Page } from './authenticated-test'
 import { openRecordActions } from './adventure-record-helpers'
 import { allowed, later, planningFixture, withGoal, goalId } from './adventure-fixture'
@@ -251,7 +252,7 @@ test('提交删除后关闭弹窗，迟到成功不重新打开已删除任务�
   server.saved({ ...initial, version: 3, tasks: [], totalTasks: 0 })
   await scenarios[2].open(page)
   const held = deferred(), release = deferred()
-  await context.route('**/api/adventure/commands', async route => {
+  await context.route(adventureWriteRoute, async route => {
     held.resolve()
     await release.promise
     await route.fallback()
@@ -273,7 +274,7 @@ test('关闭达成确认后迟到的成功回执只更新数据，不重新展�
   server.saved({ ...achieved, version: 3 })
   await scenarios[1].open(page)
   const held = deferred(), release = deferred()
-  await context.route('**/api/adventure/commands', async route => {
+  await context.route(adventureWriteRoute, async route => {
     held.resolve()
     await release.promise
     await route.fallback()

@@ -4,6 +4,7 @@ import { VerifiedIdentityContext } from '../../src/auth/identity'
 import { RecurringTaskForm } from '../../src/adventure/RecurringTaskForm'
 import { TaskForm } from '../../src/adventure/PlanningTasks'
 import type { PlanningCommand } from '../../src/shared/adventure-planning'
+import type { PlanningActions } from '../../src/shared/adventure-actions'
 import { future, workspace } from './adventure-recurring-fixture'
 
 type Mode = 'once' | 'recurring' | 'unstarted' | 'legacy'
@@ -13,7 +14,13 @@ let blocked = false
 let editAllowed = true
 export const commands: PlanningCommand[] = []
 const identity = { ownerId: '00000000-0000-4000-8000-000000000001', email: 'date-probe@example.invalid', signal: new AbortController().signal }
-const action = async (command: PlanningCommand) => { commands.push(command); return false }
+const record = async (command: PlanningCommand) => { commands.push(command); return false }
+const action: Pick<PlanningActions, 'createTask' | 'editTask' | 'createRecurringTask' | 'editRecurringTask'> = {
+  createTask: payload => record({ type: 'createTask', ...payload }),
+  editTask: payload => record({ type: 'editTask', ...payload }),
+  createRecurringTask: payload => record({ type: 'createRecurringTask', ...payload }),
+  editRecurringTask: payload => record({ type: 'editRecurringTask', ...payload }),
+}
 const close = () => {}
 
 function render() {
