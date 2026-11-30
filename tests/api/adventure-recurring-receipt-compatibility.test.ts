@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import app from '../../worker/index'
-import { planningApi } from '../../src/adventure/planning-api'
+import { planningApi, sendPendingPlanningOperation } from '../../src/adventure/planning-api'
 import { authorizedFetch, authorizedMutation } from '../../src/auth/request'
 import { adventureClientVersion, recurringAdventureClientVersion } from '../../src/shared/adventure-client-version'
 import { authEnv } from '../support/auth-kv'
@@ -53,8 +53,8 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks() })
 
-it('写门禁切为recurring-1后旧页面仍以原封套读取旧成功回执', async () => {
-  expect(adventureClientVersion).toBe('recurring-1')
+it('写门禁切为 adventure-actions-1 后旧页面仍以原封套读取旧成功回执', async () => {
+  expect(adventureClientVersion).toBe('adventure-actions-1')
   const original = structuredClone(pending)
   expect(await legacyLookup(pending)).toEqual(receipt)
   expect(pending).toEqual(original)
@@ -70,7 +70,7 @@ it('切换后的新客户端通过相同探针和回执协议读取旧及周期p
   expect(vi.mocked(authorizedMutation).mock.calls.every(call => call[5] === undefined)).toBe(true)
 })
 
-it('保留旧只读恢复不放开旧目标写或legacy-retry，新客户端写仍须recurring-1', async () => {
+it('保留旧只读恢复不放开旧目标写或legacy-retry，新客户端使用独立写入口', async () => {
   for (const command of [{ type: 'endGoal', id: owner }, { type: 'achieveGoal', id: owner, coefficient: 2 }]) {
     const response = await app.request('/api/adventure/commands', { method: 'POST', headers: { ...headers, 'X-Adventure-Client-Version': 'goal-categories-1' }, body: JSON.stringify({ ...pending, command }) }, env)
     expect(response.status).toBe(503)
@@ -78,9 +78,9 @@ it('保留旧只读恢复不放开旧目标写或legacy-retry，新客户端写�
   }
   expect((await app.request('/api/adventure/legacy-retry', { method: 'POST', headers, body: JSON.stringify(pending) }, env)).status).toBe(503)
   expect(rpcCalls).toEqual([])
-  expect(await planningApi.send(owner, { requestId: 'recurring-gate-create-01', expectedVersion: 2, command: { type: 'createGoal', title: '新目标', standards: ['标准'] } }, new AbortController().signal)).toEqual(receipt)
+  expect(await sendPendingPlanningOperation(owner, { requestId: 'recurring-gate-create-01', expectedVersion: 2, command: { type: 'createGoal', title: '新目标', standards: ['标准'] } }, new AbortController().signal)).toEqual(receipt)
   expect(vi.mocked(authorizedMutation).mock.calls[0][5]).toEqual({ 'X-Adventure-Client-Version': recurringAdventureClientVersion })
-  expect(rpcCalls.map(call => call.path)).toEqual(['/rest/v1/rpc/adventure_planning_command'])
+  expect(rpcCalls.map(call => call.path)).toEqual(['/rest/v1/rpc/adventure_create_goal'])
 })
 
 it.each(['RECEIPT_UNKNOWN', 'REQUEST_ID_REUSED', 'REPLAY_UNAVAILABLE', 'private failure'])('切换后回执%s仍为未知，无自动写入或改封套', async error => {

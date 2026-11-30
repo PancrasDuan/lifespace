@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { planningReceiptSchema } from '../../src/shared/adventure-planning'
 import { localPlanningRpc, planningDatabase } from '../support/planning-database'
+import { actionRequest } from '../support/adventure-actions'
 
 const fixture = process.env.ADVENTURE_MIGRATED_FIXTURE ? z.object({
   receipts: z.array(z.object({ owner_id: z.uuid(), request_id: z.string(), command: z.record(z.string(), z.unknown()), receipt: z.unknown() })),
@@ -44,7 +45,7 @@ describe.skipIf(!localPlanningRpc || !fixture)('迁移后的只读历史回执',
     const before = await (await db.request(row.owner_id, '/api/adventure/growth')).json()
     for (const [path, body] of [
       ['/api/adventure/receipts/lookup', { ...envelope, nonce: 'a'.repeat(64) }],
-      ['/api/adventure/commands', envelope],
+      [actionRequest(envelope).path, actionRequest(envelope).body],
     ] as const) {
       const response = await db.request(row.owner_id, path, body, path.endsWith('/lookup') ? null : undefined)
       expect(response.status).toBe(409)
@@ -76,7 +77,7 @@ describe.skipIf(!localPlanningRpc || !fixture)('迁移后的只读历史回执',
       const observed: Array<{ path: string; status: number; body: unknown }> = []
       for (const [path, body] of [
         ['/api/adventure/receipts/lookup', { ...envelope, nonce: 'a'.repeat(64) }],
-        ['/api/adventure/commands', envelope],
+        [actionRequest(envelope).path, actionRequest(envelope).body],
       ] as const) {
         const response = await db.request(row.owner_id, path, body, path.endsWith('/lookup') ? null : undefined)
         observed.push({ path, status: response.status, body: await response.json() })
@@ -107,7 +108,7 @@ describe.skipIf(!localPlanningRpc || !fixture)('迁移后的只读历史回执',
       const before = await (await db.request(row.owner_id, '/api/adventure/growth')).json()
       for (const [path, body] of [
         ['/api/adventure/receipts/lookup', { ...envelope, nonce: 'a'.repeat(64) }],
-        ['/api/adventure/commands', envelope],
+        [actionRequest(envelope).path, actionRequest(envelope).body],
       ] as const) {
         const response = await db.request(row.owner_id, path, body, path.endsWith('/lookup') ? null : undefined)
         expect(response.status).toBe(expectedResult ? 200 : 409)

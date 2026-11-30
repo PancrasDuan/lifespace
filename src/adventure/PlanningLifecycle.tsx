@@ -15,11 +15,11 @@ export function PlanningLifecycle({ preview: current, goal, confirmation, saved,
     {stale && <p role="status">数据已变化，请重新预览后确认删除。</p>}
     <div className="adventure-form-footer"><button type="button" disabled={blocked} onClick={cancel}>取消</button>
       {stale && <button type="button" disabled={blocked} onClick={() => { void confirmation.refresh() }}>重新预览</button>}
-      <button type="button" className="adventure-primary" disabled={blocked || stale} onClick={() => { void confirmation.confirm({ type: 'deleteTask', id: current.entityId }, saved) }}>确认删除</button></div>
+      <button type="button" className="adventure-primary" disabled={blocked || stale} onClick={() => { void confirmation.deleteTask({ id: current.entityId }, saved) }}>确认删除</button></div>
   </>
   return <form onSubmit={event => {
     event.preventDefault()
-    void confirmation.confirm({ type: current.operation, id: current.entityId }, saved)
+    void confirmation.endGoal({ id: current.entityId }, saved)
   }} className="goal-confirmation-form"><fieldset disabled={blocked}>
     <GoalConfirmationFacts title={current.title} goal={goal} />
     <p className="goal-confirmation-warning">结束后目标只读保留，不能恢复或再变更；已完成任务和已入账奖励不会被抹去。</p>

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import { Plus, Sprout, Star, Trash2 } from 'lucide-react'
 import { AppLayout } from '../app/AppLayout'
 import { useVerifiedIdentity } from '../auth/identity'
-import type { PlanningCommand, PlanningGoal, PlanningPage, PlanningTask, LifecyclePreview } from '../shared/adventure-planning'
+import type { PlanningGoal, PlanningPage, PlanningTask, LifecyclePreview } from '../shared/adventure-planning'
+import type { PlanningActions } from '../shared/adventure-actions'
 import type { GrowthPage } from '../shared/adventure-growth'
 import { Modal } from './ui'
 import { usePlanning } from './usePlanning'
@@ -30,11 +31,10 @@ import './recurring.css'
 
 type PlanningDialog = { kind: 'goal'; goal?: PlanningGoal } | { kind: 'detail'; id: string }
 type Dialog = { kind: 'recurring'; view: RecurringView } | PlanningDialog | { kind: 'taskHistory'; id: string } | { kind: 'achieve'; id: string } | { kind: 'lifecycle'; operation: LifecyclePreview['operation'] } | { kind: 'task'; task?: PlanningTask }
-type Action = (command: PlanningCommand) => Promise<boolean>
 
 function PlanningForm({ dialog, data, action, busy, close, saved }: {
   dialog: Extract<Dialog, { kind: 'goal' }>
-  data: PlanningPage; action: Action; busy: boolean; close: () => void; saved: () => void
+  data: PlanningPage; action: Pick<PlanningActions, 'createGoal' | 'editGoal'>; busy: boolean; close: () => void; saved: () => void
 }) {
   const goal = dialog.goal
   const [name, setName] = useState(goal?.title ?? '')
@@ -57,9 +57,8 @@ function PlanningForm({ dialog, data, action, busy, close, saved }: {
   }
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    const command: PlanningCommand = goal ? { type: 'editGoal', id: goal.id, title: name, categoryLabel, standards: filled }
-      : { type: 'createGoal', title: name, categoryLabel, standards: filled }
-    if (await action(command)) saved()
+    const payload = { title: name, categoryLabel, standards: filled }
+    if (await (goal ? action.editGoal({ id: goal.id, ...payload }) : action.createGoal(payload))) saved()
   }
   return <form onSubmit={event => { void submit(event) }}>
     <fieldset disabled={busy}>
@@ -190,7 +189,7 @@ function Workspace() {
   </> : model.dateChanged && dialog ? <button type="button" disabled={busy} onClick={() => { void model.refreshDate() }}>刷新日期</button> : null
   const cancelTask = async (task: PlanningTask) => {
     if (!task.completionId) return
-    await model.command({ type: 'cancelTaskCompletion', completionId: task.completionId })
+    await model.actions.cancelTaskCompletion({ completionId: task.completionId })
   }
   const openGoal = (id: string) => {
     if (readBlocked) return
@@ -273,8 +272,8 @@ function Workspace() {
 
     {data && tab !== 'growth' && <div className={`adventure-proto-workspace${tab === 'planning' ? ' adventure-proto-map' : ''}`}>
         {tab === 'overview' && (data.capabilities.createTask?.allowed ? <PrototypeTasks data={data} reload={() => model.load()} blocked={blocked} readBlocked={readBlocked} openTask={openRecord?.startsWith('task:') ? openRecord.slice(5) : undefined} toggleTask={toggleTask}
-          openRecurring={openRecurring} recordRecurring={parent => { void model.command({ type: 'recordRecurringCompletion', id: parent.id, today: data.today }, data.version) }} cancelRecurring={child => { void model.command({ type: 'cancelRecurringCompletion', completionId: child.completionId, today: data.today }, data.version) }}
-          edit={task => openDialog({ kind: 'task', task })} complete={task => { void model.command({ type: 'completeTask', id: task.id }) }} cancel={task => { void cancelTask(task) }} />
+          openRecurring={openRecurring} recordRecurring={parent => { void model.actions.recordRecurringCompletion({ id: parent.id, today: data.today }, data.version) }} cancelRecurring={child => { void model.actions.cancelRecurringCompletion({ completionId: child.completionId, today: data.today }, data.version) }}
+          edit={task => openDialog({ kind: 'task', task })} complete={task => { void model.actions.completeTask({ id: task.id }) }} cancel={task => { void cancelTask(task) }} />
           : <section className="content-section"><header className="section-heading"><div><span className="section-context">今天要做的事</span><h2>一次性任务</h2></div></header><p className="adventure-hint">{data.capabilities.createTask?.reason}</p></section>)}
 
       {tab === 'overview' && <aside className="adventure-proto-aside">
@@ -287,20 +286,20 @@ function Workspace() {
           <header className="goal-console-heading"><div><span className="goal-console-kicker">阶段成果</span><h2>目标 <span className="goal-count">{data.totalGoals} 个目标</span></h2><p>查看目标及其关联任务的进度。</p></div>
             <div className="goal-console-tools"><label className="quiet-toggle"><input aria-label="显示已达成／已结束" type="checkbox" checked={showTerminal} disabled={readBlocked} onChange={event => changeTerminal(event.target.checked)} />显示终态</label></div></header>
           {preferenceError && <p role="status" className="adventure-hint">{preferenceError}</p>}
-          {goals?.length === 0 ? <p className="adventure-empty">{data.totalGoals ? '本页没有目标，请返回上一页。' : '还没有目标。先创建一个目标，再为它添加任务。'}</p> : <PrototypeGoals goals={goals ?? []} blocked={blocked} readBlocked={readBlocked} action={model.command} edit={goal => openDialog({ kind: 'goal', goal })} achieve={goal => { void achieveGoal(goal.id) }} end={goal => { void openLifecycle('endGoal', goal.id) }} openGoal={openRecord?.startsWith('goal:') ? openRecord.slice(5) : undefined} toggleGoal={toggleGoal} />}
+          {goals?.length === 0 ? <p className="adventure-empty">{data.totalGoals ? '本页没有目标，请返回上一页。' : '还没有目标。先创建一个目标，再为它添加任务。'}</p> : <PrototypeGoals goals={goals ?? []} blocked={blocked} readBlocked={readBlocked} action={model.actions} edit={goal => openDialog({ kind: 'goal', goal })} achieve={goal => { void achieveGoal(goal.id) }} end={goal => { void openLifecycle('endGoal', goal.id) }} openGoal={openRecord?.startsWith('goal:') ? openRecord.slice(5) : undefined} toggleGoal={toggleGoal} />}
           <footer className="planning-pagination"><small>共 {data.totalGoals} 个目标 · 第 {data.page} / {Math.max(1, Math.ceil(data.totalGoals / data.pageSize))} 页</small><div><button type="button" disabled={readBlocked || data.page <= 1} onClick={() => { void model.load({ page: data.page - 1 }) }}>上一页</button><button type="button" disabled={readBlocked || data.page * data.pageSize >= data.totalGoals} onClick={() => { void model.load({ page: data.page + 1 }) }}>下一页</button></div></footer>
         </section>
         </>}
     </div>}
 
-    {dialog?.kind === 'recurring' && data && <RecurringDialog view={dialog.view} workspace={data} blocked={blocked} readBlocked={readBlocked} action={model.command} confirmation={model.confirmation} change={openRecurring} close={close} reload={() => model.load()} recovery={recovery}/>}
+    {dialog?.kind === 'recurring' && data && <RecurringDialog view={dialog.view} workspace={data} blocked={blocked} readBlocked={readBlocked} action={model.actions} confirmation={model.confirmation} change={openRecurring} close={close} reload={() => model.load()} recovery={recovery}/>}
     {dialog && dialog.kind !== 'recurring' && data && <Modal title={title} subtitle={dialog.kind === 'detail' && detailGoal ? [detailGoal.categoryLabel, detailGoal.title].filter(Boolean).join(' · ') : dialog.kind === 'achieve' ? '达成后只读保留，不能恢复或再次变更。' : dialog.kind === 'lifecycle' && dialog.operation === 'endGoal' ? '结束表示未达成而停止推进，不是达成。' : undefined} close={taskDeletion ? dismissTaskDeletion : close} restoreFocus={inlineOrigin.current} id={dialog.kind === 'detail' ? `goal-detail-${dialog.id}` : undefined} className={dialog.kind === 'task' ? 'task-dialog' : dialog.kind === 'detail' ? 'goal-relation-dialog' : dialog.kind === 'achieve' || (dialog.kind === 'lifecycle' && dialog.operation === 'endGoal') ? 'goal-confirmation-dialog' : undefined}>
       {dialog.kind === 'detail' ? goalDetails ?? <p role="status">正在读取目标详情…</p>
       : dialog.kind === 'taskHistory' ? <PlanningTaskHistory key={dialog.id} id={dialog.id} />
       : dialog.kind === 'achieve' ? preview && 'goalId' in preview && preview.operation === 'achieveGoal' && <GoalAchievement preview={preview} goal={data.goals.find(goal => goal.id === preview.goalId)} confirmation={model.confirmation} saved={() => { openDialog({ kind: 'detail', id: dialog.id }); void model.load({ goalId: dialog.id, goalTaskPage: 1 }) }} cancel={close} />
       : dialog.kind === 'lifecycle' ? preview && 'entityId' in preview && (preview.operation === 'deleteTask' || preview.operation === 'endGoal') && <PlanningLifecycle preview={preview} goal={data.goals.find(goal => goal.id === preview.entityId)} confirmation={model.confirmation} saved={close} cancel={close} />
-      : dialog.kind === 'task' ? <TaskForm key={dialog.task?.id ?? 'new-task'} task={dialog.task} remove={dialog.task ? () => { void model.confirmation.refresh({ type: 'deleteTask', id: dialog.task!.id }) } : undefined} deleteConfirmation={taskDeletion && <PlanningLifecycle preview={taskDeletion} confirmation={model.confirmation} saved={close} cancel={dismissTaskDeletion} />} data={data} action={model.command} busy={blocked} close={close} changeGoalPage={page => { void model.load({ page }) }} />
-      : <PlanningForm key={dialog.goal?.id ?? 'new-goal'} dialog={dialog} data={data} action={model.command} busy={blocked} close={close} saved={saved} />}
+      : dialog.kind === 'task' ? <TaskForm key={dialog.task?.id ?? 'new-task'} task={dialog.task} remove={dialog.task ? () => { void model.confirmation.refresh({ type: 'deleteTask', id: dialog.task!.id }) } : undefined} deleteConfirmation={taskDeletion && <PlanningLifecycle preview={taskDeletion} confirmation={model.confirmation} saved={close} cancel={dismissTaskDeletion} />} data={data} action={model.actions} busy={blocked} close={close} changeGoalPage={page => { void model.load({ page }) }} />
+      : <PlanningForm key={dialog.goal?.id ?? 'new-goal'} dialog={dialog} data={data} action={model.actions} busy={blocked} close={close} saved={saved} />}
       {recovery && <div className="planning-recovery">{recovery}</div>}
     </Modal>}
   </div></AppLayout>

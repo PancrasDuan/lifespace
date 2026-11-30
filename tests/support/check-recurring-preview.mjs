@@ -94,12 +94,12 @@ try {
           const raw = await readOptional(metadata); return raw && JSON.parse(raw)
         })
         const request = async (path, body) => {
-          const r = await fetch(`http://127.0.0.1:${port}${path}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Adventure-Client-Version': 'recurring-1' }, body: body ? JSON.stringify(body) : undefined })
+          const r = await fetch(`http://127.0.0.1:${port}${path}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Adventure-Client-Version': 'adventure-actions-1' }, body: body ? JSON.stringify(body) : undefined })
           assert.equal(r.status, 200, await r.clone().text()); return r.json()
         }
         const page = await request('/api/adventure')
         const list = await request('/api/adventure/recurring/list', { expectedVersion: page.version, today: page.today, date: page.today })
-        await request('/api/adventure/commands', { expectedVersion: page.version, requestId: crypto.randomUUID(), command: { type: 'recordRecurringCompletion', id: list.parents[0].id, today: page.today } })
+        await request('/api/adventure/recurring/record-completion', { expectedVersion: page.version, requestId: crypto.randomUUID(), id: list.parents[0].id, today: page.today })
         const after = await request('/api/adventure')
         assert.equal(after.growth.totalXp, 2); assert.deepEqual(after.todayTaskProgress, { completed: 2, total: 3, ratio: 2 / 3 })
         child.kill(mode.slice('ready-'.length))

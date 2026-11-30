@@ -1,9 +1,10 @@
+import { actionRequest } from '../support/adventure-actions'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { planningCommandSchema, planningEnvelopeSchema, planningReceiptSchema, recurringCommandSchema, planningPageSchema, type PlanningEnvelope } from '../../src/shared/adventure-planning'
 import { storedPlanningEnvelopeSchema } from '../../src/shared/adventure-recovery'
 import { recurringChildSchema, recurringChildrenSchema, recurringListInputSchema, recurringParentSchema, dateTaskListSchema, recurringDefinitiveErrors } from '../../src/shared/adventure-recurring'
 import { rewardEntrySchema, rewardSourceSchema } from '../../src/shared/adventure-growth'
-import { planningApi, PlanningError } from '../../src/adventure/planning-api'
+import { planningApi, PlanningError, sendPendingPlanningOperation } from '../../src/adventure/planning-api'
 import { authorizedFetch, authorizedMutation } from '../../src/auth/request'
 import { adventureClientVersion, adventureReceiptModel, planningCompatibility, recurringAdventureClientVersion } from '../../src/shared/adventure-client-version'
 
@@ -105,27 +106,27 @@ describe('纯API客户端的错误和接续边界', () => {
   it.each(Object.entries(recurringDefinitiveErrors))('%s只发送一次并提供明确错误，不改封套、不补交', async (code, status) => {
     vi.mocked(authorizedMutation).mockResolvedValue(Response.json({ error: { code, message: '请重新读取' } }, { status }))
     const original = structuredClone(envelope)
-    await expect(planningApi.send(parentId, envelope, readSignal())).rejects.toMatchObject({ code, status, uncertain: false, requiresRefresh: code === 'PLANNING_DATE_CHANGED' })
+    await expect(sendPendingPlanningOperation(parentId, envelope, readSignal())).rejects.toMatchObject({ code, status, uncertain: false, requiresRefresh: code === 'PLANNING_DATE_CHANGED' })
     expect(authorizedMutation).toHaveBeenCalledTimes(1)
     expect(envelope).toEqual(original)
-    expect(authorizedMutation).toHaveBeenCalledWith('/api/adventure/commands', JSON.stringify(envelope), expect.any(AbortSignal), parentId, 'POST', { 'X-Adventure-Client-Version': recurringAdventureClientVersion })
+    expect(authorizedMutation).toHaveBeenCalledWith(actionRequest(envelope).path, JSON.stringify(actionRequest(envelope).body), expect.any(AbortSignal), parentId, 'POST', { 'X-Adventure-Client-Version': recurringAdventureClientVersion })
   })
   it.each([
     [409, 'REQUEST_ID_REUSED'], [404, 'RECEIPT_UNKNOWN'], [503, 'CLIENT_UPDATE_REQUIRED'], [401, 'AUTH_REQUIRED'],
     [500, 'PLANNING_DATE_CHANGED'], [400, 'constructor'], [503, 'ADVENTURE_UNAVAILABLE'],
   ])('未知或不匹配的%d/%s保留pending', async (status, code) => {
     vi.mocked(authorizedMutation).mockResolvedValue(Response.json({ error: { code, message: '未知' } }, { status }))
-    await expect(planningApi.send(parentId, envelope, readSignal())).rejects.toMatchObject({ uncertain: true })
+    await expect(sendPendingPlanningOperation(parentId, envelope, readSignal())).rejects.toMatchObject({ uncertain: true })
     expect(authorizedMutation).toHaveBeenCalledTimes(1)
   })
   it('网络中断和成功响应格式损坏仍为未知；旧一次性请求保持现行版本头', async () => {
     vi.mocked(authorizedMutation).mockRejectedValueOnce(new TypeError('network'))
-    await expect(planningApi.send(parentId, envelope, readSignal())).rejects.toBeInstanceOf(PlanningError)
+    await expect(sendPendingPlanningOperation(parentId, envelope, readSignal())).rejects.toBeInstanceOf(PlanningError)
     vi.mocked(authorizedMutation).mockResolvedValueOnce(Response.json({ version: 10 }))
-    await expect(planningApi.send(parentId, envelope, readSignal())).rejects.toMatchObject({ uncertain: true })
+    await expect(sendPendingPlanningOperation(parentId, envelope, readSignal())).rejects.toMatchObject({ uncertain: true })
     vi.mocked(authorizedMutation).mockResolvedValueOnce(Response.json(receipt))
     const once = { ...envelope, command: { type: 'completeTask' as const, id: childId } }
-    await planningApi.send(parentId, once, readSignal())
+    await sendPendingPlanningOperation(parentId, once, readSignal())
     expect(vi.mocked(authorizedMutation).mock.lastCall?.[5]).toEqual({ 'X-Adventure-Client-Version': adventureClientVersion })
   })
   it('按固定版本日期读取完整分页，响应跨天或版本变动必须回读', async () => {

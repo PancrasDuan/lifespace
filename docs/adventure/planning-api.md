@@ -1,5 +1,7 @@
 # 规划与一次性任务接口
 
+> #244 P1 当前写接口见 [单动作写入契约](write-actions.md)。
+
 > 历史文档：以下描述 PR #146 的五表契约，已被 #168／ADR 0010 取代。当前规则见 [规格](spec.md)、[目标分类迁移](goal-category-migration.md) 和 [目标关系卡片](qa-goal-relations.md)；切换及验证状态见 [集成验收](qa-goal-integration.md)。
 
 > #185 补充：当前四表模型支持直接完成未来任务，完成日仍取实际操作当天，取消窗口和日期列表口径保留。现有目标分类库应用 `20261114020502_adventure_future_completion.sql`，验证见 [提前完成验收](qa-future-completion.md)。

@@ -4,7 +4,7 @@ import { planningPreviewSchema, planningReceiptSchema, type PlanningCommand } fr
 import { localPlanningRpc as rpcOrigin, planningDatabase } from '../support/planning-database'
 
 const database = planningDatabase('actions@example.invalid')
-const { request, readFourTable: read, envelope, send } = database
+const { request, write, readFourTable: read, envelope, send } = database
 // Goal creation is fixture setup until the new goal Worker is integrated.
 const command = async (owner: string, value: PlanningCommand | { type: 'createGoal'; destination: ''; title: string; standards: string[] }) => {
   if (value.type === 'createGoal') {
@@ -43,7 +43,7 @@ describe.skipIf(!rpcOrigin)('正式 Worker HTTP → 本机真实 PostgREST → �
       { type: 'focusGoal', id: goal, focused: true },
     ]
     for (const value of commands) {
-      expect((await send(owner, envelope(before.version, value))).status).toBe(400)
+      expect((await send(owner, envelope(before.version, value))).status).toBe(503)
       expect(await read(owner)).toEqual(before)
     }
     expect((await request(owner, `/api/adventure/migration-options?kind=goal&id=${goal}`)).status).toBe(400)
@@ -365,7 +365,7 @@ describe.skipIf(!rpcOrigin)('正式 Worker HTTP → 本机真实 PostgREST → �
       if (!('rewards' in preview)) throw new Error('Missing achievement preview')
       expect(preview.rewards.map(reward => reward.amount)).toEqual([1, 1, 1])
       expect(await read(owner)).toEqual(before)
-      const response = await request(owner, '/api/adventure/commands', { requestId: crypto.randomUUID(), expectedVersion: before.version,
+      const response = await write(owner, { requestId: crypto.randomUUID(), expectedVersion: before.version,
         command: coefficient === 1 ? { type: 'achieveGoal', id } : { type: 'achieveGoal', id, coefficient } })
       expect(response.status).toBe(200)
       const receipt = planningReceiptSchema.parse(await response.json())
@@ -410,7 +410,7 @@ describe.skipIf(!rpcOrigin)('正式 Worker HTTP → 本机真实 PostgREST → �
       { type: 'createTask', destination: id, title: '非法新增', description: '', plannedOn: after.today },
       { type: 'completeTask', id: pending }, await editFor(owner, pending, { title: '非法编辑', description: '' }),
       { type: 'cancelTaskCompletion', completionId },
-    ] satisfies PlanningCommand[]) expect((await send(owner, envelope(after.version, cmd))).status).toBe(400)
+    ] satisfies PlanningCommand[]) expect((await send(owner, envelope(after.version, cmd))).status).toBe(cmd.type === 'focusGoal' ? 503 : 400)
     expect(await read(owner)).toEqual(after)
     expect((await request(other, `/api/adventure/task-history?id=${completed}`)).status).toBe(404)
     expect((await send(other, envelope(0, input))).status).toBe(404)

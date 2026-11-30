@@ -3,7 +3,7 @@ import { localPlanningRpc, planningDatabase } from '../support/planning-database
 import { planningReceiptSchema } from '../../src/shared/adventure-planning'
 
 const db = planningDatabase('recovery-224@example.invalid')
-const recover = (owner: string, envelope: unknown) => db.request(owner, '/api/adventure/commands', envelope)
+const recover = (owner: string, envelope: unknown) => db.write(owner, envelope)
 
 describe.skipIf(!localPlanningRpc)('原封套恢复真实事务', () => {
   beforeEach(() => db.install())

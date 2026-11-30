@@ -1,3 +1,4 @@
+import { adventureWriteRoute, browserActionEnvelope } from '../support/adventure-actions'
 import { mkdir } from 'node:fs/promises'
 import { Temporal } from '@js-temporal/polyfill'
 import { test, expect, type Page } from './authenticated-test'
@@ -6,7 +7,7 @@ import { recurringParentDetailSchema, recurringChildrenSchema, recurringChildDet
 
 const db = planningDatabaseBrowser()
 const dialog = (page: Page) => page.getByRole('dialog')
-const output = process.env.RECURRING_REAL_EVIDENCE_DIR || 'docs/evidence/201-recurring-integration/real'
+const output = process.env.RECURRING_REAL_EVIDENCE_DIR || '.cache/recurring-evidence-real'
 const basis = async () => { const p = await db.snapshot(); return { today: p.today, expectedVersion: p.version } }
 const json = async (path: string, body?: unknown) => {
   const r = await db.request(path, body)
@@ -152,9 +153,9 @@ test.describe('周期集成：真实浏览器 → Node app.request Worker → HT
     const id = await seed('回执恢复', 3), envelopes: unknown[] = [], lookups: unknown[] = []
     await page.goto('/adventure')
     let lose = true
-    await context.route('**/api/adventure/commands', async route => {
-      const body = route.request().postDataJSON(); envelopes.push(body)
-      const response = await db.request('/api/adventure/commands', body)
+    await context.route(adventureWriteRoute, async route => {
+      const body = browserActionEnvelope(route.request()); envelopes.push(body)
+      const response = await db.writeEnvelope( body)
       expect(response.status).toBe(200)
       if (lose) { lose = false; await route.abort('failed') }
       else await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() })
@@ -167,16 +168,16 @@ test.describe('周期集成：真实浏览器 → Node app.request Worker → HT
     await expect(page.getByRole('button', { name: '记录一次', exact: true })).toBeEnabled()
     expect(envelopes[1]).toEqual(envelopes[0]); expect(lookups).toEqual([])
     expect(await db.snapshot()).toEqual(committed)
-    const replay = await db.request('/api/adventure/commands', envelopes[0]); expect(replay.status).toBe(200)
+    const replay = await db.writeEnvelope( envelopes[0]); expect(replay.status).toBe(200)
     expect(await db.snapshot()).toEqual(committed)
     const value = envelopes[0] as { command: object }
-    const changed = await db.request('/api/adventure/commands', { ...value, command: { ...value.command, id: crypto.randomUUID() } })
+    const changed = await db.writeEnvelope( { ...value, command: { ...value.command, id: crypto.randomUUID() } })
     expect(changed.status).toBe(409)
-    await context.unroute('**/api/adventure/commands')
+    await context.unroute(adventureWriteRoute)
     let failRead = false
-    await context.route('**/api/adventure/commands', async route => {
-      envelopes.push(route.request().postDataJSON())
-      const response = await db.request('/api/adventure/commands', route.request().postDataJSON())
+    await context.route(adventureWriteRoute, async route => {
+      envelopes.push(browserActionEnvelope(route.request()))
+      const response = await db.writeEnvelope( browserActionEnvelope(route.request()))
       expect(response.status).toBe(200); failRead = true
       await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
     })
@@ -261,9 +262,9 @@ test.describe('周期集成：真实浏览器 → Node app.request Worker → HT
     const before = await db.snapshot(), envelopes: unknown[] = []
     // The browser has a stale intent; only its request date is changed. The
     // response and all business validation still come from production Worker/PG.
-    await context.route('**/api/adventure/commands', async route => {
-      const body = route.request().postDataJSON(); body.command.today = past; envelopes.push(body)
-      const response = await db.request('/api/adventure/commands', body)
+    await context.route(adventureWriteRoute, async route => {
+      const body = browserActionEnvelope(route.request()); if ('today' in body.command) body.command.today = past; envelopes.push(body)
+      const response = await db.writeEnvelope( body)
       expect(response.status).toBe(409)
       await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
     })

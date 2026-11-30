@@ -1,3 +1,4 @@
+import { adventureWriteRoute, browserActionEnvelope } from '../support/adventure-actions'
 import { test, expect } from './authenticated-test'
 import { localPlanningRpc, planningDatabaseBrowser } from '../support/planning-database-browser'
 import type { PlanningEnvelope } from '../../src/shared/adventure-planning'
@@ -11,10 +12,10 @@ test.describe('持久化恢复：真实浏览器 → Worker → PostgREST → Po
     test(`${scenario} 重载后使用相同封套恢复`, async ({ page, context }) => {
       let original: PlanningEnvelope | undefined
       const retries: unknown[] = []
-      await context.route('**/api/adventure/commands', async route => {
-        if (original) { retries.push(route.request().postDataJSON()); await route.fallback(); return }
-        original = route.request().postDataJSON()
-        if (scenario === 'lost-response') expect((await db.request('/api/adventure/commands', original)).status).toBe(200)
+      await context.route(adventureWriteRoute, async route => {
+        if (original) { retries.push(browserActionEnvelope(route.request())); await route.fallback(); return }
+        original = browserActionEnvelope(route.request())
+        if (scenario === 'lost-response') expect((await db.writeEnvelope(original)).status).toBe(200)
         await route.abort('failed')
       })
       await page.goto('/adventure?view=planning')

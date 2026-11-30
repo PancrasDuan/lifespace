@@ -149,7 +149,7 @@ try {
     : goalsOnly ? legacySchema
     : legacyModel ? [...legacySchema, 'tests/database/goal-migration-fixture.sql']
     : legacyRegression ? [...legacySchema, ...legacyChecks]
-    : ['db/adventure/create-planning.sql', 'db/adventure/list-tasks.sql', 'tests/database/adventure-goal-model-transaction.sql', 'tests/database/adventure-goal-model-history-seed.sql']
+    : ['db/adventure/create-planning.sql', 'db/adventure/list-tasks.sql', 'tests/database/adventure-goal-model-transaction.sql']
   for (const path of setup) await sql(await readFile(join(root, path), 'utf8'))
   if (ledgerOnly) {
     // Re-run the forward migration after adding unrelated CHECKs that mention an
@@ -289,6 +289,13 @@ try {
     if (legacyRegression) await sql(await readFile(join(root, 'tests/database/adventure-actions-audit.sql'), 'utf8'))
     console.log('通过：非空五表函数升级可重复执行，旧结束任务、完成奖励与成功回执均保留')
   }
+  if (goalModel || legacyModel || goalsOnly) {
+    // Historical SQL assertions above stay at their original baselines. HTTP
+    // tests below use the current Worker and must use its coordinated schema.
+    for (const path of ['db/adventure/migrations/20261115082114_recurring_tasks.sql', 'db/adventure/migrations/20261130090000_adventure_write_actions.sql'])
+      await sql(await readFile(join(root, path), 'utf8'))
+  }
+  if (goalModel) await sql(await readFile(join(root, 'tests/database/adventure-goal-model-history-seed.sql'), 'utf8'))
   if (ledgerOnly) await sql(`insert into auth.users (id) values ('00000000-0000-4000-8000-000000000007'),
     ('00000000-0000-4000-8000-000000000001');`)
   if (!ledgerOnly && !legacyModel && !goalsOnly && !legacyRegression) await sql(`create function pg_temp.fail_reschedule_http() returns trigger language plpgsql as $$

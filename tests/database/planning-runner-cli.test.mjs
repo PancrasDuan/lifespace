@@ -7,7 +7,7 @@ const invoke = args => spawnSync(process.execPath, [runner, ...args], { encoding
 
 test('all skipped API or browser selection fails with explicit counts', () => {
   const cases = [
-    { args: ['--goal-model', '--api', 'tests/api/adventure-migrated-task-database.test.ts'], counts: /HTTP.*通过 0.*跳过 5/ },
+    { args: ['--goal-model', '--api', 'tests/api/adventure-migrated-task-database.test.ts'], counts: /HTTP.*通过 0.*跳过 6/ },
     { args: ['--goal-model', '--browser-only', '--browser', 'tests/browser/adventure-live.spec.ts'], counts: /浏览器.*通过 0.*跳过 2/ },
   ]
   for (const { args, counts } of cases) {
@@ -32,7 +32,7 @@ test('API selection reports its actual scope, never full coverage', () => {
   const result = invoke(['--goal-model', '--api', 'tests/api/adventure-category-database.test.ts'])
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /HTTP 筛选.*adventure-category-database\.test\.ts/)
-  assert.match(result.stdout, /HTTP：执行 5，通过 5，跳过 0/)
+  assert.match(result.stdout, /HTTP：执行 17，通过 17，跳过 0/)
   assert.match(result.stdout, /浏览器：未运行/)
   assert.doesNotMatch(result.stdout, /完整.*通过|通过：所选四表 HTTP／浏览器测试/)
 })
@@ -40,7 +40,7 @@ test('API selection reports its actual scope, never full coverage', () => {
 test('mixed API selection reports passed and skipped tests separately', () => {
   const result = invoke(['--goal-model', '--api', 'tests/api/adventure-category-database.test.ts', 'tests/api/adventure-migrated-task-database.test.ts'])
   assert.equal(result.status, 0, result.stderr)
-  assert.match(result.stdout, /HTTP：执行 5，通过 5，跳过 5/)
+  assert.match(result.stdout, /HTTP：执行 17，通过 17，跳过 6/)
 })
 
 test('unfiltered default runs legacy, current HTTP, migration and audit phases', () => {

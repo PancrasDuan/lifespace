@@ -12,7 +12,7 @@ export function GoalAchievement({ preview: current, goal, confirmation, saved, c
   const { blocked, stale } = confirmation
   return <form onSubmit={event => {
     event.preventDefault()
-    void confirmation.confirm({ type: 'achieveGoal', id: current.goalId, coefficient, reflection }, saved)
+    void confirmation.achieveGoal({ id: current.goalId, coefficient, reflection }, saved)
   }} className="goal-confirmation-form"><fieldset disabled={blocked}>
     <GoalConfirmationFacts title={current.title} goal={goal} />
     <ul className="goal-confirmation-standards">{current.standards.map((item, i) => <li key={i}>{item}</li>)}</ul>

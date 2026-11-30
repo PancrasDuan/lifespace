@@ -1,3 +1,4 @@
+import { adventureWriteRoute, browserActionEnvelope } from '../support/adventure-actions'
 import { openRecordActions } from './adventure-record-helpers'
 import { test, expect } from './authenticated-test'
 import { localPlanningRpc, planningDatabaseBrowser } from '../support/planning-database-browser'
@@ -30,10 +31,10 @@ test.describe('跨功能交付与真实提交恢复验收（受控身份）', ()
     // Let the real transaction commit, then lose only its HTTP response.
     let lose = true, failRead = false
     const envelopes: unknown[] = []
-    await context.route('**/api/adventure/commands', async route => {
-      const input = route.request().postDataJSON()
+    await context.route(adventureWriteRoute, async route => {
+      const input = browserActionEnvelope(route.request())
       envelopes.push(input)
-      const response = await request('/api/adventure/commands', input)
+      const response = await database.writeEnvelope(input)
       expect(response.status).toBe(200)
       if (lose) { lose = false; await route.abort('failed') }
       else { failRead = true; await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() }) }
@@ -57,7 +58,7 @@ test.describe('跨功能交付与真实提交恢复验收（受控身份）', ()
     await openRecordActions(card)
     await expect(card.getByRole('button', { name: '取消完成', exact: true })).toBeEnabled()
     expect(envelopes).toHaveLength(2)
-    await context.unroute('**/api/adventure/commands')
+    await context.unroute(adventureWriteRoute)
 
     // A concurrent write makes the current row stale; direct cancellation must
     // reject it, reload, and wait for another explicit click.
