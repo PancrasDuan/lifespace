@@ -1,6 +1,6 @@
 # 四层逻辑架构：Frontend、Worker、RPC、DB 各负其责
 
-**状态：Accepted（四层架构原则已确认；各模块具体治理方案及实施未授权）。** 2026-12-01，用户明确治理范围为 LifeSpace 全项目架构，先确认“worker 负责业务逻辑和参数校验，DB 负责事务一致性”，随后确认按四层逻辑架构治理，明确区分 RPC 与 DB 的职责：架构以逻辑而非物理运行位置划分。Token 采集入口先保持现状，后续单独治理。关联 [#251](https://github.com/PancrasDuan/lifespace/issues/251)，详见[全项目治理方案](../db-worker-boundary-governance.md)和[架构设计规范](../agents/solution-design.md)。
+**状态：Accepted（四层架构原则已确认；本地治理已授权，生产发布待审批）。** 2026-12-01，用户明确治理范围为 LifeSpace 全项目架构，先确认“worker 负责业务逻辑和参数校验，DB 负责事务一致性”，随后确认按四层逻辑架构治理，明确区分 RPC 与 DB 的职责：架构以逻辑而非物理运行位置划分。Token 采集入口先保持现状，后续单独治理。关联 [#251](https://github.com/PancrasDuan/lifespace/issues/251)，详见[全项目治理方案](../db-worker-boundary-governance.md)和[架构设计规范](../agents/solution-design.md)。
 
 2026-12-02 更新：用户已批准基于本原则进行本地实现和迁移准备；明确停机切换、不设计运行时多版本兼容或过度抽象。生产迁移、合并发布和恢复流量仍待单独审批，见[实施协调与上线门禁](../architecture/251-execution-coordination.md)。
 
@@ -23,6 +23,6 @@ RPC 逻辑层仍可由 PostgreSQL 函数实现；并非独立部署服务。普�
 
 保留现状使普通业务变化反复触发数据库迁移；完全去掉 CHECK/事务验证则牺牲事实完整、安全和并发保护；动态规则表、生成 SQL 增加数据库规则发布耦合。按分阶段治理方向拆分任务，按约束的真实职责分类、逐模块证明等价保障，不做全库批量放宽。
 
-[ADR 0025](0025-mcp-scope-authority.md) 是 MCP 示例草案，不是总治理决定。既有 [Adventure 账户事务](0002-adventure-owner-state.md)、[账单事务存储](0008-ledger-account-storage.md)、[周期计数与回执](0014-recurring-storage-and-counters.md)、[单动作接口](0023-adventure-single-action-writes.md) 等要求在具体替代方案获批准并安全落地前继续适用。**本轮保留 Token 原 [ADR 0017](0017-token-device-generations.md)、[0019](0019-token-local-rollup-contract.md) 的直连 Supabase 设备入口**、设备协议及必要的 DB 校验与安全边界；未来是否统一经 Worker、如何改变结构，单独设计、确认，不作为当前其他模块治理的前提。
+[ADR 0025](0025-mcp-scope-authority.md) 是已获准本地实施的 MCP 专项方案，不是总治理决定。既有 [Adventure 账户事务](0002-adventure-owner-state.md)、[账单事务存储](0008-ledger-account-storage.md)、[周期计数与回执](0014-recurring-storage-and-counters.md)、[单动作接口](0023-adventure-single-action-writes.md) 等要求在具体替代方案获批准并安全落地前继续适用。**本轮保留 Token 原 [ADR 0017](0017-token-device-generations.md)、[0019](0019-token-local-rollup-contract.md) 的直连 Supabase 设备入口**、设备协议及必要的 DB 校验与安全边界；未来是否统一经 Worker、如何改变结构，单独设计、确认，不作为当前其他模块治理的前提。
 
 所有原位、权限及持久化变更按项目备份、恢复、停流、原子迁移和发布门禁，具体实施与生产操作另获授权。正式设计规范同步记录已确认原则，各模块具体 ADR 仍须在相应方案获批后更新，不提前改变既有运行契约。

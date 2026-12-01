@@ -34,7 +34,7 @@ test.describe('今日聚焦评审修复的真实数据流程', () => {
     await task.getByRole('button', { name: '编辑任务', exact: true }).click()
     await expect(page.getByLabel('任务归属', { exact: true })).toHaveValue(goal)
   })
-  for (const width of [1440, 390]) test(`${width}px 长说明50个完成任务全部加载后搜索分页，过去按实际完成日展示`, async ({ page }) => {
+  for (const width of [1440, 390]) test(`${width}px 长说明50个完成任务服务端跨页搜索，过去按实际完成日展示`, async ({ page }) => {
     test.setTimeout(60_000)
     await page.setViewportSize({ width, height: 900 })
     const today = (await database.snapshot()).today
@@ -47,13 +47,16 @@ test.describe('今日聚焦评审修复的真实数据流程', () => {
     await database.createHistoricalTask({ type: 'createTask', title: '昨天实际完成', description: '历史说明', plannedOn: yesterday, destination: '' }, yesterday)
     await page.goto('/adventure')
     await expect(page.getByRole('group', { name: '今日任务进度' })).toContainText('50 / 50')
-    await expect(page.getByRole('article', { name: /^任务：长说明完成 / })).toHaveCount(20)
+    await expect(page.getByRole('article', { name: /^任务：长说明完成 / })).toHaveCount(10)
     await page.getByRole('button', { name: '下一页任务', exact: true }).click()
     await expect(page.getByText('共 50 项 · 第 2 页', { exact: true })).toBeVisible()
     await page.getByRole('searchbox', { name: '搜索任务' }).fill('跨批命中')
     await expect(page.getByRole('article', { name: '任务：长说明完成 49', exact: true })).toBeVisible()
     await expect(page.getByRole('article', { name: /^任务：/ })).toHaveCount(1)
+    await expect(page.getByRole('group', { name: '今日任务进度' })).toContainText('1 / 1')
+    await page.getByRole('searchbox', { name: '搜索任务' }).fill('')
     await expect(page.getByRole('group', { name: '今日任务进度' })).toContainText('50 / 50')
+    await page.getByRole('searchbox', { name: '搜索任务' }).fill('跨批命中')
     if (!await page.getByRole('button', { name: `选择日期 ${yesterday}`, exact: true }).count()) await page.getByRole('button', { name: '上一周', exact: true }).click()
     await page.getByRole('button', { name: `选择日期 ${yesterday}`, exact: true }).click()
     await expect(page.getByRole('searchbox', { name: '搜索任务' })).toHaveValue('跨批命中')

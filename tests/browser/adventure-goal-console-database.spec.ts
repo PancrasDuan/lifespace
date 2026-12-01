@@ -21,6 +21,7 @@ test.describe('目标控制台真实数据库', () => {
     const after = await db.snapshot(`?goalId=${goal}`)
     expect(after.goalDetail).toMatchObject({ goal: { id: goal, categoryLabel: '生活', progress: { total: 1 } }, tasks: [{ id: task, goalId: goal }] })
     await page.getByRole('button', { name: '新建行动' }).click()
+    await page.getByRole('button', { name: '一次性任务', exact: true }).click()
     await expect(page.getByLabel('任务归属').getByRole('option', { name: '含任务目标', exact: true })).toHaveAttribute('value', goal)
     await page.getByLabel('任务归属').selectOption(goal)
     await expect(page.getByLabel('任务归属')).toHaveValue(goal)

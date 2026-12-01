@@ -31,6 +31,7 @@ test.describe('统一任务编辑的真实浏览器流程', () => {
     const state = await database.snapshot()
     expect(state.tasks[0]).toMatchObject({ title: '新任务', description: '新说明', plannedOn: today, independent: true })
     await page.getByRole('button', { name: '新建行动', exact: true }).click()
+    await page.getByRole('button', { name: '一次性任务', exact: true }).click()
     await expect(page.getByLabel('执行日期', { exact: true })).toHaveValue(today)
     await expect(page.getByLabel('任务归属', { exact: true })).toHaveValue('')
     await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('')

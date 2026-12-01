@@ -68,6 +68,7 @@ test.describe('任务日期控件的真实点击、分段键盘与保存', () =>
     const before = await database.snapshot()
     await page.goto('/adventure')
     await page.getByRole('button', { name: '新建行动', exact: true }).click()
+    await page.getByRole('button', { name: '一次性任务', exact: true }).click()
     const form = page.getByRole('dialog').filter({ has: page.getByLabel('任务名称', { exact: true }) })
     await exerciseDatePicker(page, form, today)
     await form.getByRole('button', { name: '取消', exact: true }).click()

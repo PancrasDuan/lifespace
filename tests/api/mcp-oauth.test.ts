@@ -172,8 +172,17 @@ test('只读授权按工具返回 HTTP 403，业务失败仍使用原 MCP 封装
   const client = await f.client()
   const token = await f.issue(client.clientId, [mcpScopes[0]])
   expect((await f.mcp(token.access_token, 'list_ledger_accounts')).status).toBe(200)
-  for (const [name, scope] of [['list_ledger_entries', mcpScopes[1]], ['get_ledger_entry', mcpScopes[1]], ['create_ledger_entry', mcpScopes[2]], ['create_ledger_refund', mcpScopes[3]]]) {
-    const denied = await f.mcp(token.access_token, name)
+  const entry = { requestId: crypto.randomUUID(), direction: 'expense', amountCents: -3500,
+    occurredAt: '2026-01-02T03:04:05Z', accountId: '00000000-0000-4000-8000-000000000004',
+    categoryCode: 'dining', note: '合成记录' }
+  const requested = [
+    ['list_ledger_entries', mcpScopes[1], {}],
+    ['get_ledger_entry', mcpScopes[1], { id: crypto.randomUUID() }],
+    ['create_ledger_entry', mcpScopes[2], entry],
+    ['create_ledger_refund', mcpScopes[3], { requestId: crypto.randomUUID(), id: crypto.randomUUID(), amountCents: 300, occurredAt: entry.occurredAt, note: '' }],
+  ] as const
+  for (const [name, scope, args] of requested) {
+    const denied = await f.mcp(token.access_token, name, args)
     expect(denied.status).toBe(403)
     expect(denied.headers.get('WWW-Authenticate')).toContain(`error="insufficient_scope", scope="${scope}"`)
     expect(await denied.json()).not.toHaveProperty('result')
@@ -186,10 +195,7 @@ test('只读授权按工具返回 HTTP 403，业务失败仍使用原 MCP 封装
   expect(await invalid.json()).toMatchObject({ result: { isError: true, structuredContent: { error: { code: 'INVALID_ENTRY' } } } })
   expect(f.businessCalls).toHaveLength(1)
   expect(f.commits).toHaveLength(0)
-  const requestId = crypto.randomUUID()
-  const entry = { requestId, direction: 'expense', amountCents: -3500,
-    occurredAt: '2026-01-02T03:04:05Z', accountId: '00000000-0000-4000-8000-000000000004',
-    categoryCode: 'dining', note: '合成记录' }
+  const requestId = entry.requestId
   const created = await f.mcp(stepUp.access_token, 'create_ledger_entry', entry)
   expect(created.status).toBe(200)
   expect(await created.json()).toMatchObject({ result: { structuredContent: { entryId: requestId, version: 1, deleted: false } } })
