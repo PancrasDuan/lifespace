@@ -46,7 +46,7 @@ test('Agent 通过真实入口初始化 MCP 并获得协商的协议版本', asy
   upstream()
   const response = await request({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test-client', version: '1' } } })
   expect(response.status).toBe(200)
-  expect(await response.json()).toMatchObject({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'lifespace-ledger', version: '2.1.0' } } })
+  expect(await response.json()).toMatchObject({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'lifespace-ledger', version: '2.2.0' } } })
 })
 
 test('工具发现提供账户、流水读取、普通流水与 REST 一致的独立退款契约', async () => {
@@ -54,7 +54,7 @@ test('工具发现提供账户、流水读取、普通流水与 REST 一致的�
   const response = await request({ jsonrpc: '2.0', id: 'discovery', method: 'tools/list', params: {} }, { 'MCP-Protocol-Version': '2025-11-25' })
   expect(response.status).toBe(200)
   const result = await response.json() as { result: { tools: Array<{ name: string; description: string; inputSchema: { required?: string[]; properties?: Record<string, { description?: string }> }; annotations: { readOnlyHint: boolean; destructiveHint?: boolean } }> } }
-  expect(result.result.tools.map(tool => tool.name)).toEqual(['list_ledger_accounts', 'list_ledger_entries', 'get_ledger_entry', 'create_ledger_entry', 'create_ledger_refund'])
+  expect(result.result.tools.slice(0, 5).map(tool => tool.name)).toEqual(['list_ledger_accounts', 'list_ledger_entries', 'get_ledger_entry', 'create_ledger_entry', 'create_ledger_refund'])
   const list = result.result.tools[1]
   expect(list.inputSchema).toMatchObject({ additionalProperties: false, properties: { page: { type: 'integer', minimum: 1 }, accountId: { format: 'uuid' }, version: { type: 'integer', minimum: 0 } } })
   expect(list.annotations).toEqual({ readOnlyHint: true, destructiveHint: false })

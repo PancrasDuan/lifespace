@@ -74,7 +74,7 @@ export function McpAuthorization() {
   function submit(event: FormEvent) { event.preventDefault(); void decide('approve') }
   return <AuthLayout title="客户端授权">
     <div className="mcp-authorization">
-      <h1 id="page-title" tabIndex={-1}>授权访问账单</h1>
+      <h1 id="page-title" tabIndex={-1}>授权访问 LifeSpace</h1>
       <p className="mcp-account">{email}</p>
       {error && <p className="auth-banner" role="alert" tabIndex={-1} ref={errorElement}>{error}</p>}
       {!consent && !error && <p>正在读取授权请求…</p>}
@@ -163,12 +163,12 @@ export function McpGrants() {
   }
   return <AuthLayout title="客户端授权管理">
     <div className="mcp-authorization">
-      <h1 id="page-title" tabIndex={-1}>账单授权</h1>
+      <h1 id="page-title" tabIndex={-1}>客户端授权</h1>
       <p className="mcp-account">{email}</p>
       {error && <p className="auth-banner" role="alert" tabIndex={-1} ref={errorElement}>{error} <button type="button" className="auth-link" onClick={() => setRevision(value => value + 1)}>刷新授权</button></p>}
       <p role="status" className="mcp-grant-result" tabIndex={-1} ref={resultElement}>{message}</p>
       {!grants && !error && <p>正在读取授权…</p>}
-      {grants?.length === 0 && <p className="mcp-empty">暂无账单授权</p>}
+      {grants?.length === 0 && <p className="mcp-empty">暂无客户端授权</p>}
       {grants && <ul className="mcp-grants" role="list">{grants.map(grant => {
         const active = !grant.revokedAt && Date.parse(grant.expiresAt) > Date.now()
         const created = new Date(grant.createdAt).toLocaleString('zh-CN')

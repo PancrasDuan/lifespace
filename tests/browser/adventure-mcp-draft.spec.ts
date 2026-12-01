@@ -1,0 +1,42 @@
+import { test, expect } from './authenticated-test'
+import { initial, parent, workspace, recurringFixture } from './adventure-recurring-fixture'
+
+test('周期编辑在跨日拒绝、父详情再读不可用时保留草稿，不能升级 today 或 version 重试', async ({ page, context }) => {
+  const fixture = await recurringFixture(context)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/adventure')
+  await page.getByRole('button', { name: parent.title, exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '编辑任务', exact: true }).click()
+  await expect(page.getByRole('button', { name: '保存任务' })).toBeEnabled()
+  await page.getByLabel('任务名称').fill('跨日保留草稿')
+  await page.getByLabel('每期次数').fill('7')
+  fixture.saved({ ...initial, workspace: { ...workspace, today: '2026-11-16' }, parents: [] })
+  fixture.fail(409, 'PLANNING_DATE_CHANGED')
+  await page.getByRole('button', { name: '保存任务' }).click()
+  const dialog = page.getByRole('dialog', { name: '编辑任务' })
+  await expect(dialog.getByText(/草稿已保留/)).toBeVisible()
+  await expect(dialog.getByLabel('任务名称')).toHaveValue('跨日保留草稿')
+  await expect(dialog.getByLabel('每期次数')).toHaveValue('7')
+  await expect(dialog.getByRole('button', { name: '保存任务' })).toBeDisabled()
+  await dialog.locator('form').evaluate((form: HTMLFormElement) => form.requestSubmit())
+  expect(fixture.envelopes).toHaveLength(1)
+  expect(fixture.envelopes[0]).toMatchObject({ expectedVersion: workspace.version, command: { type: 'editRecurringTask', today: workspace.today } })
+  await expect(dialog.getByRole('button', { name: '取消', exact: true })).toBeEnabled()
+})
+
+test('一次性编辑的候选读取发现新版本时不拿候选或旧工作区版本保存', async ({ page, context }) => {
+  const fixture = await recurringFixture(context)
+  await page.goto('/adventure')
+  const task = workspace.tasks[0]
+  await expect(page.getByRole('article', { name: `任务：${task.title}` })).toBeVisible()
+  fixture.show({ ...initial, workspace: { ...workspace, version: workspace.version + 1 } })
+  await page.getByRole('article', { name: `任务：${task.title}` }).getByRole('button', { name: '编辑任务' }).click()
+  const dialog = page.getByRole('dialog', { name: '编辑任务' })
+  await expect(dialog.getByText(/草稿已保留/)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '保存任务' })).toBeDisabled()
+  await dialog.getByLabel('任务名称', { exact: true }).fill('仍可复制草稿')
+  await dialog.getByRole('button', { name: '重新读取最新内容' }).click()
+  await expect(dialog.getByLabel('任务名称', { exact: true })).toHaveValue('仍可复制草稿')
+  await expect(dialog.getByRole('button', { name: '保存任务' })).toBeDisabled()
+  expect(fixture.envelopes).toHaveLength(0)
+})

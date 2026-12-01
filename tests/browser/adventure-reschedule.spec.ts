@@ -48,16 +48,20 @@ test('统一编辑未知结果沿用四字段原封套，成功后读取失败�
   expect(server.envelopes).toHaveLength(2)
 })
 
-test('统一编辑冲突后先读新版本，用户再次保存才发新封套', async ({ page, context }) => {
+test('统一编辑冲突后保留草稿，重开最新内容并重新确认才发新封套', async ({ page, context }) => {
   const server = await planningFixture(context, initial)
   await open(page)
   await page.getByLabel('执行日期', { exact: true }).fill('2099-02-01')
   server.saved({ ...initial, version: 3 })
   server.conflictNext()
   await page.getByRole('button', { name: '保存任务', exact: true }).click()
-  await expect(page.getByRole('alert')).toContainText('再次确认')
+  await expect(page.getByText(/草稿已保留/)).toBeVisible()
   expect(server.envelopes).toHaveLength(1)
   await expect(page.getByLabel('执行日期', { exact: true })).toHaveValue('2099-02-01')
+  await expect(page.getByRole('button', { name: '保存任务', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: '取消', exact: true }).click()
+  await page.getByRole('button', { name: '编辑任务', exact: true }).click()
+  await page.getByLabel('执行日期', { exact: true }).fill('2099-02-01')
   server.saved({ ...initial, version: 4 })
   await page.getByRole('button', { name: '保存任务', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeHidden()

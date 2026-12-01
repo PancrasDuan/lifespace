@@ -11,10 +11,14 @@ import { PlanningCompletionOrigin } from './PlanningCompletionOrigin'
 import { PlanningProgress } from './PlanningProgress'
 import { PlanningRecord, PlanningMore } from './PlanningRecord'
 
-export function TaskForm({ task, data: workspace, action, busy, close, remove, deleteConfirmation }: {
-  task?: PlanningTask; data: PlanningPage; action: Pick<PlanningActions, 'createTask' | 'editTask'>; busy: boolean; close: () => void; changeGoalPage: (page: number) => void; remove?: () => void; deleteConfirmation?: ReactNode
+export function TaskForm({ task, data: workspace, action, busy, close, remove, deleteConfirmation, reload }: {
+  task?: PlanningTask; data: PlanningPage; action: Pick<PlanningActions, 'createTask' | 'editTask'>; busy: boolean; close: () => void; changeGoalPage: (page: number) => void; remove?: () => void; deleteConfirmation?: ReactNode; reload: () => Promise<unknown>
 }) {
   const identity = useVerifiedIdentity()
+  const [basis] = useState(() => ({ version: workspace.version, today: workspace.today }))
+  const [candidateChanged, setCandidateChanged] = useState(false)
+  const workspaceChanged = workspace.version !== basis.version || workspace.today !== basis.today
+  const stale = !!task && (workspaceChanged || candidateChanged)
   const [candidates, setCandidates] = useState<PlanningPage>()
   const [candidatePage, setCandidatePage] = useState(1)
   const [candidateError, setCandidateError] = useState(false)
@@ -24,7 +28,7 @@ export function TaskForm({ task, data: workspace, action, busy, close, remove, d
     setCandidateError(false)
     setCandidates(undefined)
     void planningApi.load(identity.ownerId, { page: candidatePage, taskRange: 'today', taskPage: 1, taskScope: 'all', search: '', goalTaskPage: 1, includeTerminal: false }, AbortSignal.any([controller.signal, identity.signal, AbortSignal.timeout(15_000)]))
-      .then(value => { if (!controller.signal.aborted) setCandidates(value) })
+      .then(value => { if (!controller.signal.aborted) { setCandidates(value); if (value.version !== basis.version || value.today !== basis.today) setCandidateChanged(true) } })
       .catch(() => { if (!controller.signal.aborted) setCandidateError(true) })
     return () => controller.abort()
   }, [candidatePage, candidateRetry, identity.ownerId, identity.signal])
@@ -38,8 +42,9 @@ export function TaskForm({ task, data: workspace, action, busy, close, remove, d
   const [selectedLabel, setSelectedLabel] = useState(task?.goalTitle ?? '')
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (stale) return
     const payload = { title, description, plannedOn, destination }
-    if (await (task ? action.editTask({ id: task.id, ...payload }) : action.createTask(payload))) close()
+    if (await (task ? action.editTask({ id: task.id, ...payload }, basis.version) : action.createTask(payload))) close()
   }
   // Keep this component mounted through deletion so cancelling restores its draft.
   if (deleteConfirmation) return <>{deleteConfirmation}</>
@@ -60,8 +65,10 @@ export function TaskForm({ task, data: workspace, action, busy, close, remove, d
         <button type="button" disabled={data.page * data.pageSize >= data.totalGoals} onClick={() => changeCandidates(data.page + 1)}>下一页目标</button>
       </div></div>}
     </>
+    {stale && <p className="planning-field-hint" role="alert">数据或规划日期已更新。草稿已保留（可复制），请{!workspaceChanged ? '重新读取后' : ''}关闭并重新打开任务，核对最新内容再编辑。</p>}
+    {stale && !workspaceChanged && <button type="button" disabled={busy} onClick={() => { void reload() }}>重新读取最新内容</button>}
     <div className="adventure-form-footer task-editor-footer">{task && remove && <button type="button" className="delete-task" disabled={busy || !task.capabilities.delete?.allowed} title={task.capabilities.delete?.reason} onClick={remove}>删除任务</button>}<button type="button" onClick={close}>取消</button>
-      <button className="adventure-primary" type="submit" disabled={busy || candidateBusy}>{busy ? '正在保存…' : task ? '保存任务' : '创建任务'}</button></div>
+      <button className="adventure-primary" type="submit" disabled={busy || stale || candidateBusy}>{busy ? '正在保存…' : task ? '保存任务' : '创建任务'}</button></div>
   </fieldset></form>
 }
 

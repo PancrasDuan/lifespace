@@ -170,6 +170,7 @@ try {
       drop constraint agent_oauth_grants_unrelated_scope_check,
       drop constraint agent_oauth_grants_unrelated_client_check`)
   }
+  if (ledgerOnly) await (await import('../database/adventure-mcp-scopes.mjs')).verifyAdventureMcpScopes(client, await readFile(join(root, 'db/agent/migrations/20261201000000_mcp_adventure_scopes.sql'), 'utf8'))
   if (ledgerOnly) await verifyAgentBindingsRetirement(client, await readFile(join(root, 'db/agent/migrations/20261115151152_retire_legacy_agent_bindings.sql'), 'utf8'))
   if (goalModel) await sql(await readFile(join(root, 'tests/database/adventure-future-completion.sql'), 'utf8'))
   if (legacyRegression) console.log(`通过：旧五表 SQL 回归（${legacyChecks.length} 个脚本）`)

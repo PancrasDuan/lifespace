@@ -15,6 +15,7 @@ import { readNews } from './news'
 import { readAiStatus } from './ai-status'
 import { publicConfig, registrationHook, verifyIdentity, type Identity } from './auth'
 import { handleAgentMcp, type AgentToolName } from './agent-mcp'
+import { adventureMcpTools, isAdventureTool, type AdventureToolName } from './adventure/mcp'
 import { beginTrace, traceErrorCode, withRootSpan } from './trace'
 import { McpAuthError, bearerChallenge, mcpScopes, oauthConfig, trustedOAuthOrigin, type McpScope, type OAuthEnv } from './mcp-oauth-config'
 // The OAuth dependency imports a Workers-only builtin. Load it only for OAuth
@@ -122,7 +123,7 @@ app.use('/api/*', async (c, next) => {
   await next()
 })
 app.all('/api/agent/mcp', async c => {
-  const toolScopes: Record<AgentToolName, McpScope> = {
+  const toolScopes: Record<Exclude<AgentToolName, AdventureToolName>, McpScope> = {
     list_ledger_accounts: 'ledger:accounts:read',
     list_ledger_entries: 'ledger:entries:read',
     get_ledger_entry: 'ledger:entries:read',
@@ -130,13 +131,14 @@ app.all('/api/agent/mcp', async c => {
     create_ledger_refund: 'ledger:refunds:create',
   }
   const response = await handleAgentMcp(c.req.raw, {
+    adventure: (name, input) => adventureMcpTools[name].call(c, input),
     listAccounts: input => readLedgerAccounts(c, input),
     listEntries: input => readLedgerList(c, input),
     getEntry: input => readLedgerDetail(c, input),
     createEntry: input => createLedgerEntry(c, input),
     refundEntry: (id, input) => createLedgerRefund(c, id, input),
   }, { authorizeTool: name => {
-    const required = toolScopes[name]
+    const required = isAdventureTool(name) ? adventureMcpTools[name].scope : toolScopes[name]
     if (!required) throw new McpAuthError('invalid_token')
     if (!(c.get('identity').mcpScopes ?? []).includes(required)) throw new McpAuthError('insufficient_scope', [required])
   } })

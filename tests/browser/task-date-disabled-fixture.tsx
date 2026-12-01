@@ -26,9 +26,9 @@ const close = () => {}
 function render() {
   root!.render(<VerifiedIdentityContext value={identity}>
     <dialog className="recurring-dialog adventure-dialog" ref={element => { if (element && !element.open) element.showModal() }}>
-      {mode === 'legacy' ? <TaskForm task={workspace.tasks[0]} data={workspace} busy={blocked} action={action} close={close} changeGoalPage={() => {}}/>
+      {mode === 'legacy' ? <TaskForm task={workspace.tasks[0]} data={workspace} busy={blocked} action={action} close={close} changeGoalPage={() => {}} reload={async () => {}}/>
         : <RecurringTaskForm parent={mode === 'unstarted' ? { ...future, capabilities: { ...future.capabilities, editRecurringTask: { allowed: editAllowed } } } : undefined}
-            workspace={workspace} blocked={blocked} action={action} close={close}/>}
+            workspace={workspace} blocked={blocked} action={action} close={close} reload={async () => {}}/>}
     </dialog>
   </VerifiedIdentityContext>)
 }

@@ -151,6 +151,17 @@ try {
   console.log('PASS: empty database install includes all P1 write actions')
   await (await import('../database/adventure-first-account-read.mjs')).verifyFirstAccountReads({client:upgrade,connect:()=>connect('recurring_upgrade'),command,today,assert})
   await (await import('../database/adventure-recurring.mjs')).verifyRecurring({client:upgrade,connect:()=>connect('recurring_upgrade'),command,today,assert,root})
+  // #249: the same real PostgREST instance serves Adventure and OAuth grants.
+  for (const client of [upgrade, actionsFresh]) {
+    await client.query('create schema auth; create table auth.users(id uuid primary key)')
+    for (const path of ['db/agent/migrations/20261114130000_agent_oauth_grants.sql', 'db/agent/migrations/20261117000000_mcp_ledger_entries_read_scope.sql'])
+      await client.query(await readFile(join(root, path), 'utf8'))
+  }
+  const scopeMigration = await readFile(join(root,'db/agent/migrations/20261201000000_mcp_adventure_scopes.sql'),'utf8')
+  await actionsFresh.query(scopeMigration)
+  await (await import('../database/adventure-mcp-scopes.mjs')).verifyAdventureMcpScopes(upgrade, scopeMigration,
+    { admin, connect, bin, run, work, port, database: 'recurring_upgrade' })
+  await upgrade.query("insert into auth.users(id) values ('00000000-0000-4000-8000-000000000007'),('00000000-0000-4000-8000-000000000008')")
   await upgrade.query(await readFile(join(root,'tests/database/adventure-goal-model-history-seed.sql'),'utf8'))
   await upgrade.query(`create function pg_temp.fail_reschedule_http() returns trigger language plpgsql as $$ begin
     if new.kind='task_rescheduled' and new.snapshot->>'title'='reschedule-http-failpoint' then raise exception 'RESCHEDULE_HTTP_FAILPOINT';end if;return new;end $$;
@@ -174,7 +185,7 @@ try {
   const suites = [
     'adventure-recurring', 'adventure-category', 'adventure-task-edit', 'adventure-task-delete', 'adventure-actions',
     'adventure-overdue', 'adventure-date-list', 'adventure-future-completion', 'adventure-lifecycle',
-    'adventure-reschedule', 'adventure-growth', 'adventure-integration', 'adventure-goal-relations', 'adventure-recovery', 'adventure-client-version',
+    'adventure-reschedule', 'adventure-growth', 'adventure-integration', 'adventure-goal-relations', 'adventure-recovery', 'adventure-client-version', 'adventure-mcp',
   ].map(name => `tests/api/${name}-database.test.ts`)
   let httpFailure
   try { run(process.execPath,['node_modules/vitest/vitest.mjs','run',...suites,'--maxWorkers=2','--reporter=json',`--outputFile=${report}`],{
@@ -189,7 +200,7 @@ try {
   console.log(`PASS: real RPC + Worker HTTP ${result.numPassedTests} tests, 0 skipped`)
   if (process.argv.includes('--browser')) {
     const browserReport = join(root, '.cache/recurring-browser-report.json')
-    run(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', 'adventure-recurring-database.spec.ts', 'adventure-recovery-database.spec.ts', 'adventure-client-version-database.spec.ts', '--reporter=json', '--output=.cache/recurring-browser-results'], {
+    run(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', 'adventure-recurring-database.spec.ts', 'adventure-recovery-database.spec.ts', 'adventure-client-version-database.spec.ts', 'adventure-mcp-database.spec.ts', '--reporter=json', '--output=.cache/recurring-browser-results'], {
       env: { ...env, ADVENTURE_LOCAL_RPC_URL: url, PLAYWRIGHT_PORT: process.env.PLAYWRIGHT_PORT || '5231', PLAYWRIGHT_JSON_OUTPUT_FILE: browserReport }, stdio: 'inherit',
     })
     const browser = JSON.parse(await readFile(browserReport, 'utf8'))

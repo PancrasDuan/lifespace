@@ -37,6 +37,8 @@ function PlanningForm({ dialog, data, action, busy, close, saved }: {
   data: PlanningPage; action: Pick<PlanningActions, 'createGoal' | 'editGoal'>; busy: boolean; close: () => void; saved: () => void
 }) {
   const goal = dialog.goal
+  const [basis] = useState(() => ({ version: data.version, today: data.today }))
+  const stale = !!goal && (basis.version !== data.version || basis.today !== data.today)
   const [name, setName] = useState(goal?.title ?? '')
   const [standards, setStandards] = useState(goal?.standards.length ? goal.standards : [''])
   const [categoryLabel, setCategoryLabel] = useState(goal?.categoryLabel ?? '')
@@ -57,8 +59,9 @@ function PlanningForm({ dialog, data, action, busy, close, saved }: {
   }
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (stale) return
     const payload = { title: name, categoryLabel, standards: filled }
-    if (await (goal ? action.editGoal({ id: goal.id, ...payload }) : action.createGoal(payload))) saved()
+    if (await (goal ? action.editGoal({ id: goal.id, ...payload }, basis.version) : action.createGoal(payload))) saved()
   }
   return <form onSubmit={event => { void submit(event) }}>
     <fieldset disabled={busy}>
@@ -79,9 +82,10 @@ function PlanningForm({ dialog, data, action, busy, close, saved }: {
         <label>分类标签<input autoComplete="off" value={categoryLabel} aria-invalid={labelTooLong} onChange={event => setCategoryLabel(event.target.value)} /></label>
         {labelTooLong && <small className="planning-field-hint" role="alert">分类标签最多 200 个字符</small>}
       </>
+      {stale && <p className="planning-field-hint" role="alert">数据或规划日期已更新。草稿已保留（可复制），请关闭后重新打开目标，核对最新内容再编辑。</p>}
       <div className="adventure-form-footer">
         <button type="button" onClick={close}>取消</button>
-        <button className="adventure-primary" type="submit" disabled={busy || filled.length === 0 || labelTooLong}>{busy ? '正在保存…' : goal ? '保存目标' : '创建目标'}</button>
+        <button className="adventure-primary" type="submit" disabled={busy || stale || filled.length === 0 || labelTooLong}>{busy ? '正在保存…' : goal ? '保存目标' : '创建目标'}</button>
       </div>
     </fieldset>
   </form>
@@ -298,7 +302,7 @@ function Workspace() {
       : dialog.kind === 'taskHistory' ? <PlanningTaskHistory key={dialog.id} id={dialog.id} />
       : dialog.kind === 'achieve' ? preview && 'goalId' in preview && preview.operation === 'achieveGoal' && <GoalAchievement preview={preview} goal={data.goals.find(goal => goal.id === preview.goalId)} confirmation={model.confirmation} saved={() => { openDialog({ kind: 'detail', id: dialog.id }); void model.load({ goalId: dialog.id, goalTaskPage: 1 }) }} cancel={close} />
       : dialog.kind === 'lifecycle' ? preview && 'entityId' in preview && (preview.operation === 'deleteTask' || preview.operation === 'endGoal') && <PlanningLifecycle preview={preview} goal={data.goals.find(goal => goal.id === preview.entityId)} confirmation={model.confirmation} saved={close} cancel={close} />
-      : dialog.kind === 'task' ? <TaskForm key={dialog.task?.id ?? 'new-task'} task={dialog.task} remove={dialog.task ? () => { void model.confirmation.refresh({ type: 'deleteTask', id: dialog.task!.id }) } : undefined} deleteConfirmation={taskDeletion && <PlanningLifecycle preview={taskDeletion} confirmation={model.confirmation} saved={close} cancel={dismissTaskDeletion} />} data={data} action={model.actions} busy={blocked} close={close} changeGoalPage={page => { void model.load({ page }) }} />
+      : dialog.kind === 'task' ? <TaskForm key={dialog.task?.id ?? 'new-task'} task={dialog.task} remove={dialog.task ? () => { void model.confirmation.refresh({ type: 'deleteTask', id: dialog.task!.id }) } : undefined} deleteConfirmation={taskDeletion && <PlanningLifecycle preview={taskDeletion} confirmation={model.confirmation} saved={close} cancel={dismissTaskDeletion} />} data={data} action={model.actions} busy={blocked} close={close} changeGoalPage={page => { void model.load({ page }) }} reload={() => model.load()} />
       : <PlanningForm key={dialog.goal?.id ?? 'new-goal'} dialog={dialog} data={data} action={model.actions} busy={blocked} close={close} saved={saved} />}
       {recovery && <div className="planning-recovery">{recovery}</div>}
     </Modal>}
