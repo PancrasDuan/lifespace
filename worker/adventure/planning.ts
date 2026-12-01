@@ -17,7 +17,7 @@ import {
   planningPreviewInputSchema, planningPreviewSchema,
 } from '../../src/shared/adventure-planning'
 
-type PlanningContext = Context<{ Bindings: AuthEnv; Variables: { identity: Identity } }>
+export type PlanningContext = Context<{ Bindings: AuthEnv; Variables: { identity: Identity } }>
 const unavailable = () => new ApiError('ADVENTURE_UNAVAILABLE', '暂时无法读取人生冒险，请稍后重试', 503)
 export const oldClientUnavailable = () => new ApiError('CLIENT_UPDATE_REQUIRED', '旧页面操作结果可能未知，请不要刷新或重新提交，请联系维护人员核对。', 503)
 const errors = {
@@ -101,8 +101,7 @@ async function input<T>(c: PlanningContext, schema: z.ZodType<T>, byteLimit = 32
   }
 }
 
-export async function readPlanning(c: PlanningContext) {
-  const parsed = z.object({
+const planningQuerySchema = z.object({
     page: z.coerce.number().int().min(1).max(1_000_000).default(1),
     pageSize: z.coerce.number().int().min(1).max(50).default(20),
     taskRange: taskRangeSchema.default('today'),
@@ -110,11 +109,16 @@ export async function readPlanning(c: PlanningContext) {
     taskScope: taskScopeSchema.default('all'), search: planningSearchSchema.default(''), goalId: z.uuid().optional(),
     goalTaskPage: z.coerce.number().int().min(1).max(1_000_000).default(1),
     includeTerminal: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
-  }).strict().safeParse(c.req.query())
+  }).strict()
+export function readPlanningData(c: PlanningContext, value: z.infer<typeof planningQuerySchema>) {
+  return rpc(c, 'adventure_workspace_read', { p_page: value.page, p_page_size: value.pageSize,
+    p_task_range: value.taskRange, p_task_page: value.taskPage, p_task_scope: value.taskScope, p_search: value.search,
+    p_goal_id: value.goalId ?? null, p_goal_task_page: value.goalTaskPage, p_include_terminal: value.includeTerminal }, planningPageSchema)
+}
+export async function readPlanning(c: PlanningContext) {
+  const parsed = planningQuerySchema.safeParse(c.req.query())
   if (!parsed.success) throw new ApiError('INVALID_QUERY', '分页参数无效', 400)
-  return c.json(await rpc(c, 'adventure_workspace_read', { p_page: parsed.data.page, p_page_size: parsed.data.pageSize,
-    p_task_range: parsed.data.taskRange, p_task_page: parsed.data.taskPage, p_task_scope: parsed.data.taskScope, p_search: parsed.data.search,
-    p_goal_id: parsed.data.goalId ?? null, p_goal_task_page: parsed.data.goalTaskPage, p_include_terminal: parsed.data.includeTerminal }, planningPageSchema))
+  return c.json(await readPlanningData(c, parsed.data))
 }
 
 export async function previewPlanning(c: PlanningContext) {
@@ -125,10 +129,18 @@ export async function previewPlanning(c: PlanningContext) {
 export async function writePlanningAction(c: PlanningContext, action: { rpc: string; body: z.ZodType<{ requestId: string; expectedVersion: number }> }) {
   if (c.req.header(adventureClientVersionHeader) !== adventureClientVersion)
     throw oldClientUnavailable()
-  const { requestId, expectedVersion, ...payload } = await input(c, action.body)
-  return c.json(await rpc(c, action.rpc, {
+  return c.json(await executePlanningAction(c, action, await input(c, action.body)))
+}
+export function executePlanningAction(c: PlanningContext, action: { rpc: string }, value: { requestId: string; expectedVersion: number }) {
+  const { requestId, expectedVersion, ...payload } = value
+  return rpc(c, action.rpc, {
     p_request_id: requestId, p_expected_version: expectedVersion, p_payload: payload,
-  }, planningReceiptSchema))
+  }, planningReceiptSchema)
+}
+export function parsePlanningInput<T>(schema: z.ZodType<T>, value: unknown): T {
+  const parsed = schema.safeParse(value)
+  if (!parsed.success) throw new ApiError('INVALID_COMMAND', '输入字段或内容无效', 400)
+  return parsed.data
 }
 
 // This is a read-only lookup: it must never fall through to a command when a receipt is absent.
@@ -187,19 +199,22 @@ export async function readTaskList(c: PlanningContext) {
   }, taskListSchema))
 }
 
-async function recurringRead<I, O>(c: PlanningContext, name: string, inputSchema: z.ZodType<I>, outputSchema: z.ZodType<O>, parameters: (value: I) => Record<string, unknown>) {
+async function recurringRead<I, O>(c: PlanningContext, inputSchema: z.ZodType<I>, read: (c: PlanningContext, value: I) => Promise<O>) {
   if (Object.keys(c.req.query()).length) throw new ApiError('INVALID_QUERY', '查询条件请放入请求体', 400)
-  const value = await input(c, inputSchema)
-  return c.json(await rpc(c, name, parameters(value), outputSchema))
+  return c.json(await read(c, await input(c, inputSchema)))
 }
 const listParameters = (value: z.infer<typeof recurringListInputSchema>) => ({
   p_expected_version: value.expectedVersion, p_today: value.today, p_date: value.date,
   p_scope: value.scope, p_search: value.search, p_page: value.page,
 })
 const detailParameters = (value: z.infer<typeof recurringDetailInputSchema>) => ({ p_expected_version: value.expectedVersion, p_today: value.today, p_id: value.id })
-export const readRecurringList = (c: PlanningContext) => recurringRead(c, 'adventure_recurring_list', recurringListInputSchema, recurringListSchema, listParameters)
-export const readRecurringParent = (c: PlanningContext) => recurringRead(c, 'adventure_recurring_detail', recurringDetailInputSchema, recurringParentDetailSchema, detailParameters)
-export const readRecurringChild = (c: PlanningContext) => recurringRead(c, 'adventure_recurring_child', recurringDetailInputSchema, recurringChildDetailSchema, detailParameters)
-export const readRecurringChildren = (c: PlanningContext) => recurringRead(c, 'adventure_recurring_children', recurringChildrenInputSchema, recurringChildrenSchema,
-  value => ({ p_expected_version: value.expectedVersion, p_today: value.today, p_parent_id: value.parentId, p_page: value.page }))
-export const readDateTaskList = (c: PlanningContext) => recurringRead(c, 'adventure_date_task_list', recurringListInputSchema, dateTaskListSchema, listParameters)
+export const listRecurringTasks = (c: PlanningContext, value: z.infer<typeof recurringListInputSchema>) => rpc(c, 'adventure_recurring_list', listParameters(value), recurringListSchema)
+export const getRecurringTask = (c: PlanningContext, value: z.infer<typeof recurringDetailInputSchema>) => rpc(c, 'adventure_recurring_detail', detailParameters(value), recurringParentDetailSchema)
+export const listDateTasks = (c: PlanningContext, value: z.infer<typeof recurringListInputSchema>) => rpc(c, 'adventure_date_task_list', listParameters(value), dateTaskListSchema)
+export const readRecurringList = (c: PlanningContext) => recurringRead(c, recurringListInputSchema, listRecurringTasks)
+export const readRecurringParent = (c: PlanningContext) => recurringRead(c, recurringDetailInputSchema, getRecurringTask)
+export const readRecurringChild = (c: PlanningContext) => recurringRead(c, recurringDetailInputSchema,
+  (context, value) => rpc(context, 'adventure_recurring_child', detailParameters(value), recurringChildDetailSchema))
+export const readRecurringChildren = (c: PlanningContext) => recurringRead(c, recurringChildrenInputSchema,
+  (context, value) => rpc(context, 'adventure_recurring_children', { p_expected_version: value.expectedVersion, p_today: value.today, p_parent_id: value.parentId, p_page: value.page }, recurringChildrenSchema))
+export const readDateTaskList = (c: PlanningContext) => recurringRead(c, recurringListInputSchema, listDateTasks)

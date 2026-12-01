@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises'
 import { test, expect } from './authenticated-test'
 import { planningFixture, withGoal } from './adventure-fixture'
 
@@ -27,9 +28,18 @@ for (const width of [1440, 390]) test(`${width}px 关系卡片锁定背景并可
   await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('hidden')
   await expect(dialog).toContainText('五公里')
   await expect(dialog).toContainText('连续跑完五公里')
+  if (process.env.GOAL_RELATION_EVIDENCE_DIR) {
+    await mkdir(process.env.GOAL_RELATION_EVIDENCE_DIR, { recursive: true })
+    await page.mouse.move(0, 0)
+    await page.screenshot({ path: `${process.env.GOAL_RELATION_EVIDENCE_DIR}/goal-detail-${width}.png`, animations: 'disabled' })
+  }
   await dialog.getByRole('button', { name: '相关任务' }).click()
   await expect(dialog.getByRole('button', { name: '返回目标详情' })).toBeFocused()
   await expect(dialog).toContainText('暂无相关任务')
+  if (process.env.GOAL_RELATION_EVIDENCE_DIR) {
+    await page.mouse.move(0, 0)
+    await page.screenshot({ path: `${process.env.GOAL_RELATION_EVIDENCE_DIR}/goal-related-${width}.png`, animations: 'disabled' })
+  }
   await dialog.getByRole('button', { name: '返回目标详情' }).click()
   await expect(dialog.getByRole('button', { name: '相关任务' })).toBeFocused()
   await expect(dialog).toContainText('连续跑完五公里')

@@ -9,11 +9,15 @@ import { recurringDate, periodLabels } from './RecurringTasks'
 import { TaskDateField } from './TaskDateField'
 
 type PeriodType = RecurringParent['periodType']
-export function RecurringTaskForm({ parent, workspace, blocked, action, close }: {
+export function RecurringTaskForm({ parent, workspace, blocked, action, close, reload }: {
   parent?: RecurringParent; workspace: PlanningPage; blocked: boolean;
-  action: Pick<PlanningActions, 'createTask' | 'createRecurringTask' | 'editRecurringTask'>; close: () => void
+  action: Pick<PlanningActions, 'createTask' | 'createRecurringTask' | 'editRecurringTask'>; close: () => void; reload: () => Promise<unknown>
 }) {
   const identity = useVerifiedIdentity()
+  const [basis] = useState(() => ({ version: workspace.version, today: workspace.today }))
+  const [candidateChanged, setCandidateChanged] = useState(false)
+  const workspaceChanged = workspace.version !== basis.version || workspace.today !== basis.today
+  const stale = !!parent && (workspaceChanged || candidateChanged)
   const [kind, setKind] = useState<'once' | 'recurring'>('recurring')
   const [title, setTitle] = useState(parent?.title ?? '')
   const [description, setDescription] = useState(parent?.description ?? '')
@@ -34,17 +38,18 @@ export function RecurringTaskForm({ parent, workspace, blocked, action, close }:
     const signal = AbortSignal.any([controller.signal, identity.signal, AbortSignal.timeout(15_000)])
     setCandidates(undefined); setCandidateError('')
     void planningApi.load(identity.ownerId, { page: candidatePage, taskRange: 'today', taskPage: 1, taskScope: 'all', search: '', goalTaskPage: 1, includeTerminal: false }, signal)
-      .then(value => { if (!signal.aborted) setCandidates(value) })
+      .then(value => { if (!signal.aborted) { setCandidates(value); if (value.version !== basis.version || value.today !== basis.today) setCandidateChanged(true) } })
       .catch(() => { if (!controller.signal.aborted && !identity.signal.aborted) setCandidateError('暂时无法读取任务归属，请重试。') })
     return () => controller.abort()
   }, [candidatePage, attempt, identity.ownerId, identity.signal])
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (stale) return
     const requiredCount = Number(required)
     if (!title.trim() || (kind === 'recurring' && (!Number.isSafeInteger(requiredCount) || requiredCount < 1))) { setDraftError('每期次数须为大于等于 1 的安全整数，任务名称不能为空。'); return }
     const common = { title, description }
-    const saved = parent ? await action.editRecurringTask({ id: parent.id, ...common, requiredCount, today: workspace.today,
-      ...(parent.capabilities.changeStartOn.allowed ? { startOn } : {}), ...(parent.capabilities.changeDestination.allowed ? { destination } : {}) }, workspace.version)
+    const saved = parent ? await action.editRecurringTask({ id: parent.id, ...common, requiredCount, today: basis.today,
+      ...(parent.capabilities.changeStartOn.allowed ? { startOn } : {}), ...(parent.capabilities.changeDestination.allowed ? { destination } : {}) }, basis.version)
       : kind === 'recurring' ? await action.createRecurringTask({ ...common, periodType, startOn, requiredCount, destination, today: workspace.today }, workspace.version)
       : await action.createTask({ ...common, plannedOn: startOn, destination }, workspace.version)
     if (saved && mounted.current) close()
@@ -68,6 +73,8 @@ export function RecurringTaskForm({ parent, workspace, blocked, action, close }:
     {candidateError && <button type="button" onClick={() => setAttempt(value => value + 1)}>重试任务归属</button>}
     {candidates && (candidates.totalGoals > candidates.pageSize || candidates.page > 1) && <div className="planning-pagination"><small>目标候选 · 第 {candidates.page} 页</small><div><button type="button" disabled={candidates.page <= 1} onClick={() => setCandidatePage(value => value - 1)}>上一页目标</button><button type="button" disabled={candidates.page * candidates.pageSize >= candidates.totalGoals} onClick={() => setCandidatePage(value => value + 1)}>下一页目标</button></div></div>}
     {draftError && <p role="alert">{draftError}</p>}
-    <div className="adventure-form-footer"><button type="button" onClick={close}>取消</button><button type="submit" className="adventure-primary" disabled={blocked || !candidates}>{blocked ? '正在保存…' : parent ? '保存任务' : '创建任务'}</button></div>
+    {stale && <p className="recurring-hint" role="alert">数据或规划日期已更新。草稿已保留（可复制），请{!workspaceChanged ? '重新读取后' : ''}关闭并重新打开任务，核对最新内容再编辑。</p>}
+    {stale && !workspaceChanged && <button type="button" disabled={blocked} onClick={() => { void reload() }}>重新读取最新内容</button>}
+    <div className="adventure-form-footer"><button type="button" onClick={close}>取消</button><button type="submit" className="adventure-primary" disabled={blocked || stale || !candidates}>{blocked ? '正在保存…' : parent ? '保存任务' : '创建任务'}</button></div>
   </fieldset></form>
 }

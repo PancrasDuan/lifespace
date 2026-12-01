@@ -29,7 +29,7 @@ export function RecurringDialog({ view, workspace, blocked, readBlocked = blocke
   return createPortal(<dialog ref={dialog} className="recurring-dialog adventure-dialog" aria-labelledby={heading} onClose={close}>
     <header><h2 id={heading}>{title}</h2><button type="button" aria-label="关闭弹窗" onClick={close}><X size={20} aria-hidden="true"/></button></header>
     <div className="recurring-dialog-content">
-      {view.type === 'create' ? <RecurringTaskForm workspace={workspace} blocked={blocked} action={action} close={close}/>
+      {view.type === 'create' ? <RecurringTaskForm workspace={workspace} blocked={blocked} action={action} close={close} reload={reload}/>
         : <RecurringDetail key={`${view.type}:${view.id}`} view={view} workspace={workspace} blocked={blocked} readBlocked={readBlocked} action={action} confirmation={confirmation} change={change} close={close} reload={reload}/>}
       {recovery && <div className="planning-recovery">{recovery}</div>}
     </div>
@@ -62,7 +62,11 @@ function RecurringDetail({ view, workspace, blocked, readBlocked, action, confir
     if (detail.parent.id !== parentId || children.parentId !== parentId || children.page !== page || children.total !== detail.parent.effectiveChildren) throw new Error('关联任务数据已变化，请重新读取。')
     return { parent: detail.parent, children }
   }, [workspace.version, workspace.today, view.type, view.id, parentId, page])
-  const state = useRecurringRead(workspace, `${view.type}:${view.id}:${page}`, read)
+  // Once an edit form opens, retain its original entity snapshot. A newer
+  // workspace revision must invalidate the draft, not unmount or rebase it.
+  const [editSnapshot, setEditSnapshot] = useState<RecurringParent>()
+  const state = useRecurringRead(workspace, `${view.type}:${view.id}:${page}`, read, !editSnapshot)
+  if (view.type === 'edit' && state.value?.parent && !editSnapshot) setEditSnapshot(state.value.parent)
   const parent = state.value?.parent
   const child = state.value?.child
   const { refresh } = confirmation
@@ -75,9 +79,9 @@ function RecurringDetail({ view, workspace, blocked, readBlocked, action, confir
   const cancel = async (child: RecurringChild) => {
     if (await action.cancelRecurringCompletion({ completionId: child.completionId, today: workspace.today }, workspace.version) && mounted.current) change({ type: 'parent', id: child.parentId })
   }
+  if (view.type === 'edit' && editSnapshot) return <RecurringTaskForm parent={editSnapshot} workspace={workspace} blocked={blocked} action={action} close={close} reload={reload}/>
   if (state.error) return <div role="alert" className="planning-recovery"><p>{state.error}</p><button type="button" disabled={readBlocked} onClick={() => { void reload().then(state.retry) }}>重新读取详情</button></div>
   if (!state.value) return <p role="status">正在读取任务详情…</p>
-  if (view.type === 'edit' && parent) return <RecurringTaskForm parent={parent} workspace={workspace} blocked={blocked} action={action} close={close}/>
   if ((view.type === 'end' || view.type === 'delete') && parent) {
     const command = { type: view.type === 'end' ? 'endRecurringTask' : 'deleteRecurringTask', id: parent.id, today: workspace.today } as const
     const preview = confirmation.preview

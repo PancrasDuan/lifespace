@@ -1,8 +1,8 @@
-# Agent 账单 MCP 接口
+# LifeSpace Agent MCP 接口
 
 标准入口为 `/api/agent/mcp`，采用 OAuth Bearer、授权码 + PKCE 和独立 MCP token；#193 的实现与生产启用状态见 [OAuth 运维说明](mcp-oauth-operations.md) 和 [ADR 0012](adr/0012-mcp-oauth-grants.md)。#204 永久退役 #130 的旧 Service Token 通道；`/api/agent/legacy/mcp` 在鉴权前固定返回 404，旧请求头与残留开关均不能启用。现有五个工具继续与网页共用校验、错误和数据库事务，网页 REST 继续使用 Supabase 登录。
 
-## 工具与 REST 契约
+## 账单工具与 REST 契约
 
 - `list_ledger_accounts` 返回本人完整账户列表和版本，包括账户名称、标识及余额；与 `GET /api/ledger/accounts` 共用空参数校验与服务。
 - `list_ledger_entries` 与 `GET /api/ledger/entries` 共用读取服务；REST 查询解析保持原样，MCP 使用严格 JSON 输入。`page` 默认 1，`startDate`／`endDate` 必须成对提供，可选 `accountId` 与 `version`；返回同一 `{ items, total, page, pageSize, version }`，保留北京时间自然日、账户筛选、30 条分页及版本冲突 `LIST_CHANGED` 规则。未知字段或非法参数返回 `INVALID_QUERY`，不调用数据库；REST 的重复查询参数仍由现有路由拒绝。
@@ -32,6 +32,14 @@
 标准入口按已配置的精确 Origin 列表支持 CORS/OPTIONS。OAuth 权限不足在工具业务错误 catch 之外返回 HTTP 403 和所需 scope；不得将其封装为 HTTP 200 的业务失败。认证无效返回 HTTP 401 Bearer challenge。各工具所需权限见 [OAuth 运维说明](mcp-oauth-operations.md#客户端与用户)。
 
 新 scope 需要先应用 [授权表 scope 约束迁移](../db/agent/migrations/20261117000000_mcp_ledger_entries_read_scope.sql) 再部署本版 Worker；该迁移只扩展 `agent_oauth_grants` 的 scope CHECK，不改变账单表、数据或 RPC。未应用时新 scope 的授权写入会被数据库拒绝。
+
+## 人生冒险 MCP 第一期（#249）
+
+同一入口新增 13 个目标、一次性任务和周期父任务业务工具，未新增成长/奖励流水、终态、删除、撤销、排序或通用命令工具。详见 [公开工具契约及失败恢复](adventure/mcp-phase1.md)。MCP 继续使用原协议版本协商及 serverInfo.name，新增工具的服务实现版本为 2.2.0；既有五个账单工具的字段、业务错误和 scope 不变。新增权限独立：`adventure:read`、`adventure:planning:write`、`adventure:completion:write`，已授权连接不会增权。
+
+全部新写动作固定复用 Adventure REST 的同一严格 schema、单动作 RPC、owner/version/日期/幂等事务。工具整体 JSON-RPC 请求最大 16 KiB，REST 32 KiB 不变。业务失败仍是 `isError`/`structuredContent.error`；写入结果未知时保留稳定 `ADVENTURE_UNAVAILABLE` code，MCP 明示处理原请求恢复。必须确认同一授权账户、原工具、requestId、expectedVersion、today（若有）和完整原 payload；不能刷新版本、换号补写。一次性完成没有 today，跨日结果未知不得继续盲目重试，保留请求并联系维护者。
+
+发布先应用 [scope CHECK 迁移](../db/agent/migrations/20261201000000_mcp_adventure_scopes.sql)，再发布 Worker；旧 Worker 对含新增 scope 的授权记录无法严格解析，回退必须遵循 #249 方案，不直接覆盖任何业务或授权事实。
 
 ## 接入和发布前置
 
