@@ -30,7 +30,7 @@ test.describe('真实任务事务的桌面与手机浏览器验收（受控身�
     await page.getByRole('button', { name: '新建行动', exact: true }).click()
     await page.getByRole('button', { name: '一次性任务', exact: true }).click()
     await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('')
-    await expect(page.getByLabel('执行日期', { exact: true })).toHaveValue(before.today)
+    await expect(page.getByLabel('计划日期', { exact: true })).toHaveValue(before.today)
     await expect(page.getByLabel('任务归属', { exact: true })).toHaveValue('')
     await page.getByLabel('任务名称', { exact: true }).fill('隔离行动')
     await page.getByLabel('任务说明', { exact: true }).fill('原始说明')
