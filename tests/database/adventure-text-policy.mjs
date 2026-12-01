@@ -6,6 +6,8 @@ export async function verifyTextPolicy({ client, migration, command, today, asse
   const goal = await command(client, owner, 'text-policy-history', 0, goalCommand)
   const before = await facts(client)
   const preserved = async () => (await client.query(`select jsonb_build_object(
+    'schemas',(select jsonb_agg(jsonb_build_array(nspname,nspowner::regrole::text,nspacl::text) order by nspname)
+      from pg_namespace where nspname in ('public','adventure_private')),
     'tables',(select jsonb_agg(jsonb_build_array(relname,relacl::text,relrowsecurity) order by relname) from pg_class
       where relnamespace='public'::regnamespace and relkind='r' and relname like 'adventure_%'),
     'functions',(select jsonb_agg(jsonb_build_array(oid::regprocedure::text,proacl::text,prosecdef) order by oid::regprocedure::text)
@@ -20,6 +22,20 @@ export async function verifyTextPolicy({ client, migration, command, today, asse
   await client.query('begin; drop index public.adventure_recurring_start; create index adventure_recurring_start on public.adventure_recurring_tasks(owner_id,start_on desc)')
   await assert.rejects(client.query(migration), /ADVENTURE_BOUNDARY_INDEXES/)
   await client.query('rollback')
+  // The remaining #253 ordinary indexes are subject to the same exact gate.
+  await client.query(`begin; drop index public.adventure_goals_owner_order; create index adventure_goals_owner_order on public.adventure_goals(owner_id,kind,status,sort_order desc,id)`)
+  await assert.rejects(client.query(migration), /ADVENTURE_BOUNDARY_INDEXES/)
+  await client.query('rollback')
+  // Verify the explicit schema owner invariant without using the changed
+  // privileges. These catalog changes and the rejected migration roll back
+  // together, entirely inside the disposable database.
+  for (const schema of ['public','adventure_private']) {
+    await client.query(`begin; alter schema ${schema} owner to service_role`)
+    try { await assert.rejects(client.query(migration), /ADVENTURE_BOUNDARY_UNSAFE_SCHEMA_OWNER/) }
+    finally { await client.query('rollback') }
+    assert.deepEqual(await preserved(),original)
+    assert.deepEqual(await facts(client),before)
+  }
   const failure = migration.replace("notify pgrst,'reload schema';", () => "do $$ begin raise exception 'TEST_TEXT_POLICY_ROLLBACK'; end $$;")
   await assert.rejects(client.query(failure), /TEST_TEXT_POLICY_ROLLBACK/)
   await client.query('rollback')

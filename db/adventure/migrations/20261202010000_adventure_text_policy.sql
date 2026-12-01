@@ -291,6 +291,11 @@ begin
       or p.pronamespace='adventure_private'::regnamespace)
       and (pg_has_role('anon',p.proowner,'MEMBER') or pg_has_role('authenticated',p.proowner,'MEMBER') or pg_has_role('service_role',p.proowner,'MEMBER')))
     then raise exception 'ADVENTURE_BOUNDARY_UNSAFE_OWNER'; end if;
+  if (select count(*) from pg_namespace where nspname in ('public','adventure_private'))<>2
+    or exists(select 1 from pg_namespace n where n.nspname in ('public','adventure_private')
+      and (pg_has_role('anon',n.nspowner,'MEMBER') or pg_has_role('authenticated',n.nspowner,'MEMBER')
+        or pg_has_role('service_role',n.nspowner,'MEMBER')))
+    then raise exception 'ADVENTURE_BOUNDARY_UNSAFE_SCHEMA_OWNER'; end if;
   if exists(select 1 from pg_class c where c.relnamespace='public'::regnamespace and c.relname like 'adventure\_%' escape '\'
     and c.relkind='r' and (not c.relrowsecurity or c.relforcerowsecurity or has_table_privilege('anon',c.oid,'select,insert,update,delete,truncate,references,trigger')
       or has_table_privilege('authenticated',c.oid,'select,insert,update,delete,truncate,references,trigger') or has_table_privilege('service_role',c.oid,'delete,truncate,references,trigger')
@@ -387,10 +392,16 @@ begin
       ('adventure_accounts_pkey','CREATE UNIQUE INDEX adventure_accounts_pkey ON public.adventure_accounts USING btree (owner_id)'),
       ('adventure_child_identity','CREATE UNIQUE INDEX adventure_child_identity ON public.adventure_tasks USING btree (owner_id, id, recurring_parent_id)'),
       ('adventure_child_parent','CREATE INDEX adventure_child_parent ON public.adventure_tasks USING btree (owner_id, recurring_parent_id)'),
+      ('adventure_event_goal','CREATE INDEX adventure_event_goal ON public.adventure_events USING btree (owner_id, goal_id)'),
+      ('adventure_event_group','CREATE INDEX adventure_event_group ON public.adventure_events USING btree (owner_id, event_group_id, id)'),
+      ('adventure_event_invalidation','CREATE INDEX adventure_event_invalidation ON public.adventure_events USING btree (owner_id, invalidated_by_event_id)'),
+      ('adventure_event_kind_time','CREATE INDEX adventure_event_kind_time ON public.adventure_events USING btree (owner_id, kind, occurred_at, id)'),
       ('adventure_event_request','CREATE UNIQUE INDEX adventure_event_request ON public.adventure_events USING btree (owner_id, request_id) WHERE (request_id IS NOT NULL)'),
+      ('adventure_event_task','CREATE INDEX adventure_event_task ON public.adventure_events USING btree (owner_id, task_id)'),
       ('adventure_events_owner_id_id_key','CREATE UNIQUE INDEX adventure_events_owner_id_id_key ON public.adventure_events USING btree (owner_id, id)'),
       ('adventure_events_pkey','CREATE UNIQUE INDEX adventure_events_pkey ON public.adventure_events USING btree (id)'),
       ('adventure_goals_owner_id_id_key','CREATE UNIQUE INDEX adventure_goals_owner_id_id_key ON public.adventure_goals USING btree (owner_id, id)'),
+      ('adventure_goals_owner_order','CREATE INDEX adventure_goals_owner_order ON public.adventure_goals USING btree (owner_id, kind, status, sort_order, id)'),
       ('adventure_goals_pkey','CREATE UNIQUE INDEX adventure_goals_pkey ON public.adventure_goals USING btree (id)'),
       ('adventure_one_goal_achievement','CREATE UNIQUE INDEX adventure_one_goal_achievement ON public.adventure_events USING btree (owner_id, goal_id) WHERE (kind = ''goal_achieved''::text)'),
       ('adventure_one_inbox','CREATE UNIQUE INDEX adventure_one_inbox ON public.adventure_goals USING btree (owner_id) WHERE (kind = ''inbox''::text)'),
@@ -401,8 +412,12 @@ begin
       ('adventure_recurring_start','CREATE INDEX adventure_recurring_start ON public.adventure_recurring_tasks USING btree (owner_id, start_on)'),
       ('adventure_recurring_tasks_owner_id_id_key','CREATE UNIQUE INDEX adventure_recurring_tasks_owner_id_id_key ON public.adventure_recurring_tasks USING btree (owner_id, id)'),
       ('adventure_recurring_tasks_pkey','CREATE UNIQUE INDEX adventure_recurring_tasks_pkey ON public.adventure_recurring_tasks USING btree (id)'),
+      ('adventure_reward_journal','CREATE INDEX adventure_reward_journal ON public.adventure_events USING btree (owner_id, applied_revision DESC, id DESC) WHERE ((kind = ANY (ARRAY[''task_completed''::text, ''goal_achieved''::text])) AND (invalidated_at IS NULL))'),
+      ('adventure_tasks_completed_list','CREATE INDEX adventure_tasks_completed_list ON public.adventure_tasks USING btree (owner_id, completed_on, planned_on, created_at, id) WHERE ((deleted_at IS NULL) AND (status = ''completed''::text))'),
+      ('adventure_tasks_owner_goal','CREATE INDEX adventure_tasks_owner_goal ON public.adventure_tasks USING btree (owner_id, goal_id, status)'),
       ('adventure_tasks_owner_id_id_key','CREATE UNIQUE INDEX adventure_tasks_owner_id_id_key ON public.adventure_tasks USING btree (owner_id, id)'),
-      ('adventure_tasks_pkey','CREATE UNIQUE INDEX adventure_tasks_pkey ON public.adventure_tasks USING btree (id)')
+      ('adventure_tasks_pkey','CREATE UNIQUE INDEX adventure_tasks_pkey ON public.adventure_tasks USING btree (id)'),
+      ('adventure_tasks_planned_list','CREATE INDEX adventure_tasks_planned_list ON public.adventure_tasks USING btree (owner_id, status, planned_on, created_at, id) WHERE (deleted_at IS NULL)')
     ) expected(name,definition)
     where not exists(select 1 from pg_index i where i.indexrelid=to_regclass('public.'||expected.name)
       and i.indisvalid and i.indisready and i.indislive and pg_get_indexdef(i.indexrelid)=expected.definition))

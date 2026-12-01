@@ -53,7 +53,8 @@ test('有效 OAuth 和网页登录凭据也不能复活旧路径，不读取 bod
   }
   expect(kvRead).not.toHaveBeenCalled()
   expect(upstream).not.toHaveBeenCalled()
-  expect(f.writes).toHaveLength(0)
+  expect(f.businessCalls).toHaveLength(0)
+  expect(f.commits).toHaveLength(0)
 })
 
 test('旧 Access 断言不能访问网页 REST 或其他 Agent 路径', async () => {

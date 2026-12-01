@@ -125,7 +125,7 @@ jobs:
             node tests/support/run-mcp-scope-governance.mjs
           else
             node tests/support/run-recurring-database.mjs --browser
-            node tests/support/run-goal-migration-baseline.mjs --migration db/adventure/migrations/20261111000000_goal_categories.sql
+            npm run test:database -- --browser --workers=1
           fi
 
   build:

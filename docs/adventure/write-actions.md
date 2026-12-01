@@ -39,7 +39,7 @@ P1 历史范围只处理原 commands 写入口；当时工作区读取、成长�
 | --- | --- |
 | createGoal | 无 |
 | editGoal、reorderGoals、endGoal | `p_fingerprint text` |
-| achieveGoal | `p_reward jsonb, p_fingerprint text, p_growth jsonb` |
+| achieveGoal | `p_growth jsonb, p_fingerprint text, p_reward jsonb` |
 | createTask、editTask、completeTask、cancelTaskCompletion、deleteTask | `p_growth jsonb, p_fingerprint text` |
 | createRecurringTask、editRecurringTask、endRecurringTask、deleteRecurringTask | `p_fingerprint text, p_counter jsonb` |
 | recordRecurringCompletion、cancelRecurringCompletion | `p_growth jsonb, p_fingerprint text, p_counter jsonb` |

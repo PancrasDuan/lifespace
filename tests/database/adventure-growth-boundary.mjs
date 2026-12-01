@@ -12,6 +12,8 @@ export async function verifyGrowthBoundary({client, migration, command, today, a
   const record={type:'recordRecurringCompletion',id:parent.result.entityId,today}
   const recurringReceipt=await command(client,owner,'decision-parent-record',parent.version,record)
   const storage=async()=> (await client.query(`select jsonb_build_object(
+    'schemas',(select jsonb_agg(jsonb_build_array(nspname,nspowner::regrole::text,nspacl::text) order by nspname)
+      from pg_namespace where nspname in ('public','adventure_private')),
     'constraints',(select jsonb_agg(jsonb_build_array(conrelid::regclass::text,conname,pg_get_constraintdef(oid)) order by conrelid::regclass::text,conname) from pg_constraint where connamespace='public'::regnamespace),
     'indexes',(select jsonb_agg(indexdef order by indexname) from pg_indexes where schemaname='public' and tablename like 'adventure_%'),
     'tables',(select jsonb_agg(jsonb_build_array(relname,relacl::text,relrowsecurity,relforcerowsecurity) order by relname) from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname like 'adventure_%'),
@@ -27,6 +29,20 @@ export async function verifyGrowthBoundary({client, migration, command, today, a
   await client.query('begin; drop index public.adventure_recurring_start; create index adventure_recurring_start on public.adventure_recurring_tasks(owner_id,start_on desc)')
   await assert.rejects(client.query(migration), /ADVENTURE_BOUNDARY_INDEXES/)
   await client.query('rollback')
+  // The remaining #253 ordinary indexes are subject to the same exact gate.
+  await client.query(`begin; drop index public.adventure_reward_journal; create index adventure_reward_journal on public.adventure_events(owner_id,applied_revision,id desc) where kind in ('task_completed','goal_achieved') and invalidated_at is null`)
+  await assert.rejects(client.query(migration), /ADVENTURE_BOUNDARY_INDEXES/)
+  await client.query('rollback')
+  // Verify the explicit schema owner invariant without using the changed
+  // privileges. These catalog changes and the rejected migration roll back
+  // together, entirely inside the disposable database.
+  for (const schema of ['public','adventure_private']) {
+    await client.query(`begin; alter schema ${schema} owner to service_role`)
+    try { await assert.rejects(client.query(migration), /ADVENTURE_BOUNDARY_UNSAFE_SCHEMA_OWNER/) }
+    finally { await client.query('rollback') }
+    assert.deepEqual(await storage(),structural)
+    assert.deepEqual(await facts(client),before)
+  }
   const failure = migration.replace("notify pgrst,'reload schema';", () => "do $$ begin raise exception 'TEST_GROWTH_ROLLBACK'; end $$;")
   await assert.rejects(client.query(failure), /TEST_GROWTH_ROLLBACK/)
   await client.query('rollback')

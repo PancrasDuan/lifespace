@@ -135,8 +135,15 @@ try {
   const port = await freePort()
   await run(binary('initdb'), ['-D', work, '-U', 'postgres', '-A', 'trust', '--no-locale', '--encoding=UTF8'], { quiet: true, interruptible: false })
   await run(binary('pg_ctl'), ['-D', work, '-l', join(work, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${port} -c unix_socket_directories=''`, '-w', '-t', '15', 'start'], { quiet: true, interruptible: false })
-  client = new pg.Client({ host: '127.0.0.1', port, user: 'postgres', database: 'postgres', password: '', ssl: false, connectionTimeoutMillis: 5000 })
+  const databaseConfig = { host: '127.0.0.1', port, user: 'postgres', database: 'postgres', password: '', ssl: false, connectionTimeoutMillis: 5000 }
+  client = new pg.Client(databaseConfig)
   await client.connect()
+  const reconnect = async () => {
+    await client.end()
+    client = new pg.Client(databaseConfig)
+    await client.connect()
+    return client
+  }
   const sql = input => { cancellation.signal.throwIfAborted(); return client.query(input) }
   if (ledgerOnly) {
     const version = (await sql('show server_version')).rows[0].server_version
@@ -319,11 +326,12 @@ try {
         'tasks',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_tasks t),
         'events',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_events t),
         'recurring',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_recurring_tasks t)) r`)).rows[0].r
-      await (await import('../database/adventure-text-policy.mjs')).verifyTextPolicy({client, migration:textPolicy, command, today, assert, facts})
+      await (await import('../database/adventure-text-policy.mjs')).verifyTextPolicy({client, migration:textPolicy, command, today, assert, facts, reconnect})
       await (await import('../database/adventure-growth-boundary.mjs')).verifyGrowthBoundary({client,
         migration:await readFile(join(root,'db/adventure/migrations/20261202020000_adventure_worker_decisions.sql'),'utf8'), command,today,assert,facts})
     } else {
       await sql(textPolicy)
+      await reconnect()
       await sql(await readFile(join(root,'db/adventure/migrations/20261202020000_adventure_worker_decisions.sql'),'utf8'))
     }
   }

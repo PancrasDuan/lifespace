@@ -44,7 +44,8 @@ export function createOAuthFixture(databaseUrl: string | undefined, setGlobal: (
     SUPABASE_SECRET_KEY: 'sb_secret_test-only', AUTH_KV: authKv.binding(),
     ASSETS: { fetch: async () => new Response('<!doctype html><div id="root"></div>', { headers: { 'Content-Type': 'text/html' } }) } as unknown as Fetcher,
   }
-  const writes: { name: string; input: Record<string, unknown> }[] = []
+  const businessCalls: { name: string; input: Record<string, unknown> }[] = []
+  const commits: typeof businessCalls = []
   const documents = new Map<string, object>()
   let databaseFailed = false
   let rpcGate: ((name: string) => Promise<void>) | undefined
@@ -62,9 +63,11 @@ export function createOAuthFixture(databaseUrl: string | undefined, setGlobal: (
       return Response.json(user ?? {}, { status: user ? 200 : 404 })
     }
     if (!url.pathname.startsWith('/rest/v1/rpc/')) throw new Error('unexpected synthetic upstream')
-    if (databaseFailed) return new Response(null, { status: 503 })
     const name = url.pathname.split('/').at(-1)!
     const p = JSON.parse(String(init?.body))
+    if (!name.startsWith('agent_oauth_')) businessCalls.push({ name, input: p })
+    if ((name === 'ledger_create' || name === 'ledger_refund') && typeof p.p_version === 'number') commits.push({ name, input: p })
+    if (databaseFailed) return new Response(null, { status: 503 })
     await rpcGate?.(name)
     if (databaseUrl) return nativeFetch(new URL(url.pathname.replace('/rest/v1', ''), databaseUrl), init)
     if (name === 'agent_oauth_grant_create') {
@@ -102,7 +105,6 @@ export function createOAuthFixture(databaseUrl: string | undefined, setGlobal: (
         },
       })
     }
-    writes.push({ name, input: p })
     if (name === 'ledger_accounts_list') return Response.json({ accounts: [], version: 0 })
     if (name === 'ledger_list' || name === 'ledger_list_by_account') return Response.json({ items: [], total: 0, page: p.p_page, pageSize: 30, version: 0 })
     if (name === 'ledger_detail') return Response.json({ message: 'NOT_FOUND' }, { status: 404 })
@@ -145,5 +147,5 @@ export function createOAuthFixture(databaseUrl: string | undefined, setGlobal: (
     if (response.status !== 200) throw new Error('synthetic token exchange failed: ' + response.status + ' ' + JSON.stringify(token))
     return { ...consent, ...token }
   }
-  return { env, kv, authKv, grants, users, writes, documents, request, browser, tokenRequest, mcp, client, start, approve, issue, browserToken, failDatabase: () => { databaseFailed = true }, setRpcGate: (gate: (name: string) => Promise<void>) => { rpcGate = gate } }
+  return { env, kv, authKv, grants, users, businessCalls, commits, documents, request, browser, tokenRequest, mcp, client, start, approve, issue, browserToken, failDatabase: () => { databaseFailed = true }, setRpcGate: (gate: (name: string) => Promise<void>) => { rpcGate = gate } }
 }

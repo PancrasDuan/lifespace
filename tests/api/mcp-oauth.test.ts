@@ -78,7 +78,8 @@ test('不支持或重复的历史权限可独立管理撤销，但不能用于�
     expect.objectContaining({ scopes: [defaultMcpScope], scopeState: 'recognized' }),
   ]) })
   expect((await f.mcp(token.access_token, 'list_ledger_accounts')).status).toBe(503)
-  expect(f.writes).toHaveLength(0)
+  expect(f.businessCalls).toHaveLength(0)
+  expect(f.commits).toHaveLength(0)
   const refresh = await f.tokenRequest({ grant_type: 'refresh_token', refresh_token: token.refresh_token, client_id: client.clientId })
   expect(refresh.status).toBe(503)
   expect(await refresh.json()).toMatchObject({ error: 'temporarily_unavailable' })
@@ -177,11 +178,26 @@ test('只读授权按工具返回 HTTP 403，业务失败仍使用原 MCP 封装
     expect(denied.headers.get('WWW-Authenticate')).toContain(`error="insufficient_scope", scope="${scope}"`)
     expect(await denied.json()).not.toHaveProperty('result')
   }
-  expect(f.writes).toHaveLength(1)
+  expect(f.businessCalls.map(call => call.name)).toEqual(['ledger_accounts_list'])
+  expect(f.commits).toHaveLength(0)
   const stepUp = await f.issue(client.clientId, [mcpScopes[0], mcpScopes[2]])
   const invalid = await f.mcp(stepUp.access_token, 'create_ledger_entry', {})
   expect(invalid.status).toBe(200)
   expect(await invalid.json()).toMatchObject({ result: { isError: true, structuredContent: { error: { code: 'INVALID_ENTRY' } } } })
+  expect(f.businessCalls).toHaveLength(1)
+  expect(f.commits).toHaveLength(0)
+  const requestId = crypto.randomUUID()
+  const entry = { requestId, direction: 'expense', amountCents: -3500,
+    occurredAt: '2026-01-02T03:04:05Z', accountId: '00000000-0000-4000-8000-000000000004',
+    categoryCode: 'dining', note: '合成记录' }
+  const created = await f.mcp(stepUp.access_token, 'create_ledger_entry', entry)
+  expect(created.status).toBe(200)
+  expect(await created.json()).toMatchObject({ result: { structuredContent: { entryId: requestId, version: 1, deleted: false } } })
+  expect(f.businessCalls.slice(1)).toEqual([
+    { name: 'ledger_create', input: { p_owner: oauthOwner, p_input: entry, p_version: null } },
+    { name: 'ledger_create', input: { p_owner: oauthOwner, p_input: entry, p_version: 0 } },
+  ])
+  expect(f.commits).toEqual(f.businessCalls.slice(2))
 })
 
 test('既有授权没有流水读取 scope 时返回 insufficient_scope，重新授权后可调用', async () => {
@@ -194,7 +210,8 @@ test('既有授权没有流水读取 scope 时返回 insufficient_scope，重新
     expect(denied.headers.get('WWW-Authenticate')).toContain(`error="insufficient_scope", scope="${mcpScopes[1]}"`)
     expect(await denied.json()).not.toHaveProperty('result')
   }
-  expect(f.writes).toHaveLength(0)
+  expect(f.businessCalls).toHaveLength(0)
+  expect(f.commits).toHaveLength(0)
   const stepUp = await f.issue(client.clientId, [mcpScopes[0], mcpScopes[1]])
   expect((await f.mcp(stepUp.access_token, 'list_ledger_entries')).status).toBe(200)
   const detail = await f.mcp(stepUp.access_token, 'get_ledger_entry', { id: crypto.randomUUID() })
@@ -209,7 +226,8 @@ test('同一客户端的多个用户、多个客户端与多个授权独立，ow
   const second = await f.issue(client.clientId, mcpScopes, oauthOther)
   const another = await f.issue((await f.client()).clientId)
   for (const token of [first, second, another]) expect((await f.mcp(token.access_token, 'list_ledger_accounts')).status).toBe(200)
-  expect(f.writes.map(write => write.input.p_owner)).toEqual([oauthOwner, oauthOther, oauthOwner])
+  expect(f.businessCalls.map(call => call.input.p_owner)).toEqual([oauthOwner, oauthOther, oauthOwner])
+  expect(f.commits).toHaveLength(0)
   const invalid = await f.mcp(first.access_token, 'list_ledger_accounts', { ownerId: oauthOther })
   expect(await invalid.json()).toMatchObject({ result: { isError: true, structuredContent: { error: { code: 'INVALID_QUERY' } } } })
   const grant = [...f.grants.values()].find(grant => grant.ownerId === oauthOwner && grant.clientId === client.clientId)!
@@ -271,7 +289,8 @@ test.each(['user-deleted', 'user-banned', 'user-unverified', 'whitelist', 'datab
   if (reason === 'issuer') f.env.MCP_OAUTH_ISSUER = 'https://other.example.invalid'
   const response = await f.mcp(token.access_token, 'list_ledger_accounts')
   expect(response.status).toBe(['database', 'kv'].includes(reason) ? 503 : reason === 'whitelist' ? 403 : reason === 'issuer' ? 400 : 401)
-  expect(f.writes).toHaveLength(0)
+  expect(f.businessCalls).toHaveLength(0)
+  expect(f.commits).toHaveLength(0)
 })
 
 test('CIMD 自动识别、预注册优先以及按需 DCR 均走官方库', async () => {
