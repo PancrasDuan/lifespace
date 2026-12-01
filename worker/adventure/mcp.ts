@@ -33,7 +33,7 @@ function writeTool(action: { rpc: string; body: z.ZodType<{ requestId: string; e
   // JSON Schema converter cannot represent that custom predicate itself.
   const requiredCount = inputSchema.properties?.requiredCount
   if (typeof requiredCount === 'object') requiredCount.minimum = 1
-  return { scope, description: `${description} ${instructions}`, inputSchema, annotations: { readOnlyHint: false, idempotentHint: true },
+  return { scope, description: `${description} ${instructions}`, inputSchema, annotations: { readOnlyHint: false, idempotentHint: action !== adventureActions.completeTask },
     async call(c, input) {
       try { return await executePlanningAction(c, action, parsePlanningInput(action.body, input)) }
       catch (error) {

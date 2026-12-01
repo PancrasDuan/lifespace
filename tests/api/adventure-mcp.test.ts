@@ -61,7 +61,7 @@ async function result(response: Response) {
 }
 
 test('工具发现精确 13 个 Adventure 与原 5 个账单，输入 schema 固定、未知动作不可调用', async () => {
-  const body = await (await fixture.mcp(token)).json() as { result: { tools: { name: string; description: string; inputSchema: { required?: string[]; additionalProperties: boolean }; annotations: { readOnlyHint: boolean } }[] } }
+  const body = await (await fixture.mcp(token)).json() as { result: { tools: { name: string; description: string; inputSchema: { required?: string[]; additionalProperties: boolean }; annotations: { readOnlyHint: boolean; idempotentHint?: boolean } }[] } }
   expect(body.result.tools).toHaveLength(18)
   const tools = body.result.tools.slice(5)
   expect(tools.map(tool => tool.name)).toEqual(cases.map(([name]) => name))
@@ -73,6 +73,8 @@ test('工具发现精确 13 个 Adventure 与原 5 个账单，输入 schema 固
     if (scope !== 'adventure:read') for (const instruction of ['明确确认', '同一授权账户', '原 requestId', '不得换号']) expect(tool.description).toContain(instruction)
   }
   expect(tools.find(tool => tool.name === 'complete_adventure_task')!.description).toContain('跨日后结果未知')
+  expect(tools.find(tool => tool.name === 'complete_adventure_task')!.annotations.idempotentHint).toBe(false)
+  expect(tools.find(tool => tool.name === 'record_adventure_recurring_completion')!.annotations.idempotentHint).toBe(true)
   expect(tools.find(tool => tool.name === 'edit_adventure_goal')!.description).toContain('省略保留原分类')
   for (const name of ['adventure_commands', 'delete_adventure_task', 'achieve_adventure_goal', 'end_adventure_goal', 'cancel_adventure_completion', 'list_adventure_growth', 'adventure_receipt_lookup', 'toString']) {
     expect(await (await fixture.mcp(token, name)).json()).toMatchObject({ error: { code: -32602 } })

@@ -30,6 +30,13 @@ export async function verifyAdventureMcpScopes(client, migration, backup) {
   await assert.rejects(client.query(injected), /TEST_SCOPE_MIGRATION_FAILURE/)
   await client.query('rollback')
   assert.deepEqual(await snapshot(client), before)
+  await client.query('alter table public.agent_oauth_grants disable row level security')
+  const drift = await snapshot(client)
+  await assert.rejects(client.query(migration), /AGENT_OAUTH_TABLE_SECURITY_INVALID/)
+  await client.query('rollback')
+  assert.deepEqual(await snapshot(client), drift)
+  await client.query('alter table public.agent_oauth_grants enable row level security')
+  assert.deepEqual(await snapshot(client), before)
   if (backup) {
     const { admin, connect, bin, run, work, port, database } = backup
     const path = join(work, 'agent-before-scopes.dump')

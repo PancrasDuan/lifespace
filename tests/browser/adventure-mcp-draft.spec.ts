@@ -22,6 +22,22 @@ test('周期编辑在跨日拒绝、父详情再读不可用时保留草稿，�
   expect(fixture.envelopes).toHaveLength(1)
   expect(fixture.envelopes[0]).toMatchObject({ expectedVersion: workspace.version, command: { type: 'editRecurringTask', today: workspace.today } })
   await expect(dialog.getByRole('button', { name: '取消', exact: true })).toBeEnabled()
+  const next = { ...initial, workspace: { ...workspace, today: '2026-11-16' }, parents: [{ ...parent, title: '跨日最新父任务', description: '最新说明' }] }
+  fixture.show(next)
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await page.getByRole('button', { name: '刷新日期', exact: true }).click()
+  await page.getByRole('button', { name: '回到今天' }).click()
+  await page.getByRole('button', { name: '跨日最新父任务', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '编辑任务', exact: true }).click()
+  await expect(page.getByLabel('任务名称')).toHaveValue('跨日最新父任务')
+  await expect(page.getByRole('textbox', { name: '任务说明', exact: true })).toHaveValue('最新说明')
+  await page.getByLabel('每期次数').fill('8')
+  fixture.saved({ ...next, workspace: { ...next.workspace, version: workspace.version + 1 } })
+  await page.getByRole('button', { name: '保存任务' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(fixture.envelopes).toHaveLength(2)
+  expect(fixture.envelopes[1]).toMatchObject({ expectedVersion: workspace.version, command: { type: 'editRecurringTask', today: '2026-11-16', title: '跨日最新父任务', description: '最新说明', requiredCount: 8 } })
+  expect(fixture.envelopes[1].requestId).not.toBe(fixture.envelopes[0].requestId)
 })
 
 test('一次性编辑的候选读取发现新版本时不拿候选或旧工作区版本保存', async ({ page, context }) => {
