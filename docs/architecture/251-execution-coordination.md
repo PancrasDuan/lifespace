@@ -52,6 +52,10 @@
   - 同一三模块集成隔离副本执行 `npm run test:database -- --ledger --browser-only --browser --workers=1` **70/70 真实 Chromium + Worker + PostgreSQL/PostgREST，0 跳过/未运行，4.7 分钟**。此前 390px 超时和完整浏览器门禁已在该快照闭环（未更改原断言/超时）；后续仅 Adventure 自有代码修订，最终固定候选仍需项目 CI 及受影响的隔离回归。
   - 同一隔离副本 `npm run test:token-database` 2 文件 **22/22**，Token 空库、实际迁移及完整备份恢复审计通过；未修改 Token。新增协调者有限的合并迁移演练 `tests/support/run-governance-cutover.mjs`（CI 纳入同一门禁）：**同一实际 PG17.11 上重放全部四模块已发布链，基线与其实际 pg_dump/restore 合成备份均依 1→5 顺序迁移通过**；与每步迁移前的旧事实逐表相等、15 张表及实际 Token 结构/函数/有效 ACL/RLS/索引未变，P2 后重连；前态实际 catalog 印证 15 表、114 函数签名的 #253 静态推算，初始三模块集成后函数签名为120。只归一 pg_dump/restore 的默认 ACL 与显式等价 owner ACL，不放宽实际权限对照。最终 Adventure 修订后需在固定 SHA 重跑。
 
+## 最终协调状态（2026-12-02）
+
+三个子 worktree 最后固定提交及父集成候选的双轴闭环、最终 5 份迁移 SHA/大小、联合真实迁移与分层验收证据均见 [本地交付及验收](251-final-acceptance.md) 和 [统一上线计划](251-release-plan.md)。上文为真实逐阶段历史记录，不代表仍存在尚待修正的已关闭本地问题。当前开发及本地验收完成，等待用户对后续上线阶段单独授权；未推送、未建 PR、未访问或改动生产。
+
 ## 隔离验证工具
 
 本机原先没有 PG17。系统 Debian 镜像和相同版本官方包下载路径返回 404；改用固定版本 `@embedded-postgres/linux-x64@17.11.0-beta.19`（MIT，第三方打包实际 PostgreSQL 17.11），仅下载并校验 registry SHA-512 后解包到 `/tmp/lifespace-pg17-embedded`，没有改项目依赖或安装系统服务。补包内相对符号链接后实际 `initdb`、随机 `127.0.0.1` 端口启动、查询 server_version 和安装 pgcrypto 扩展通过，随后停止并删除一次性探针数据。
