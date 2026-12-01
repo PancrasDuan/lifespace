@@ -7,18 +7,26 @@ export async function verifyLedgerReadLocks(client, rpcUrl) {
   const writer = new pg.Client({ host: '127.0.0.1', port: client.port, user: 'postgres', database: 'postgres', ssl: false })
   await writer.connect()
   const owner = crypto.randomUUID()
-  const createAccount = async owner => (await client.query('select public.ledger_account_create($1,$2) as receipt', [owner, { requestId: crypto.randomUUID(), name: '隔离锁验证', balanceCents: 0 }])).rows[0].receipt.accountId
+  const prepareCommit = async (name, owner, value) => {
+    const sql = `select public.${name}($1,$2,$3) result`
+    const prepared = (await client.query(sql, [owner, value, null])).rows[0].result
+    return (await client.query(sql, [owner, value, prepared.version])).rows[0].result
+  }
+  const createAccount = async owner => (await prepareCommit('ledger_account_create', owner, { requestId: crypto.randomUUID(), name: '隔离锁验证', balanceCents: 0 })).accountId
   const accountId = await createAccount(owner)
   const input = (id = accountId) => JSON.stringify({ requestId: crypto.randomUUID(), direction: 'expense', amountCents: -100,
     occurredAt: '2024-02-29T00:00:00Z', accountId: id, categoryCode: 'dining', note: '' })
   let writing
   try {
-    await client.query('select public.ledger_create($1,$2)', [owner, input()])
+    await prepareCommit('ledger_create', owner, input())
     await client.query('begin')
     const before = await client.query('select public.ledger_list($1) as page', [owner])
     assert.equal(before.rows[0].page.version, 2)
     await writer.query("set statement_timeout='3s'")
-    writing = writer.query('select public.ledger_create($1,$2)', [owner, input()])
+    const command = input()
+    const prepared = (await writer.query('select public.ledger_create($1,$2,$3) facts', [owner, command, null])).rows[0].facts
+    assert.equal(prepared.version, before.rows[0].page.version)
+    writing = writer.query('select public.ledger_create($1,$2,$3)', [owner, command, prepared.version])
     // Observe the lock, instead of assuming a sleep means the write has started.
     let blocked = false
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -28,7 +36,7 @@ export async function verifyLedgerReadLocks(client, rpcUrl) {
     }
     assert.ok(blocked, '列表共享锁未阻止同 owner 写入')
     const other = crypto.randomUUID()
-    await client.query('select public.ledger_create($1,$2)', [other, input(await createAccount(other))])
+    await prepareCommit('ledger_create', other, input(await createAccount(other)))
     const held = await client.query('select public.ledger_list($1) as page', [owner])
     assert.deepEqual([held.rows[0].page.total, held.rows[0].page.items.length, held.rows[0].page.version], [1, 1, 2])
     await client.query('commit')

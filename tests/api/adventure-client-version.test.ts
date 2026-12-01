@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import app from '../../worker/index'
+import { syntheticDecisionBasis } from '../support/adventure-decision-fixtures'
 import { authEnv } from '../support/auth-kv'
 
 const owner = '00000000-0000-4000-8000-000000000054'
@@ -12,6 +13,7 @@ it('旧客户端不能执行仍合法的写入，新客户端可以发送同一�
   let writes = 0
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     if (new URL(input instanceof Request ? input.url : input).pathname === '/auth/v1/user') return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (String(input).endsWith('adventure_task_decision_basis')) return Response.json(syntheticDecisionBasis('task',{type:'createTask',destination:''},0,'2026-11-12'))
     writes++
     return Response.json({ version: 1, result: { entityId: owner, message: '已创建' } })
   })

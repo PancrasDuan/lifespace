@@ -175,17 +175,20 @@ describe.skipIf(!ledgerRpc)('退款正式 HTTP 与隔离 PostgreSQL/PostgREST �
   })
   it('真实 PostgREST 浏览器角色不能直调退款 RPC，服务角色也不能覆盖账户和分类', async () => {
     const owner = crypto.randomUUID(), parent = await write(owner)
-    const direct = async (role: string, input: unknown) => {
+    const direct = async (role: string, input: unknown, version: number | null = null) => {
       const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
       const payload = `${encode({ alg: 'HS256' })}.${encode({ role, exp: Math.floor(Date.now() / 1000) + 300 })}`
       const signature = createHmac('sha256', process.env.LEDGER_LOCAL_JWT_SECRET!).update(payload).digest('base64url')
-      return fetch(new URL('/rpc/ledger_refund', ledgerRpc), { method: 'POST', headers: { Authorization: `Bearer ${payload}.${signature}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_owner: owner, p_parent: parent.entryId, p_input: input }) })
+      return fetch(new URL('/rpc/ledger_refund', ledgerRpc), { method: 'POST', headers: { Authorization: `Bearer ${payload}.${signature}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_owner: owner, p_parent: parent.entryId, p_input: input, p_version: version }) })
     }
     for (const role of ['anon', 'authenticated']) expect([401, 403, 404]).toContain((await direct(role, refundInput())).status)
     const forged = await direct('service_role', refundInput({ accountName: '伪造', categoryCode: 'salary' }))
     expect(forged.ok).toBe(false)
     expect(await forged.json()).toMatchObject({ message: 'INVALID_ENTRY' })
-    expect((await direct('service_role', refundInput())).status).toBe(200)
+    const input = refundInput()
+    const prepared = await direct('service_role', input)
+    expect(prepared.status).toBe(200)
+    expect((await direct('service_role', input, (await prepared.json() as { version: number }).version)).status).toBe(200)
     expect(await read(owner)).toMatchObject({ total: 2, version: 3 })
   })
 })

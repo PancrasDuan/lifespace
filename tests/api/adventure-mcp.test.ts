@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { rawGoal,rawTask,rawParent,rawChild,syntheticDecisionBasis } from '../support/adventure-decision-fixtures'
 import { oauthFixture, oauthOther, oauthOwner } from '../support/mcp-oauth'
 import { mcpScopes } from '../../src/shared/mcp-oauth'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
@@ -6,13 +7,14 @@ import { workspace, parent, children, uuid, today } from '../browser/adventure-r
 
 const meta = { requestId: 'test-mcp-249', expectedVersion: workspace.version }
 const goal = workspace.goals[0], task = workspace.tasks[0]
-const goalResult = { ...workspace, goalDetail: { goal, tasks: [task], taskPage: 1, totalTasks: 1, relatedTasks: [], totalRelatedTasks: 0 } }
+const rawWorkspace={...workspace,goals:workspace.goals.map((g,i)=>rawGoal(g,i,workspace.goals.length)),tasks:workspace.tasks.map(t=>rawTask(t,today))}
+const goalResult = { ...rawWorkspace, goalDetail: { goal:rawGoal(goal,0,workspace.goals.length), tasks: [rawTask(task,today)], taskPage: 1, totalTasks: 1, relatedTasks: [], totalRelatedTasks: 0 } }
 const basis = { today, expectedVersion: workspace.version }
 const dates = { ...basis, date: today }
 const dateResult = { ...dates, version: workspace.version, timeZone: 'Asia/Shanghai', scope: 'all', search: '', page: 1, pageSize: 10, total: 2,
-  tasks: [{ ...task, kind: 'once' }, children[0]], progress: { completed: 1, total: 2, ratio: .5 } }
-const recurringResult = { ...dateResult, tasks: undefined, progress: undefined, parents: [parent], total: 1 }
-const detailResult = { version: workspace.version, today, timeZone: 'Asia/Shanghai', parent }
+  tasks: [{ ...rawTask(task,today), kind: 'once' }, rawChild(children[0],parent)], progress: { completed: 1, total: 2, ratio: .5 } }
+const recurringResult = { ...dateResult, tasks: undefined, progress: undefined, parents: [rawParent(parent)], total: 1 }
+const detailResult = { version: workspace.version, today, timeZone: 'Asia/Shanghai', parent:rawParent(parent) }
 const receipt = { version: 21, result: { entityId: uuid(100), message: '已保存' } }
 const cases = [
   ['list_adventure_goals', 'adventure:read', 'adventure_workspace_read', {}, '/api/adventure', []],
@@ -44,7 +46,10 @@ beforeEach(async () => {
     calls.push({ name, input: parameters })
     if (upstreamFault) return upstreamFault()
     switch (name) {
-      case 'adventure_workspace_read': return Response.json(parameters.p_goal_id ? goalResult : workspace)
+      case 'adventure_goal_decision_basis':return Response.json(syntheticDecisionBasis('goal',parameters.p_command,parameters.p_expected_version,today))
+      case 'adventure_task_decision_basis':return Response.json(syntheticDecisionBasis('task',parameters.p_command,parameters.p_expected_version,today))
+      case 'adventure_recurring_decision_basis':return Response.json(syntheticDecisionBasis('recurring',parameters.p_command,parameters.p_expected_version,today))
+      case 'adventure_workspace_read': return Response.json(parameters.p_goal_id ? goalResult : rawWorkspace)
       case 'adventure_date_task_list': return Response.json(dateResult)
       case 'adventure_recurring_list': return Response.json(recurringResult)
       case 'adventure_recurring_detail': return Response.json(detailResult)
@@ -90,13 +95,16 @@ test.each(cases)('%s：同 REST 的固定 RPC、规范化内容和 owner', async
   }, ...(path.includes('/api/adventure/') ? { body: JSON.stringify(args) } : {}) })
   expect(response.status).toBe(200)
   const rest = await response.json()
-  expect(calls).toHaveLength(2)
-  expect(calls[0]).toEqual(calls[1])
-  expect(calls[0]).toMatchObject({ name: rpc, input: { p_owner: oauthOwner } })
-  if (name === 'list_adventure_goals') expect(mcp.structuredContent).toEqual({ version: workspace.version, today, timeZone: 'Asia/Shanghai', page: 1, pageSize: 20, includeTerminal: false, totalGoals: workspace.totalGoals, goals: workspace.goals })
-  else if (name === 'get_adventure_goal') expect(mcp.structuredContent).toEqual({ version: workspace.version, today, timeZone: 'Asia/Shanghai', pageSize: 20, goalDetail: goalResult.goalDetail })
+  const growthWrite = scope!=='adventure:read'&&rpc!=='adventure_create_goal'
+  const count = growthWrite ? 2 : 1
+  expect(calls).toHaveLength(count * 2)
+  expect(calls.slice(0, count)).toEqual(calls.slice(count))
+  expect(calls[count - 1]).toMatchObject({ name: rpc, input: { p_owner: oauthOwner } })
+  if (growthWrite) expect(calls[0]).toMatchObject({ name: rpc.includes('recurring') ? 'adventure_recurring_decision_basis' : rpc==='adventure_edit_goal'?'adventure_goal_decision_basis':'adventure_task_decision_basis', input: { p_owner: oauthOwner, p_expected_version: meta.expectedVersion } })
+  if (name === 'list_adventure_goals') expect(mcp.structuredContent).toEqual({ version: workspace.version, today, timeZone: 'Asia/Shanghai', page: 1, pageSize: 20, includeTerminal: false, totalGoals: workspace.totalGoals, goals: (rest as {goals:unknown}).goals })
+  else if (name === 'get_adventure_goal') expect(mcp.structuredContent).toEqual({ version: workspace.version, today, timeZone: 'Asia/Shanghai', pageSize: 20, goalDetail: (rest as {goalDetail:unknown}).goalDetail })
   else expect(mcp.structuredContent).toEqual(rest)
-  if (scope !== 'adventure:read') expect(calls[0].input).toMatchObject({ p_request_id: meta.requestId, p_expected_version: meta.expectedVersion })
+  if (scope !== 'adventure:read') expect(calls[count - 1].input).toMatchObject({ p_request_id: meta.requestId, p_expected_version: meta.expectedVersion })
 })
 
 test.each(cases)('%s：逐工具严格校验，不能选择 owner、RPC、type 或其他动作', async (name, _scope, _rpc, args, _path, required) => {

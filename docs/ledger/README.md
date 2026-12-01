@@ -7,6 +7,7 @@
 | 查找内容 | 入口 |
 | --- | --- |
 | 当前接口、字段与错误契约 | [api.md](api.md)、[共享契约](../../src/shared/ledger.ts) |
+| #255/#258 四层治理本地候选、未发布的内部 RPC 合同及迁移门禁 | [four-layer-boundary.md](four-layer-boundary.md) |
 | 正式页面与 Worker 接口 | [src/ledger](../../src/ledger/)、[worker/ledger.ts](../../worker/ledger.ts) |
 | 数据库表、事务与权限 SQL | [db/ledger](../../db/ledger/) |
 | #126 旧账户名称列清理、当前安装链与回退边界 | [旧字段清理](account-name-cleanup.md) |
@@ -27,4 +28,4 @@
 | [ticket-drafts](ticket-drafts/README.md) | #91–#94 发布时的任务正文、依赖及覆盖拆分 |
 | [UI 原型说明](../../src/ledger/prototype/README.md)、[previews](previews/) | 独立内存原型与设计检查，使用模拟数据 |
 
-历史材料中的“当前／尚未实施／尚未建表”均指相应阶段；保留原始决策与检查结果，正式实现从上方接口、代码和 SQL 入口查找。
+历史材料中的“当前／尚未实施／尚未建表”均指相应阶段；保留原始决策与检查结果，正式实现从上方接口、代码和 SQL 入口查找。历史规格中的旧 SQL 业务校验职责与安装链是当时的记录；#255/#258 本地候选的现行设计与未发布状态以四层治理文档及接口为准。

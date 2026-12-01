@@ -8,11 +8,10 @@ begin
     or p_command->>'type' not in ('createTask','completeTask') then raise exception 'INVALID_HISTORY_FIXTURE'; end if;
   v_now:=(p_occurred_on + time '12:00') at time zone 'Asia/Shanghai';
   v_command:=case when p_command->>'type'='createTask' then jsonb_set(p_command,'{plannedOn}',to_jsonb(v_today)) else p_command end;
-  if p_command->>'type'='createTask' then
-    v_result:=public.adventure_create_task(p_owner,p_request_id,p_expected_version,v_command-'type');
-  else
-    v_result:=public.adventure_complete_task(p_owner,p_request_id,p_expected_version,v_command-'type');
-  end if;
+  -- The current Worker has already executed the action with today's date.
+  -- The test fixture only rewrites synthetic historical date facts.
+  v_result:=public.adventure_receipt_lookup(p_owner,p_request_id,v_command);
+  if (v_result->>'version')::bigint<>p_expected_version+1 then raise exception 'INVALID_HISTORY_FIXTURE'; end if;
   v_task:=(v_result->'result'->>'entityId')::uuid;
   if p_command->>'type'='createTask' then
     if (p_command->>'plannedOn')::date<>p_occurred_on then raise exception 'INVALID_HISTORY_FIXTURE'; end if;
@@ -44,11 +43,11 @@ grant execute on function public.adventure_test_focus_seed(uuid,uuid) to service
 
 -- Model a legacy completed task migrated after completion; current commands do
 -- not permit this state, but its historical completion must remain readable.
-create function public.adventure_test_move_completed(p_owner uuid,p_task uuid,p_goal uuid,p_request_id text)
+create function public.adventure_test_move_completed(p_owner uuid,p_task uuid,p_goal uuid,p_request_id text,p_growth jsonb)
 returns jsonb language plpgsql security invoker set search_path='' as $$
 declare
   v_revision bigint; v_task public.adventure_tasks; v_source public.adventure_goals; v_target public.adventure_goals;
-  v_now timestamptz:=clock_timestamp(); v_before jsonb; v_after jsonb; v_before_growth jsonb; v_after_growth jsonb;
+  v_now timestamptz:=clock_timestamp(); v_before jsonb; v_after jsonb;
   v_command jsonb:=jsonb_build_object('type','migrateTask','id',p_task,'destination',p_goal);
   v_result jsonb;
 begin
@@ -60,13 +59,14 @@ begin
   if v_source.id=v_target.id or exists(select 1 from public.adventure_events e join public.adventure_goals g on (g.owner_id,g.id)=(e.owner_id,e.goal_id)
     where e.owner_id=p_owner and e.task_id=p_task and e.kind='task_completed' and e.invalidated_at is null and g.status<>'active') then raise exception 'READ_ONLY'; end if;
   v_before:=to_jsonb(v_task)-'owner_id';
-  v_before_growth:=public.adventure_growth(p_owner);
+  if not public.adventure_receipt_safe(p_growth,'growth')
+     or jsonb_build_object('totalXp',p_growth->'totalXp','actions',p_growth->'actions','achievedGoals',p_growth->'achievedGoals') is distinct from public.adventure_growth_facts(p_owner)
+    then raise exception 'INVALID_HISTORY_FIXTURE'; end if;
   update public.adventure_tasks set goal_id=p_goal,updated_at=v_now where owner_id=p_owner and id=p_task returning * into v_task;
   v_after:=to_jsonb(v_task)-'owner_id';
   update public.adventure_accounts set revision=v_revision+1,updated_at=v_now where owner_id=p_owner;
-  v_after_growth:=public.adventure_growth(p_owner);
   v_result:=jsonb_build_object('entityId',p_task,'message','已迁移任务','completionId',null,'reward',null,
-    'growthChange',jsonb_build_object('xpDelta',0,'before',v_before_growth,'after',v_after_growth,'unlocked','[]'::jsonb,'lost','[]'::jsonb));
+    'growthChange',jsonb_build_object('xpDelta',0,'before',p_growth,'after',p_growth,'unlocked','[]'::jsonb,'lost','[]'::jsonb));
   insert into public.adventure_events(id,owner_id,event_group_id,kind,entity_type,entity_id,task_id,goal_id,
     occurred_at,occurred_on,actor_owner_id,request_id,command_hash,command_type,applied_revision,snapshot,created_at)
   values(gen_random_uuid(),p_owner,gen_random_uuid(),'task_migrated','task',p_task,p_task,p_goal,
@@ -75,5 +75,5 @@ begin
       'title',v_task.title,'description',v_task.description,'completionId',null,'plannedOn',v_task.planned_on,'goalTitle',v_target.title,'goalStandards',v_target.standards,'impact',null,'result',v_result),v_now);
   return jsonb_build_object('version',v_revision+1,'result',v_result);
 end $$;
-revoke execute on function public.adventure_test_move_completed(uuid,uuid,uuid,text) from public,anon,authenticated;
-grant execute on function public.adventure_test_move_completed(uuid,uuid,uuid,text) to service_role;
+revoke execute on function public.adventure_test_move_completed(uuid,uuid,uuid,text,jsonb) from public,anon,authenticated;
+grant execute on function public.adventure_test_move_completed(uuid,uuid,uuid,text,jsonb) to service_role;

@@ -134,7 +134,7 @@ describe.skipIf(!rpcOrigin)('正式 Worker HTTP → 本机真实 PostgREST → �
     expect(after.growth).toMatchObject({ totalXp: 109, actions: 99, achievedGoals: 10, level: 4, progress: 34, remaining: 1 })
     expect(after.growth.achievements.find(item => item.id === 'actions_100')).toMatchObject({ unlocked: false, remaining: 1, count: 99 })
     expect(after.growth.achievements.filter(item => item.unlocked)).toHaveLength(6)
-  }, 20_000)
+  }, 40_000) // 220+ real writes now each take a consistent read and a commit round trip.
 
   it('大内容目标的计奖来源独立分页，保留冻结行动身份和说明，不随流水页重复膨胀', async () => {
     const goal = (await createGoal(owner, '多行动目标', ['历史标准'])).result.entityId

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { AuthLayout } from './AuthGate'
 import { authorizedFetch, authorizedMutation } from './request'
 import { useVerifiedIdentity } from './identity'
-import { mcpScopes, mcpScopeLabels } from '../shared/mcp-oauth'
+import { mcpScopes, mcpScopeLabels, mcpScopeHistorySchema, mcpGrantScopesSchema } from '../shared/mcp-oauth'
 import './mcp-authorization.css'
 
 const consentSchema = z.object({ handle: z.string(), details: z.object({
@@ -11,7 +11,7 @@ const consentSchema = z.object({ handle: z.string(), details: z.object({
   redirectIsLoopback: z.boolean(), scope: z.array(z.enum(mcpScopes)),
 }) })
 const grantsSchema = z.object({ grants: z.array(z.object({
-  id: z.uuid(), clientId: z.string(), clientName: z.string(), scopes: z.array(z.enum(mcpScopes)),
+  id: z.uuid(), clientId: z.string(), clientName: z.string(), scopes: mcpScopeHistorySchema, scopeState: z.unknown().optional(),
   createdAt: z.string(), expiresAt: z.string(), revokedAt: z.string().nullable(),
 })), nextCursor: z.object({ before: z.string(), beforeId: z.uuid() }).nullable() })
 const redirectSchema = z.object({ redirectTo: z.url() })
@@ -171,13 +171,24 @@ export function McpGrants() {
       {grants?.length === 0 && <p className="mcp-empty">暂无客户端授权</p>}
       {grants && <ul className="mcp-grants" role="list">{grants.map(grant => {
         const active = !grant.revokedAt && Date.parse(grant.expiresAt) > Date.now()
+        // Worker is the permission authority. An older cached page may not
+        // recognize all labels, but must never present them as usable rights.
+        const recognized = grant.scopeState === 'recognized' && mcpGrantScopesSchema.safeParse(grant.scopes).success
+        const unsupported = grant.scopeState === 'unsupported'
+        const known = [...new Set(grant.scopes)].flatMap(scope => {
+          const name = mcpScopes.find(item => item === scope)
+          return name ? [name] : []
+        })
         const created = new Date(grant.createdAt).toLocaleString('zh-CN')
         return <li key={grant.id}>
           <div className="mcp-grant-header">
             <span className="mcp-note">授权于 <time dateTime={grant.createdAt}>{created}</time></span>
-            <span className={`mcp-grant-state${active ? ' is-active' : ''}`}>{grant.revokedAt ? '已撤销' : !active ? '已到期' : '已授权'}</span>
+            <span className={`mcp-grant-state${active && recognized ? ' is-active' : ''}`}>{grant.revokedAt ? '已撤销' : !active ? '已到期' : unsupported ? '暂不可用' : recognized ? '已授权' : '待核对'}</span>
           </div>
-          <ul className="mcp-grant-scopes" id={`scopes-${grant.id}`}>{grant.scopes.map(scope => <li key={scope}>{mcpScopeLabels[scope].name}</li>)}</ul>
+          <ul className="mcp-grant-scopes" id={`scopes-${grant.id}`}>
+            {known.map(scope => <li key={scope}>{mcpScopeLabels[scope].name}</li>)}
+            {!recognized && <li>{unsupported ? '包含当前版本不支持或异常的权限，此连接不能在当前版本使用。' : '无法确认此连接的权限状态，请刷新页面核对。'}</li>}
+          </ul>
           {active && (confirming === grant.id ? <div className="mcp-revoke-confirm">
             <button className="auth-secondary" type="button" disabled={busy} ref={confirmButton} onClick={() => void revoke(grant.id)}>{busy ? '正在撤销…' : '确认撤销'}</button>
             <button className="auth-link" type="button" disabled={busy} onClick={() => setConfirming(undefined)}>保留授权</button>

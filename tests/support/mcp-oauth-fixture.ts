@@ -35,7 +35,8 @@ export function createOAuthFixture(databaseUrl: string | undefined, setGlobal: (
   const nativeFetch = globalThis.fetch
   const kv = new OAuthTestKv()
   const authKv = new AuthTestKv('oauth@example.invalid')
-  const grants = new Map<string, McpGrant & { codeUsed?: boolean; consentHash?: string }>()
+  // Simulated persisted records are not necessarily usable authorizations.
+  const grants = new Map<string, Omit<McpGrant, 'scopes'> & { scopes: string[]; codeUsed?: boolean; consentHash?: string }>()
   const users = new Map([oauthOwner, oauthOther].map(id => [id, { id, email: 'oauth@example.invalid', email_confirmed_at: '2026-01-01T00:00:00Z', is_anonymous: false, banned_until: null as string | null, deleted_at: null as string | null }]))
   const env: OAuthEnv = {
     MCP_OAUTH_ISSUER: oauthIssuer, OAUTH_KV: kv.binding(),
@@ -89,11 +90,23 @@ export function createOAuthFixture(databaseUrl: string | undefined, setGlobal: (
       }
       return Response.json(grant)
     }
+    // A Ledger action's prepare call is a fact read, not a committed write.
+    if ((name === 'ledger_create' || name === 'ledger_refund') && p.p_version === null) {
+      if (name === 'ledger_create') return Response.json({ version: 0, balanceCents: 0 })
+      return Response.json({
+        version: 0, balanceCents: 0, refundedCents: 0,
+        parent: {
+          id: p.p_parent, direction: 'expense', amountCents: -1000, occurredAt: '2026-01-01T00:00:00.000Z',
+          accountId: '00000000-0000-4000-8000-000000000004', transferId: null, accountName: '合成账户', categoryCode: 'dining', note: '',
+          parentEntryId: null, createdAt: '2026-01-01T00:00:00.000Z', status: 'completed',
+        },
+      })
+    }
     writes.push({ name, input: p })
     if (name === 'ledger_accounts_list') return Response.json({ accounts: [], version: 0 })
     if (name === 'ledger_list' || name === 'ledger_list_by_account') return Response.json({ items: [], total: 0, page: p.p_page, pageSize: 30, version: 0 })
     if (name === 'ledger_detail') return Response.json({ message: 'NOT_FOUND' }, { status: 404 })
-    if (name === 'ledger_create' || name === 'ledger_refund') return Response.json({ entryId: p.p_input.requestId, version: 1, deleted: false })
+    if ((name === 'ledger_create' || name === 'ledger_refund') && p.p_version === 0) return Response.json({ entryId: p.p_input.requestId, version: 1, deleted: false })
     throw new Error('unexpected synthetic RPC')
   })
   const browserToken = (owner = oauthOwner) => `${Buffer.from(JSON.stringify({ alg: 'HS256' })).toString('base64url')}.${Buffer.from(JSON.stringify({ sub: owner, session_id: owner, exp: 4102444800 })).toString('base64url')}.synthetic`

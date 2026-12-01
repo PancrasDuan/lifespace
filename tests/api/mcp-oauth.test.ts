@@ -1,8 +1,145 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { oauthFixture, oauthIssuer, oauthOwner, oauthOther, oauthRedirect } from '../support/mcp-oauth'
 import { mcpScopes } from '../../worker/mcp-oauth-config'
+import { defaultMcpScope, mcpGrantScopesSchema, mcpScopeHistorySchema, mcpScopeLabels, mcpTokenScopesSchema } from '../../src/shared/mcp-oauth'
+import { createMcpGrant } from '../../worker/mcp-grants'
 
 afterEach(() => vi.unstubAllGlobals())
+
+test('scope 注册表与有界结构契约独立，默认请求及空 token 集合不增权', async () => {
+  expect(mcpScopes).toHaveLength(7)
+  expect(mcpGrantScopesSchema.parse(mcpScopes)).toEqual(mcpScopes)
+  expect(Object.keys(mcpScopeLabels).sort()).toEqual([...mcpScopes].sort())
+  expect(defaultMcpScope).toBe('ledger:accounts:read')
+  const capacity = Array.from({ length: 32 }, (_, i) => 's' + String(i).padStart(2, '0') + 'x'.repeat(61))
+  expect(mcpScopeHistorySchema.parse(capacity)).toEqual(capacity)
+  expect(mcpGrantScopesSchema.safeParse(capacity).success).toBe(false)
+  for (const invalid of [[], [null], [''], ['a b'], ['A'], ['a,b'], ['a\n'], ['字'], ['a'.repeat(65)], Array(33).fill('synthetic')]) {
+    expect(mcpScopeHistorySchema.safeParse(invalid).success).toBe(false)
+  }
+  expect(mcpTokenScopesSchema.parse([])).toEqual([])
+  expect(mcpTokenScopesSchema.safeParse(undefined).success).toBe(false)
+  expect(mcpGrantScopesSchema.safeParse([]).success).toBe(false)
+  expect(mcpGrantScopesSchema.safeParse([defaultMcpScope, defaultMcpScope]).success).toBe(false)
+  const f = oauthFixture()
+  const client = await f.client()
+  const consent = await f.start(client.clientId, [])
+  expect(consent.details).toMatchObject({ scope: [defaultMcpScope] })
+  expect(f.grants.size).toBe(0)
+})
+
+test('明确同意仅允许已发布 scope、空选拒绝，重复选择归一为同一个授权事实', async () => {
+  const f = oauthFixture()
+  const client = await f.client()
+  const consent = await f.start(client.clientId)
+  const finish = (scopes: string[]) => f.browser('/api/oauth/consent/finish', { handle: consent.handle, decision: 'approve', scopes }, oauthOwner, consent.cookies)
+  expect((await finish([])).status).toBe(400)
+  expect((await finish(['synthetic:scope'])).status).toBe(400)
+  expect(f.grants.size).toBe(0)
+  expect((await finish([defaultMcpScope, defaultMcpScope])).status).toBe(200)
+  expect([...f.grants.values()][0].scopes).toEqual([defaultMcpScope])
+  await expect(createMcpGrant(f.env, {
+    id: crypto.randomUUID(), ownerId: oauthOwner, clientId: client.clientId, resource: oauthIssuer + '/api/agent/mcp',
+    clientName: 'Synthetic invalid selection', scopes: [defaultMcpScope, defaultMcpScope],
+  }, 'a'.repeat(64))).rejects.toMatchObject({ status: 503 })
+  expect(f.grants.size).toBe(1)
+})
+
+test('刷新合法缩权保留冻结同意集合，既有授权不会扩张', async () => {
+  const f = oauthFixture()
+  const client = await f.client()
+  const granted = [mcpScopes[0], mcpScopes[1]]
+  const token = await f.issue(client.clientId, granted)
+  const refresh = await f.tokenRequest({ grant_type: 'refresh_token', refresh_token: token.refresh_token, client_id: client.clientId, scope: defaultMcpScope })
+  expect(refresh.status).toBe(200)
+  const narrowed = await refresh.json() as { access_token: string; refresh_token: string; scope: string }
+  expect(narrowed.scope).toBe(defaultMcpScope)
+  expect([...f.grants.values()][0].scopes).toEqual(granted)
+  expect((await f.mcp(narrowed.access_token, 'list_ledger_accounts')).status).toBe(200)
+  expect((await f.mcp(narrowed.access_token, 'list_ledger_entries')).status).toBe(403)
+  const next = await f.tokenRequest({ grant_type: 'refresh_token', refresh_token: narrowed.refresh_token, client_id: client.clientId })
+  expect(next.status).toBe(200)
+  expect((await next.json() as { scope: string }).scope.split(' ').sort()).toEqual([...granted].sort())
+})
+
+test('不支持或重复的历史权限可独立管理撤销，但不能用于授权判断或续期', async () => {
+  const f = oauthFixture()
+  const client = await f.client()
+  const token = await f.issue(client.clientId, [defaultMcpScope])
+  const old = [...f.grants.values()][0]
+  const recognized = await f.issue(client.clientId, [defaultMcpScope])
+  // A synthetic persisted record unknown to this version is history only.
+  old.scopes = ['synthetic:scope']
+  const keys = f.kv.records.size
+  const listing = await f.browser('/api/oauth/grants')
+  expect(listing.status).toBe(200)
+  expect(await listing.json()).toMatchObject({ grants: expect.arrayContaining([
+    expect.objectContaining({ id: old.id, scopes: ['synthetic:scope'], scopeState: 'unsupported' }),
+    expect.objectContaining({ scopes: [defaultMcpScope], scopeState: 'recognized' }),
+  ]) })
+  expect((await f.mcp(token.access_token, 'list_ledger_accounts')).status).toBe(503)
+  expect(f.writes).toHaveLength(0)
+  const refresh = await f.tokenRequest({ grant_type: 'refresh_token', refresh_token: token.refresh_token, client_id: client.clientId })
+  expect(refresh.status).toBe(503)
+  expect(await refresh.json()).toMatchObject({ error: 'temporarily_unavailable' })
+  expect(f.kv.records.size).toBe(keys)
+  expect(old.revokedAt).toBeNull()
+  expect(old.scopes).toEqual(['synthetic:scope'])
+  expect((await f.mcp(recognized.access_token, 'list_ledger_accounts')).status).toBe(200)
+  // Both are known names, but the two frozen consent facts disagree.
+  old.scopes = [mcpScopes[1]]
+  const inconsistent = await f.tokenRequest({ grant_type: 'refresh_token', refresh_token: token.refresh_token, client_id: client.clientId })
+  expect(inconsistent.status).toBe(503)
+  expect(await inconsistent.json()).toMatchObject({ error: 'temporarily_unavailable' })
+  old.scopes = [defaultMcpScope, defaultMcpScope]
+  expect(await (await f.browser('/api/oauth/grants')).json()).toMatchObject({ grants: expect.arrayContaining([
+    expect.objectContaining({ id: old.id, scopeState: 'unsupported' }),
+  ]) })
+  expect((await f.mcp(token.access_token)).status).toBe(503)
+  expect((await f.browser('/api/oauth/grants/revoke', { id: old.id }, oauthOther)).status).toBe(404)
+  expect((await f.browser('/api/oauth/grants/revoke', { id: old.id })).status).toBe(200)
+  const revoked = old.revokedAt
+  expect(revoked).not.toBeNull()
+  expect((await f.browser('/api/oauth/grants/revoke', { id: old.id })).status).toBe(200)
+  expect(old.revokedAt).toBe(revoked)
+  expect((await f.mcp(recognized.access_token)).status).toBe(200)
+})
+
+test('RPC 回执的 owner 和已持久化选择必须一致，撤销只验证最小提交回执', async () => {
+  const f = oauthFixture()
+  const client = await f.client()
+  const oldToken = await f.issue(client.clientId, [defaultMcpScope])
+  const old = [...f.grants.values()][0]
+  const upstream = globalThis.fetch
+  let inconsistent = ''
+  vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+    const response = await upstream(input, init)
+    const url = new URL(input instanceof Request ? input.url : input)
+    if (url.pathname.endsWith('/rpc/' + inconsistent) && response.ok) {
+      const value = await response.json()
+      if (inconsistent === 'agent_oauth_grants_list' && Array.isArray(value)) return Response.json([{ ...value[0], ownerId: oauthOther }])
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        if (inconsistent === 'agent_oauth_grant_create') return Response.json({ ...value, scopes: [mcpScopes[1]] })
+        if (inconsistent === 'agent_oauth_grant_revoke') return Response.json({ ...value, ownerId: oauthOther })
+      }
+    }
+    return response
+  })
+  inconsistent = 'agent_oauth_grants_list'
+  expect((await f.browser('/api/oauth/grants')).status).toBe(503)
+  inconsistent = 'agent_oauth_grant_create'
+  const consent = await f.start(client.clientId)
+  const finish = await f.browser('/api/oauth/consent/finish', { handle: consent.handle, decision: 'approve', scopes: [defaultMcpScope] }, oauthOwner, consent.cookies)
+  expect(finish.status).toBe(503)
+  expect(await finish.json()).not.toHaveProperty('redirectTo')
+  inconsistent = 'agent_oauth_grant_revoke'
+  expect((await f.browser('/api/oauth/grants/revoke', { id: old.id })).status).toBe(503)
+  expect(old.revokedAt).not.toBeNull()
+  // The database committed even though the response was inconsistent.
+  expect((await f.mcp(oldToken.access_token)).status).toBe(401)
+  inconsistent = ''
+  expect((await f.browser('/api/oauth/grants/revoke', { id: old.id })).status).toBe(200)
+})
 
 test('标准发现、授权码 + S256、工具握手及凭据隔离贯通', async () => {
   const f = oauthFixture()

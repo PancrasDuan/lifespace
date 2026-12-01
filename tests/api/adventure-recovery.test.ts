@@ -104,3 +104,13 @@ it.each(['network', 'nonce', 'requestId', 'cache', 'unbound', 'wrong-status'])('
 it('错误码与 HTTP 状态不一致不允许人工解除', () => {
   expect(new PlanningError('冲突', 400, false, 'VERSION_CONFLICT').allowsPendingReview).toBe(false)
 })
+
+it('旧规范化封套超过现行文本上限时仍按原摘要 lookup，但不可执行新写', async () => {
+  const raw = { ...envelope, command: { type: 'createGoal' as const, title: '  ' + '长'.repeat(201) + '  ',
+    standards: ['  ' + '标'.repeat(4001) + '  ', '', ...Array<string>(50).fill(' 标准 ')], categoryLabel: ' 类 '.repeat(201) } }
+  const historical = storedPlanningEnvelopeSchema.parse(raw)
+  expect(historical.command).toEqual({ type: 'createGoal', title: raw.command.title.trim(), standards: [raw.command.standards[0].trim(), ...Array<string>(50).fill('标准')], categoryLabel: raw.command.categoryLabel.trim() })
+  expect(canRetryPlanningEnvelope(historical)).toBe(false)
+  await expect(planningApi.lookupReceipt(owner, historical, new AbortController().signal)).resolves.toEqual(receipt)
+  expect(calls).toEqual([{ path: '/rest/v1/rpc/adventure_receipt_lookup', body: { p_owner: owner, p_request_id: raw.requestId, p_command: historical.command } }])
+})

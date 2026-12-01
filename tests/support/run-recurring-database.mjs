@@ -41,7 +41,8 @@ try {
   await admin.query('create role anon;create role authenticated;create role service_role bypassrls;')
   await admin.query('create database recurring_fresh')
   await admin.query('create database recurring_upgrade')
-  const fresh = await connect('recurring_fresh'), upgrade = await connect('recurring_upgrade')
+  const fresh = await connect('recurring_fresh')
+  let upgrade = await connect('recurring_upgrade')
   const migration = await readFile(join(root, 'db/adventure/migrations/20261115082114_recurring_tasks.sql'), 'utf8')
   for (const c of [upgrade]) {
     await c.query('grant usage on schema public to service_role')
@@ -146,11 +147,63 @@ try {
   await admin.query('create database adventure_actions_fresh')
   const actionsFresh=await connect('adventure_actions_fresh')
   await actionsFresh.query('grant usage on schema public to service_role')
-  await actionsFresh.query(await buildRecurringInstall())
+  await actionsFresh.query(await buildRecurringInstall({ includeBoundary: false }))
   assert.deepEqual(await schema(actionsFresh), await schema(fresh))
   console.log('PASS: empty database install includes all P1 write actions')
   await (await import('../database/adventure-first-account-read.mjs')).verifyFirstAccountReads({client:upgrade,connect:()=>connect('recurring_upgrade'),command,today,assert})
   await (await import('../database/adventure-recurring.mjs')).verifyRecurring({client:upgrade,connect:()=>connect('recurring_upgrade'),command,today,assert,root})
+  const textPolicy = await readFile(join(root,'db/adventure/migrations/20261202010000_adventure_text_policy.sql'),'utf8')
+  const textResult=await (await import('../database/adventure-text-policy.mjs')).verifyTextPolicy({ client:upgrade,migration:textPolicy,command,today,assert,facts:currentFacts,
+    reconnect:async previous=>{await previous.end();return connect('recurring_upgrade')} })
+  upgrade=textResult.client
+  oldFixture.wide=textResult.wide
+  await actionsFresh.query(textPolicy)
+  assert.deepEqual(await schema(actionsFresh), await schema(upgrade))
+  const decisionPolicy=await readFile(join(root,'db/adventure/migrations/20261202020000_adventure_worker_decisions.sql'),'utf8')
+  await (await import('../database/adventure-growth-boundary.mjs')).verifyGrowthBoundary({client:upgrade,migration:decisionPolicy,command,today,assert,facts:currentFacts})
+  await actionsFresh.query(decisionPolicy)
+  assert.deepEqual(await schema(actionsFresh),await schema(upgrade))
+  // The default install builder is also replayed as one actual transaction.
+  await admin.query('create database adventure_boundary_fresh')
+  const boundaryFresh=await connect('adventure_boundary_fresh')
+  await boundaryFresh.query('grant usage on schema public to service_role')
+  await boundaryFresh.query(await buildRecurringInstall())
+  assert.deepEqual(await schema(boundaryFresh),await schema(upgrade))
+  console.log('PASS: current empty install and in-place #256/#259 schemas agree')
+  // Final fixed transaction tests use the separate, fully migrated fresh DB.
+  // They can control its synthetic server clock without touching HTTP fixtures.
+  const finalReport=join(root,'.cache/recurring-final-boundary-report.json')
+  run(process.execPath,['node_modules/vitest/vitest.mjs','run','tests/api/adventure-final-boundary-database.test.ts','--maxWorkers=1','--reporter=json',`--outputFile=${finalReport}`],{
+    env:{...env,ADVENTURE_FINAL_DB_PORT:String(port)},stdio:'inherit',
+  })
+  const finalResult=JSON.parse(await readFile(finalReport,'utf8'))
+  assert.equal(finalResult.numPassedTests,4);assert.equal(finalResult.numFailedTests,0);assert.equal(finalResult.numPendingTests,0)
+  console.log('PASS: final RPC + actual Worker decision SQL 4 tests, 680 first-account reads, no mixed facts or skipped tests')
+
+  // Rehearse restore of the exact current Adventure contract and preserved
+  // facts after the new decision migration. Synthetic history only.
+  const {createHash}=await import('node:crypto')
+  for (const [version,sql] of [['20261130090000',actions],['20261202010000',textPolicy],['20261202020000',decisionPolicy]])
+    await upgrade.query('insert into integration_history.migrations values($1,$2)',[version,createHash('sha256').update(sql).digest('hex')])
+  const boundarySnapshot=async c=>({
+    facts:await currentFacts(c), schema:await schema(c),
+    metadata:(await c.query(`select jsonb_build_object(
+      'functions',(select jsonb_agg(jsonb_build_array(oid::regprocedure::text,proacl::text,prosecdef,proconfig) order by oid::regprocedure::text)
+        from pg_proc where (pronamespace='public'::regnamespace and proname like 'adventure_%') or pronamespace='adventure_private'::regnamespace),
+      'triggers',(select jsonb_agg(jsonb_build_array(pg_get_triggerdef(oid),tgenabled) order by tgname) from pg_trigger where not tgisinternal),
+      'schemas',(select jsonb_agg(jsonb_build_array(nspname,nspacl::text) order by nspname) from pg_namespace where nspname in ('public','adventure_private','integration_history')),
+      'types',(select jsonb_agg(jsonb_build_array(typname,typacl::text) order by typname) from pg_type where typnamespace='adventure_private'::regnamespace),
+      'history',(select jsonb_agg(to_jsonb(t) order by version) from integration_history.migrations t)) r`)).rows[0].r,
+  })
+  const boundaryBefore=await boundarySnapshot(upgrade)
+  const backup=join(work,'adventure-boundary.dump')
+  const args=['-h','127.0.0.1','-p',String(port),'-U','postgres']
+  run(bin('pg_dump'),[...args,'-Fc','-f',backup,'recurring_upgrade'])
+  await admin.query('create database adventure_boundary_restored')
+  run(bin('pg_restore'),[...args,'--exit-on-error','--single-transaction','-d','adventure_boundary_restored',backup])
+  const boundaryRestored=await connect('adventure_boundary_restored')
+  assert.deepEqual(await boundarySnapshot(boundaryRestored),boundaryBefore)
+  console.log('PASS: current Adventure #256/#259 synthetic backup restored; facts, functions, ACL/RLS, indexes, constraints, triggers, and synthetic migration history agree; cluster globals reused')
   // #249: the same real PostgREST instance serves Adventure and OAuth grants.
   for (const client of [upgrade, actionsFresh]) {
     await client.query('create schema auth; create table auth.users(id uuid primary key)')
@@ -161,6 +214,9 @@ try {
   await actionsFresh.query(scopeMigration)
   await (await import('../database/adventure-mcp-scopes.mjs')).verifyAdventureMcpScopes(upgrade, scopeMigration,
     { admin, connect, bin, run, work, port, database: 'recurring_upgrade' })
+  const scopeStructure = await readFile(join(root, 'db/agent/migrations/20261202000000_mcp_scope_structure.sql'), 'utf8')
+  await actionsFresh.query(scopeStructure)
+  await (await import('../database/mcp-scope-structure.mjs')).verifyMcpScopeStructure(upgrade, scopeStructure)
   await upgrade.query("insert into auth.users(id) values ('00000000-0000-4000-8000-000000000007'),('00000000-0000-4000-8000-000000000008')")
   await upgrade.query(await readFile(join(root,'tests/database/adventure-goal-model-history-seed.sql'),'utf8'))
   await upgrade.query(`create function pg_temp.fail_reschedule_http() returns trigger language plpgsql as $$ begin
@@ -183,7 +239,7 @@ try {
   if(!ready)throw new Error(`PostgREST not ready: ${restError}`)
   const report=join(root,'.cache/recurring-http-report.json')
   const suites = [
-    'adventure-recurring', 'adventure-category', 'adventure-task-edit', 'adventure-task-delete', 'adventure-actions',
+    'adventure-recurring', 'adventure-category', 'adventure-boundary', 'adventure-task-edit', 'adventure-task-delete', 'adventure-actions',
     'adventure-overdue', 'adventure-date-list', 'adventure-future-completion', 'adventure-lifecycle',
     'adventure-reschedule', 'adventure-growth', 'adventure-integration', 'adventure-goal-relations', 'adventure-recovery', 'adventure-client-version', 'adventure-mcp',
   ].map(name => `tests/api/${name}-database.test.ts`)

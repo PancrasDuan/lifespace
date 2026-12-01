@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { achievementSchema, growthSchema } from './adventure-planning'
+import { achievementOptions, achievementSchema, growthSchema } from './adventure-planning'
 import { recurringCompletionSnapshotSchema } from './adventure-recurring'
 
 const version = z.number().int().nonnegative().safe()
@@ -17,13 +17,13 @@ export const rewardEntrySchema = z.object({
 })
 export type RewardEntry = z.infer<typeof rewardEntrySchema>
 export const growthPageSchema = z.object({
-  version, growth: growthSchema.extend({ achievements: z.array(achievementSchema.extend({ remaining: version })).length(7) }),
+  version, growth: growthSchema.extend({ achievements: z.array(achievementSchema.extend({ remaining: version })).length(achievementOptions.length) }),
   pageSize: z.literal(10), total: version, items: z.array(rewardEntrySchema).max(10), nextCursor: z.uuid().nullable(),
 })
 export type GrowthPage = z.infer<typeof growthPageSchema>
 export const rewardSourceSchema = z.object({
   version, event: rewardEntrySchema, description: z.string().nullable(), plannedOn: z.iso.date().nullable(),
-  standards: z.array(z.string()).max(50), reflection: z.string().nullable(),
+  standards: z.array(z.string()), reflection: z.string().nullable(),
   page: z.number().int().positive(), pageSize: z.literal(5), totalSources: version,
   actionSources: z.array(z.object({ taskId: z.uuid(), completionId: z.uuid(), occurredOn: z.iso.date(),
     title: z.string(), description: z.string(), plannedOn: z.iso.date().nullable(), ...origin,

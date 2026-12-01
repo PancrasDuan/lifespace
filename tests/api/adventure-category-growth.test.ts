@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import app from '../../worker/index'
 import { growthPageSchema, rewardSourceSchema } from '../../src/shared/adventure-growth'
-import { taskListSchema } from '../../src/shared/adventure-planning'
+import { rawTask } from '../support/adventure-decision-fixtures'
+import { planningTaskSchema,taskListSchema } from '../../src/shared/adventure-planning'
 import { authEnv } from '../support/auth-kv'
 
 const owner = '00000000-0000-4000-8000-000000000054'
@@ -33,7 +34,7 @@ it('日期列表和安排历史保留目标与冻结分类，无需主线字段'
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     const path = new URL(input instanceof Request ? input.url : input).pathname
     if (path === '/auth/v1/user') return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
-    if (path.endsWith('adventure_task_list')) return Response.json({ version: 1, today: '2026-11-11', date: '2026-11-11', scope: 'all', page: 1, pageSize: 10, total: 1, tasks: [task], progress: task.progress })
+    if (path.endsWith('adventure_task_list')) return Response.json({ version: 1, today: '2026-11-11', date: '2026-11-11', scope: 'all', page: 1, pageSize: 10, total: 1, tasks: [rawTask(planningTaskSchema.parse(task),'2026-11-11')], progress: task.progress })
     return Response.json({ version: 1, taskId: owner, title: '行动', page: 1, pageSize: 5, total: 1, items: [{ id: owner, kind: 'task_created', sourceEventId: null, oldPlannedOn: null, newPlannedOn: '2026-11-11', occurredAt: '2026-11-11T00:00:00Z', title: '行动', description: '', goalId: owner, goalTitle: '目标' }] })
   })
   const list = await app.request('/api/adventure/tasks/list', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ date: '2026-11-11', today: '2026-11-11', scope: 'all', expectedVersion: 1 }) }, env)

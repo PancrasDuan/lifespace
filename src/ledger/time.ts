@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill'
+import { ledgerLimits } from '../shared/ledger'
 const timeZone = 'Asia/Shanghai'
 export function toDateTimeInput(value: Date | string | number = new Date()): string {
   return Temporal.Instant.fromEpochMilliseconds(new Date(value).getTime()).toZonedDateTimeISO(timeZone).toPlainDateTime().toString({ smallestUnit: 'second' })
@@ -26,6 +27,9 @@ export function yuanToCents(value: string): number {
   const [yuan, fraction = ''] = value.trim().split('.')
   const cents = BigInt(yuan) * 100n + BigInt(fraction.padEnd(2, '0'))
   if (cents === 0n) throw new Error('金额不能为零。')
-  if (cents > 99_999_999_999n) throw new Error('单笔金额不能超过 999,999,999.99 元。')
+  if (cents > BigInt(ledgerLimits.amountCents)) {
+    const limit = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(ledgerLimits.amountCents / 100)
+    throw new Error(`单笔金额不能超过 ${limit} 元。`)
+  }
   return Number(cents)
 }

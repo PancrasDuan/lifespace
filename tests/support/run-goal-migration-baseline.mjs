@@ -694,6 +694,13 @@ try {
         await client.query(`drop database goal_unsafe_fresh_${unsafeCase}`)
       }
     }
+    // Current four-table fresh scripts also include the released
+    // future-completion policy (#187). Keep the historical migration-only
+    // idempotence checks above, then compare the same released schema stage.
+    const futureCompletion = await readFile(join(root, 'db/adventure/migrations/20261114020502_adventure_future_completion.sql'), 'utf8')
+    await client.query(futureCompletion)
+    assert.deepEqual(await capture(client), after, '提前完成函数迁移不应改变已有事实')
+    const currentFourTableSchema = await schemaSnapshot(client)
     await client.query('create database goal_fresh')
     const fresh = new pg.Client({ host: '127.0.0.1', port, user: 'postgres', database: 'goal_fresh', password: '', ssl: false })
     try {
@@ -701,12 +708,12 @@ try {
       for (const path of ['db/adventure/create-planning.sql', 'db/adventure/list-tasks.sql']) {
         await fresh.query(await readFile(join(root, path), 'utf8'))
       }
-      assertSchemaUnchanged(afterSchema, await schemaSnapshot(fresh), '新库和升级库的结构或安全属性不同')
+      assertSchemaUnchanged(currentFourTableSchema, await schemaSnapshot(fresh), '新库和升级库的结构或安全属性不同')
       await fresh.query(businessRegression)
       await fresh.query(retiredRegression)
       await fresh.query(applyBoundaryRegression)
       await assertRoleDenials(fresh)
-      assertSchemaUnchanged(afterSchema, await schemaSnapshot(fresh), '新库业务回归未回滚测试触发器')
+      assertSchemaUnchanged(currentFourTableSchema, await schemaSnapshot(fresh), '新库业务回归未回滚测试触发器')
       await fresh.query('begin')
       try {
         const freshOwner = '00000000-0000-4000-8000-000000000005'
@@ -741,7 +748,9 @@ try {
         await fresh.query('rollback')
       }
       await fresh.query(migration)
-      assertSchemaUnchanged(afterSchema, await schemaSnapshot(fresh), '在新库重复执行改变了结构或安全属性')
+      await fresh.query(cleanup)
+      await fresh.query(futureCompletion)
+      assertSchemaUnchanged(currentFourTableSchema, await schemaSnapshot(fresh), '在新库重复执行改变了结构或安全属性')
       await fresh.query('grant select on public.adventure_goals to anon')
       const unsafeFreshSchema = await schemaSnapshot(fresh)
       await assert.rejects(fresh.query(migration), error => error.message === 'GOAL_MIGRATION_UNSAFE_SECURITY')
@@ -796,7 +805,7 @@ try {
           await fresh.query('revoke grant option for execute on function public.adventure_task_capability(uuid,jsonb,date) from service_role')
         }
       }
-      assertSchemaUnchanged(afterSchema, await schemaSnapshot(fresh), '权限矩阵清理未恢复新库结构')
+      assertSchemaUnchanged(currentFourTableSchema, await schemaSnapshot(fresh), '权限矩阵清理未恢复新库结构')
       await fresh.query('set role anon')
       await assert.rejects(fresh.query('select * from public.adventure_goals'), error => error.code === '42501')
       await fresh.query('reset role')

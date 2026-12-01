@@ -59,6 +59,32 @@ describe.skipIf(!localPlanningRpc)('周期任务真实 Worker → RPC → Postgr
     await error(await db.write(retired.owner, retired.envelope, 'goal-categories-1'), 503, 'CLIENT_UPDATE_REQUIRED')
   })
 
+  it('P2 曾真实保存的宽文本封套按原规范化摘要恢复，当前动作不放宽', async () => {
+    const {wide}=JSON.parse(process.env.ADVENTURE_RECURRING_OLD_RECEIPT!) as {wide:{owner:string;envelope:ReturnType<typeof db.envelope>;receipt:unknown}}
+    const before=await db.read(wide.owner)
+    const recovered=await db.request(wide.owner,'/api/adventure/receipts/lookup',{...wide.envelope,nonce:'c'.repeat(64)})
+    expect(await json(recovered)).toMatchObject({receipt:wide.receipt})
+    await error(await db.write(wide.owner,wide.envelope),400,'INVALID_COMMAND')
+    expect(await db.read(wide.owner)).toEqual(before)
+  })
+
+  it('最终 Worker 并发提交最后一次配额与同封套重试，计数、XP 和 revision 不重复', async () => {
+    const owner=crypto.randomUUID(), id=(await create(owner,1)).result.entityId
+    const {today,expectedVersion}=await basis(owner)
+    const command={type:'recordRecurringCompletion' as const,id,today}
+    const first=db.envelope(expectedVersion,command), second=db.envelope(expectedVersion,command)
+    const r=await Promise.all([db.send(owner,first),db.send(owner,second)])
+    expect(r.map(response=>response.status).sort()).toEqual([200,409])
+    const win=r[0].ok?first:second
+    const done=await json(r.find(response=>response.ok)!)
+    const before=await db.read(owner)
+    expect(before).toMatchObject({version:expectedVersion+1,growth:{totalXp:1,actions:1}})
+    expect(await parent(owner,id)).toMatchObject({completedPeriods:1,effectiveChildren:1})
+    expect(await json(await db.send(owner,win))).toEqual(done)
+    await error(await db.send(owner,db.envelope(before.version,command)),400,'PERIOD_FULL')
+    expect(await db.read(owner)).toEqual(before)
+  })
+
   it('激活声明、直接完成、完整父子能力、不可变快照与同封套成功回执', async () => {
     const owner = crypto.randomUUID(), initial = await db.read(owner)
     expect(initial.recurring).toEqual({ version: 1, timeZone: 'Asia/Shanghai', clientVersion: 'recurring-1' })

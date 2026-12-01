@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import app from '../../worker/index'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
 import { goalRewardSchema, planningCommandSchema } from '../../src/shared/adventure-planning'
+import { syntheticDecisionBasis } from '../support/adventure-decision-fixtures'
 import { authEnv } from '../support/auth-kv'
 import { actionRequest } from '../support/adventure-actions'
 
@@ -139,6 +140,7 @@ it('一次性任务命令传递明确归属和执行日，取消命令定位具�
     if (new URL(input instanceof Request ? input.url : input).pathname === '/auth/v1/user')
       return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
     calls.push(JSON.parse(String(init.body)))
+    if (String(input).endsWith('adventure_task_decision_basis')) return Response.json(syntheticDecisionBasis('task', JSON.parse(String(init.body)).p_command, 0, '2026-10-21'))
     return Response.json({ version: 1, result: { entityId: owner, message: '已保存任务' } })
   })
   for (const command of [
@@ -166,7 +168,8 @@ it('Worker 原样传递事件冻结的历史奖励和取消变化，不按当前
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     if (new URL(input instanceof Request ? input.url : input).pathname === '/auth/v1/user')
       return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
-    return Response.json(receipt)
+    expect(String(input)).toMatch(/adventure_task_decision_basis$/)
+    return Response.json({ receipt })
   })
   const response = await postAction({ requestId: 'frozen-reward-01', expectedVersion: 2, command: { type: 'cancelTaskCompletion', completionId: owner } })
   expect(response.status).toBe(200)
@@ -189,4 +192,19 @@ it('达成契约默认评价与感想，拒绝伪造计奖事实和非法评价'
   for (const fields of [{ coefficient: 0 }, { coefficient: 4 }, { coefficient: 1.5 }, { coefficient: null }, { reflection: '字'.repeat(4001) },
     { amount: 100 }, { actionIds: [owner] }, { today: '2030-01-01' }, { owner }])
     expect(planningCommandSchema.safeParse({ type: 'achieveGoal', id: owner, ...fields }).success).toBe(false)
+})
+
+
+it('历史部分编辑封套仅能查回执，当前预览仍要求完整字段',async()=>{
+  vi.stubGlobal('fetch',async(input:string|URL|Request,init:RequestInit={})=>{
+    const path=new URL(input instanceof Request?input.url:input).pathname
+    if(path==='/auth/v1/user')return Response.json({id:owner,email:'planning@example.com',email_confirmed_at:'2026-10-20',is_anonymous:false})
+    expect(path).toBe('/rest/v1/rpc/adventure_task_decision_basis')
+    return Response.json(syntheticDecisionBasis('task',{type:'editTask',id:owner},0,'2026-10-21'))
+  })
+  const response=await app.request('/api/adventure/preview',{method:'POST',headers,body:JSON.stringify({
+    expectedVersion:0,command:{type:'editTask',id:owner,title:'行动',description:'',plannedOn:'2026-10-21'}
+  })},env)
+  expect(response.status).toBe(400)
+  expect(await response.json()).toMatchObject({error:{code:'INVALID_COMMAND'}})
 })
