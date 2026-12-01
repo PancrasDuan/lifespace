@@ -45,6 +45,10 @@ test.describe('目标控制台真实数据库', () => {
     await page.getByRole('button', { name: '变更目标 阅读' }).click()
     await page.getByLabel('分类标签').fill('生活')
     await page.getByRole('button', { name: '保存目标' }).click()
+    // Reload only after the acknowledged save; deliberate response-loss recovery is covered separately.
+    await expect(page.getByRole('dialog')).toBeHidden()
+    await expect(page.getByRole('row', { name: /阅读/ })).toContainText('生活')
+    expect((await db.snapshot()).goals.find(item => item.title === '阅读')?.categoryLabel).toBe('生活')
     await page.reload()
     await expect(page.locator('.goal-console-row').first()).toContainText('运动')
     await expect(page.getByRole('row', { name: /阅读/ })).toContainText('生活')
