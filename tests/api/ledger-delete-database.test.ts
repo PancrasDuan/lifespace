@@ -81,7 +81,7 @@ describe.skipIf(!ledgerRpc)('删除正式 HTTP 与隔离 PostgreSQL/PostgREST �
     }
     for (const role of ['anon', 'authenticated']) for (const [rpc, body] of [
       ['ledger_delete_preview', { p_owner: owner, p_id: parent.entryId }],
-      ['ledger_delete', { p_owner: owner, p_id: parent.entryId, p_scope: impact.scope }],
+      ['ledger_delete', { p_owner: owner, p_id: parent.entryId, p_scope: impact.scope, p_version: null }],
       ['ledger_delete_scope', { p_owner: owner, p_id: parent.entryId }],
     ] as const) expect([401, 403, 404]).toContain((await direct(role, rpc, body)).status)
     expect([401, 403, 404]).toContain((await direct('service_role', 'ledger_delete_scope', { p_owner: owner, p_id: parent.entryId })).status)

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import app from '../../worker/index'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
 import { planningCommandSchema } from '../../src/shared/adventure-planning'
+import { syntheticDecisionBasis, fingerprint } from '../support/adventure-decision-fixtures'
 import { authEnv } from '../support/auth-kv'
 
 const owner = '00000000-0000-4000-8000-000000000054'
@@ -37,11 +38,14 @@ const cases = [
 afterEach(() => vi.unstubAllGlobals())
 
 it.each(cases)('%s is a fixed single-action RPC with the original normalized payload', async (path, rpc, kind, payload) => {
+  const family = path.startsWith('tasks/') ? 'task' : path.startsWith('recurring/') ? 'recurring' : kind !== 'createGoal' ? 'goal' : undefined
+  const facts = { totalXp: 5, actions: 5, achievedGoals: 0 }
   const calls: unknown[] = []
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : input)
     if (url.pathname === '/auth/v1/user') return Response.json({ id: owner, email: 'planning@example.invalid', email_confirmed_at: '2026-10-20', is_anonymous: false })
     calls.push({ path: url.pathname, body: JSON.parse(String(init.body)) })
+    if (family && url.pathname.endsWith(`adventure_${family}_decision_basis`)) return Response.json(syntheticDecisionBasis(family,{type:kind,...payload},0,today))
     return Response.json(receipt)
   })
   const post = (body: unknown, version: string = adventureClientVersion) => app.request(`/api/adventure/${path}`, {
@@ -51,10 +55,21 @@ it.each(cases)('%s is a fixed single-action RPC with the original normalized pay
   const result = await post({ ...basis, ...payload })
   expect(result.status).toBe(200)
   expect(await result.json()).toEqual(receipt)
-  expect(calls).toEqual([{ path: `/rest/v1/rpc/adventure_${rpc}`, body: { p_owner: owner, p_request_id: basis.requestId, p_expected_version: 0, p_payload: normalized } }])
+  const metadata = { p_owner: owner, p_request_id: basis.requestId, p_expected_version: 0 }
+  if (family) {
+    expect(calls[0]).toMatchObject({ path: `/rest/v1/rpc/adventure_${family}_decision_basis`, body: { ...metadata, p_command: { type: kind, ...normalized } } })
+    expect(calls[1]).toMatchObject({ path: `/rest/v1/rpc/adventure_${rpc}`, body: { ...metadata,p_payload:normalized,p_fingerprint:fingerprint } })
+    const changesGrowth=family==='task'||kind==='achieveGoal'||kind==='recordRecurringCompletion'||kind==='cancelRecurringCompletion'
+    if (changesGrowth) {
+      const delta=kind==='completeTask'||kind==='recordRecurringCompletion'||kind==='achieveGoal'?1:kind==='cancelTaskCompletion'||kind==='cancelRecurringCompletion'?-1:0
+      expect(calls[1]).toMatchObject({body:{p_growth:{today,change:{xpDelta:delta,before:facts,after:{totalXp:facts.totalXp+delta}},message:expect.any(String)}}})
+    }
+    if (family==='recurring') expect(calls[1]).toMatchObject({body:{p_counter:{completed:expect.any(Number),satisfied:expect.any(Boolean),delta:expect.any(Number)}}})
+    if (kind==='achieveGoal') expect(calls[1]).toMatchObject({body:{p_reward:{amount:1,calculation:{actionIds:[],count:0,fallback:true,coefficient:1}}}})
+  } else expect(calls).toEqual([{ path: `/rest/v1/rpc/adventure_${rpc}`, body: { ...metadata, p_payload: normalized } }])
   for (const extra of [{ type: kind }, { command: { type: kind } }, { owner }, { xp: 0 }]) {
     expect((await post({ ...basis, ...payload, ...extra })).status).toBe(400)
   }
   expect((await post({ ...basis, ...payload }, 'recurring-1')).status).toBe(503)
-  expect(calls).toHaveLength(1)
+  expect(calls).toHaveLength(family ? 2 : 1)
 })

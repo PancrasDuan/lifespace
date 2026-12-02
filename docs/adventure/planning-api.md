@@ -1,5 +1,7 @@
 # 规划与一次性任务接口
 
+> #256/#259 未发布候选已另行定义 [四层职责](worker-db-boundary.md) 和 [固定动作/内部签名](write-actions.md)：Worker 决定现行业务资格与奖励，RPC 读取 owner 一致事实及原子提交、DB 保留结构/历史保护；以下历史实现描述不作为候选当前职责依据。
+
 > #244 P1 当前写接口见 [单动作写入契约](write-actions.md)。
 
 > 历史文档：以下描述 PR #146 的五表契约，已被 #168／ADR 0010 取代。当前规则见 [规格](spec.md)、[目标分类迁移](goal-category-migration.md) 和 [目标关系卡片](qa-goal-relations.md)；切换及验证状态见 [集成验收](qa-goal-integration.md)。

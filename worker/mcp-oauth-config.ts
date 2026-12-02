@@ -1,6 +1,6 @@
 import type { AuthEnv } from './auth'
 import { ApiError } from './upstream'
-import { mcpScopes } from '../src/shared/mcp-oauth'
+import { defaultMcpScope, mcpScopes } from '../src/shared/mcp-oauth'
 
 export { mcpScopes }
 export type McpScope = typeof mcpScopes[number]
@@ -29,7 +29,7 @@ export function bearerChallenge(env: OAuthEnv, error?: McpAuthError) {
   const { metadata } = oauthConfig(env)
   const parts = [`resource_metadata="${metadata}"`]
   if (error?.challengeError) parts.push(`error="${error.challengeError}"`)
-  const scopes = error?.scopes.length ? error.scopes : error?.challengeError ? [] : [mcpScopes[0]]
+  const scopes = error?.scopes.length ? error.scopes : error?.challengeError ? [] : [defaultMcpScope]
   if (scopes.length) parts.push(`scope="${scopes.join(' ')}"`)
   return `Bearer ${parts.join(', ')}`
 }

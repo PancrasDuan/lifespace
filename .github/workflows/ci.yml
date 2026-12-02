@@ -78,6 +78,57 @@ jobs:
       - name: Pack and install collector outside repository; scan and upgrade
         run: npm run test:collector-package
 
+  domain_database:
+    needs: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        domain: [ledger, adventure]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - name: Prepare isolated PostgreSQL and pinned PostgREST
+        run: |
+          if [ ! -x /usr/lib/postgresql/17/bin/initdb ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get update
+            sudo apt-get install -y postgresql-17
+          fi
+          mkdir -p .cache/domain-postgrest
+          curl --fail --location --retry 2 --max-time 120 https://github.com/PostgREST/postgrest/releases/download/v13.0.7/postgrest-v13.0.7-linux-static-x86-64.tar.xz --output .cache/domain-postgrest/postgrest.tar.xz
+          printf '%s  %s\n' '4153f81ccc40e7b735edc89cd84b49da25ba27eb37d57c7f6a82c9005a0b762b' '.cache/domain-postgrest/postgrest.tar.xz' | sha256sum --check
+          tar -xJf .cache/domain-postgrest/postgrest.tar.xz -C .cache/domain-postgrest
+      - name: Install Chromium
+        run: PLAYWRIGHT_BROWSERS_PATH=.cache/playwright npx playwright install --with-deps chromium
+      - name: Verify current migrations, isolated HTTP and browser flows
+        env:
+          DOMAIN: ${{ matrix.domain }}
+          POSTGRES_BIN: /usr/lib/postgresql/17/bin
+          POSTGREST_BIN: ${{ github.workspace }}/.cache/domain-postgrest/postgrest
+          PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
+        run: |
+          if [ "$DOMAIN" = ledger ]; then
+            npm run test:database -- --ledger --ledger-scale --browser --workers=1
+            node tests/support/run-ledger-boundary-restore.mjs
+            node tests/support/run-governance-cutover.mjs
+            node tests/support/run-mcp-scope-governance.mjs
+          else
+            node tests/support/run-recurring-database.mjs --browser
+            npm run test:database -- --browser --workers=1
+            npm run test:database -- --goals-only --browser --workers=1
+          fi
+
   build:
     needs: secrets
     uses: ./.github/workflows/ci-check.yml
@@ -164,7 +215,7 @@ jobs:
   validate:
     name: validate
     if: ${{ always() }}
-    needs: [secrets, api, security, token_database, collector_macos, collector_linux, build, browser_1, browser_2, browser_3, browser_4]
+    needs: [secrets, api, security, token_database, domain_database, collector_macos, collector_linux, build, browser_1, browser_2, browser_3, browser_4]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

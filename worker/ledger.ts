@@ -4,7 +4,8 @@ import type { AuthEnv, Identity } from './auth'
 import { ApiError } from './upstream'
 import { readBoundedBody } from './read-body'
 import { traceUpstreamFailure, traceUpstreamStatus, upstreamFailureType } from './trace'
-import { ledgerTransferSchema, ledgerTransferReceiptSchema, ledgerAccountCreateSchema, ledgerAccountUpdateSchema, ledgerAccountReceiptSchema, ledgerAccountsSchema, ledgerCreateSchema, ledgerDeletePreviewSchema, ledgerDeleteSchema, ledgerDetailInputSchema, ledgerDetailQuerySchema, ledgerDetailSchema, ledgerErrors, ledgerListInputSchema, ledgerPageSchema, ledgerQuerySchema, ledgerReceiptSchema, ledgerRefundSchema } from '../src/shared/ledger'
+import { ledgerTransferSchema, ledgerTransferReceiptSchema, ledgerAccountCreateSchema, ledgerAccountUpdateSchema, ledgerAccountReceiptSchema, ledgerAccountsSchema, ledgerCreateSchema, ledgerDeletePreviewSchema, ledgerDeleteSchema, ledgerDetailInputSchema, ledgerDetailQuerySchema, ledgerDetailSchema, ledgerErrors, ledgerListInputSchema, ledgerPageSchema, ledgerQuerySchema, ledgerReceiptSchema, ledgerRefundSchema, ledgerAccountCreateInputSchema, ledgerAccountUpdateInputSchema, ledgerCreateInputSchema, ledgerRefundInputSchema, ledgerTransferInputSchema } from '../src/shared/ledger'
+import { accountCreateFactsSchema, accountUpdateFactsSchema, entryFactsSchema, refundFactsSchema, transferFactsSchema, deleteFactsSchema, accountCreateDecision, accountUpdateDecision, entryDecision, refundDecision, transferDecision, deleteDecision } from './ledger-policy'
 
 type LedgerContext = Context<{ Bindings: AuthEnv; Variables: { identity: Identity } }>
 function failure(code: keyof typeof ledgerErrors, message?: string) {
@@ -20,17 +21,15 @@ export async function readLedgerAccounts(c: LedgerContext, input: unknown = {}) 
 }
 export async function createLedgerAccount(c: LedgerContext) {
   if (Object.keys(c.req.query()).length) throw failure('INVALID_QUERY')
-  const value = ledgerAccountCreateSchema.safeParse(await readInput(c, 4096, 'INVALID_ACCOUNT'))
-  if (!value.success) throw failure('INVALID_ACCOUNT', value.error.issues[0]?.message)
-  return c.json(await rpc(c, 'ledger_account_create', { p_input: value.data }, ledgerAccountReceiptSchema, true, '保存结果未确认，请沿用原请求重试或刷新查看账户'))
+  const { value, rejected } = actionInput(await readInput(c, 4096, 'INVALID_ACCOUNT'), ledgerAccountCreateInputSchema, ledgerAccountCreateSchema, 'INVALID_ACCOUNT')
+  return c.json(await executeAction(c, 'ledger_account_create', { p_input: value }, ledgerAccountReceiptSchema, accountCreateFactsSchema, facts => accountCreateDecision(facts), rejected, '保存结果未确认，请沿用原请求重试或刷新查看账户'))
 }
 export async function updateLedgerAccount(c: LedgerContext) {
   const id = z.uuid().safeParse(c.req.param('id'))
   if (!id.success) throw failure('ACCOUNT_NOT_FOUND')
   if (Object.keys(c.req.query()).length) throw failure('INVALID_QUERY')
-  const value = ledgerAccountUpdateSchema.safeParse(await readInput(c, 4096, 'INVALID_ACCOUNT'))
-  if (!value.success) throw failure('INVALID_ACCOUNT', value.error.issues[0]?.message)
-  return c.json(await rpc(c, 'ledger_account_update', { p_id: id.data, p_input: value.data }, ledgerAccountReceiptSchema, true, '保存结果未确认，请沿用原请求重试或刷新查看账户'))
+  const { value, rejected } = actionInput(await readInput(c, 4096, 'INVALID_ACCOUNT'), ledgerAccountUpdateInputSchema, ledgerAccountUpdateSchema, 'INVALID_ACCOUNT')
+  return c.json(await executeAction(c, 'ledger_account_update', { p_id: id.data, p_input: value }, ledgerAccountReceiptSchema, accountUpdateFactsSchema, facts => accountUpdateDecision(value, facts), rejected, '保存结果未确认，请沿用原请求重试或刷新查看账户'))
 }
 async function readInput(c: LedgerContext, maxBytes: number, invalid: 'INVALID_ENTRY' | 'INVALID_ACCOUNT' = 'INVALID_ENTRY'): Promise<unknown> {
   if (!/^application\/json(?:;|$)/i.test(c.req.header('Content-Type') ?? '')) throw failure(invalid)
@@ -59,7 +58,8 @@ async function rpc<T>(c: LedgerContext, name: string, params: Record<string, unk
     }
     const value: unknown = JSON.parse(await readBoundedBody(response.body, 1_048_576, 10_000))
     if (!response.ok) {
-      const parsed = z.object({ message: z.string() }).safeParse(value)
+      const parsed = z.object({ message: z.string(), code: z.string().optional() }).safeParse(value)
+      if (writing && typeof params.p_version === 'number' && response.status === 400 && parsed.success && parsed.data.code === 'P0001' && parsed.data.message === 'LEDGER_VERSION_CHANGED') throw new ApiError('LEDGER_VERSION_CHANGED', '账单事实版本已变化', 409)
       if (parsed.success && Object.hasOwn(ledgerErrors, parsed.data.message)) throw failure(parsed.data.message as keyof typeof ledgerErrors)
       traceUpstreamStatus(response.status)
       throw failure(fallback, fallbackMessage)
@@ -73,6 +73,50 @@ async function rpc<T>(c: LedgerContext, name: string, params: Record<string, unk
     else if (fetched) traceUpstreamFailure(upstreamFailureType(error))
     throw failure(fallback, fallbackMessage)
   }
+}
+// Structural parsing permits replay of a genuine historical request after future
+// product policy changes. An input disallowed by today's policy may only replay
+// an exact existing receipt; it never goes through a new commit.
+function actionInput<T>(input: unknown, structure: z.ZodType<T>, policy: z.ZodType, invalid: 'INVALID_ENTRY' | 'INVALID_ACCOUNT') {
+  const allowed = policy.safeParse(input)
+  const normalized = structure.safeParse(input)
+  if (!normalized.success) throw failure(invalid, !allowed.success ? allowed.error.issues[0]?.message : normalized.error.issues[0]?.message)
+  const value = normalized.data
+  const rejected = !allowed.success ? failure(invalid, allowed.error.issues[0]?.message)
+    : typeof value === 'object' && value !== null && 'occurredAt' in value && typeof value.occurredAt === 'string' && Date.parse(value.occurredAt) > Date.now()
+      ? failure('FUTURE_TIME') : undefined
+  return { value, rejected }
+}
+type LedgerAction = 'ledger_account_create' | 'ledger_account_update' | 'ledger_create' | 'ledger_refund' | 'ledger_transfer' | 'ledger_delete'
+// No retry of uncertain writes. Only a definite version rejection permits a
+// fresh snapshot and decision, always with the unchanged normalized request.
+async function executeAction<R, F extends { version: number }>(c: LedgerContext, name: LedgerAction, params: Record<string, unknown>, receipt: z.ZodType<R>, facts: z.ZodType<F>,
+  decide: (value: F) => keyof typeof ledgerErrors | undefined, rejected?: ApiError, message?: string): Promise<R> {
+  const writing = name === 'ledger_delete' ? 'delete' : true
+  // The existing 61-concurrent-write regression must be able to settle even
+  // if each competing write advances the same owner version once.
+  for (let attempt = 0; attempt < 64; attempt++) {
+    let prepared: R | F
+    try {
+      prepared = await rpc(c, name, { ...params, p_version: null }, z.union([receipt, facts]), writing, message)
+    } catch (error) {
+      // Preserve invalid-new-request precedence over an unrelated existing ID.
+      if (rejected && error instanceof ApiError && error.code === 'REQUEST_ID_REUSED') throw rejected
+      throw error
+    }
+    const settled = receipt.safeParse(prepared)
+    if (settled.success) return settled.data
+    if (rejected) throw rejected
+    const snapshot = facts.parse(prepared)
+    const denied = decide(snapshot)
+    if (denied) throw failure(denied)
+    try {
+      return await rpc(c, name, { ...params, p_version: snapshot.version }, receipt, writing, message)
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== 'LEDGER_VERSION_CHANGED') throw error
+    }
+  }
+  throw failure(writing === 'delete' ? 'DELETE_UNKNOWN' : 'SAVE_UNKNOWN', message)
 }
 export async function listLedger(c: LedgerContext) {
   if (Object.values(c.req.queries()).some(values => values.length !== 1)) throw failure('INVALID_QUERY')
@@ -105,17 +149,13 @@ export async function createLedger(c: LedgerContext) {
   return c.json(await createLedgerEntry(c, await readInput(c, 16_384)))
 }
 export async function createLedgerEntry(c: LedgerContext, input: unknown) {
-  const value = ledgerCreateSchema.safeParse(input)
-  if (!value.success) throw failure('INVALID_ENTRY', value.error.issues[0]?.message)
-  if (Date.parse(value.data.occurredAt) > Date.now()) throw failure('FUTURE_TIME')
-  return rpc(c, 'ledger_create', { p_input: value.data }, ledgerReceiptSchema, true)
+  const { value, rejected } = actionInput(input, ledgerCreateInputSchema, ledgerCreateSchema, 'INVALID_ENTRY')
+  return executeAction(c, 'ledger_create', { p_input: value }, ledgerReceiptSchema, entryFactsSchema, facts => entryDecision(value, facts), rejected)
 }
 export async function createLedgerTransfer(c: LedgerContext) {
   if (Object.keys(c.req.query()).length) throw failure('INVALID_QUERY')
-  const value = ledgerTransferSchema.safeParse(await readInput(c, 16_384))
-  if (!value.success) throw failure('INVALID_ENTRY', value.error.issues[0]?.message)
-  if (Date.parse(value.data.occurredAt) > Date.now()) throw failure('FUTURE_TIME')
-  return c.json(await rpc(c, 'ledger_transfer', { p_input: value.data }, ledgerTransferReceiptSchema, true))
+  const { value, rejected } = actionInput(await readInput(c, 16_384), ledgerTransferInputSchema, ledgerTransferSchema, 'INVALID_ENTRY')
+  return c.json(await executeAction(c, 'ledger_transfer', { p_input: value }, ledgerTransferReceiptSchema, transferFactsSchema, facts => transferDecision(value, facts), rejected))
 }
 export async function refundLedger(c: LedgerContext) {
   const parent = refundParentId(c.req.param('id'))
@@ -129,10 +169,8 @@ function refundParentId(input: unknown) {
 }
 export async function createLedgerRefund(c: LedgerContext, id: unknown, input: unknown) {
   const parent = refundParentId(id)
-  const value = ledgerRefundSchema.safeParse(input)
-  if (!value.success) throw failure('INVALID_ENTRY', value.error.issues[0]?.message)
-  if (Date.parse(value.data.occurredAt) > Date.now()) throw failure('FUTURE_TIME')
-  return rpc(c, 'ledger_refund', { p_parent: parent, p_input: value.data }, ledgerReceiptSchema, true)
+  const { value, rejected } = actionInput(input, ledgerRefundInputSchema, ledgerRefundSchema, 'INVALID_ENTRY')
+  return executeAction(c, 'ledger_refund', { p_parent: parent, p_input: value }, ledgerReceiptSchema, refundFactsSchema, facts => refundDecision(value, facts), rejected)
 }
 
 export async function previewLedgerDelete(c: LedgerContext) {
@@ -147,5 +185,5 @@ export async function deleteLedger(c: LedgerContext) {
   if (Object.keys(c.req.query()).length) throw failure('INVALID_QUERY')
   const value = ledgerDeleteSchema.safeParse(await readInput(c, 1024))
   if (!value.success) throw failure('INVALID_ENTRY')
-  return c.json(await rpc(c, 'ledger_delete', { p_id: id.data, p_scope: value.data.scope }, ledgerReceiptSchema, 'delete'))
+  return c.json(await executeAction(c, 'ledger_delete', { p_id: id.data, p_scope: value.data.scope }, ledgerReceiptSchema, deleteFactsSchema, facts => deleteDecision(value.data.scope, facts)))
 }

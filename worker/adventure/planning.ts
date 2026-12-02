@@ -1,9 +1,14 @@
 import { z } from 'zod'
+import { calculateGrowth, growthCommit, growthFactsSchema } from './growth'
+import { recurringActions, recurringBasisSchema, recurringCounter, requireRecurringDecision, recurringPreview, recurringParentFactsSchema, recurringChildFactsSchema, projectParent, projectChild, type RecurringAction } from './recurring'
+import { taskActions, taskBasisSchema, taskDecisionFactsSchema, taskProjectionFactsSchema, projectTask, taskPreview, requireTaskDecision, migrationCapability, migrationTargetStatusSchema, type TaskAction } from './tasks'
+import { goalActions, goalBasisSchema, goalProjectionFactsSchema, goalPreview, goalReward, projectGoal, requireGoalDecision, type GoalAction } from './goals'
 import { growthPageSchema, growthQuerySchema, rewardSourceSchema, rewardSourceQuerySchema } from '../../src/shared/adventure-growth'
 import type { Context } from 'hono'
 import type { AuthEnv, Identity } from '../auth'
 import { readBoundedBody, BodyLimitError } from '../read-body'
 import { ApiError } from '../upstream'
+import { planningError, planningErrors, unavailable } from './errors'
 import { traceUpstreamFailure, traceUpstreamStatus, upstreamFailureType } from '../trace'
 import { adventureClientVersion, adventureClientVersionHeader, adventureReceiptModel } from '../../src/shared/adventure-client-version'
 import { storedPlanningEnvelopeSchema } from '../../src/shared/adventure-recovery'
@@ -14,37 +19,11 @@ import {
 } from '../../src/shared/adventure-recurring'
 import {
   taskListInputSchema, taskListSchema, taskHistorySchema, migrationOptionsSchema, planningPageSchema, planningReceiptSchema, taskRangeSchema, taskScopeSchema, planningSearchSchema,
-  planningPreviewInputSchema, planningPreviewSchema,
+  planningPreviewInputSchema, planningPreviewSchema, planningLimits,
 } from '../../src/shared/adventure-planning'
 
 export type PlanningContext = Context<{ Bindings: AuthEnv; Variables: { identity: Identity } }>
-const unavailable = () => new ApiError('ADVENTURE_UNAVAILABLE', '暂时无法读取人生冒险，请稍后重试', 503)
 export const oldClientUnavailable = () => new ApiError('CLIENT_UPDATE_REQUIRED', '旧页面操作结果可能未知，请不要刷新或重新提交，请联系维护人员核对。', 503)
-const errors = {
-  PLANNING_DATE_CHANGED: [409, '规划日期已变化，请刷新后重新确认操作'],
-  PERIOD_FULL: [400, '本期已满足要求次数'],
-  RECURRING_NOT_STARTED: [400, '周期任务尚未开始'],
-  RECURRING_ALREADY_STARTED: [400, '周期任务已经开始'],
-  RECURRING_START_PAST: [400, '开始日只能是今天或未来'],
-  PENDING_RECURRING_TASKS: [400, '请先处理目标下全部未结束的周期任务'],
-  PENDING_TASKS: [400, '请先删除未完成任务，或在编辑任务中移到其他进行中目标／独立任务'],
-  VERSION_CONFLICT: [409, '数据已更新，请重新读取后确认操作'],
-  REQUEST_ID_REUSED: [409, '请求编号已用于其他操作，请重新确认'],
-  RECEIPT_UNKNOWN: [404, '无法确认历史结果，请勿重新提交并联系维护人员'],
-  REPLAY_UNAVAILABLE: [409, '历史结果无法安全重放，请重新读取后确认'],
-  SAME_DESTINATION: [400, '当前归属无需迁移'],
-  NOT_FOUND: [404, '内容不存在或不属于当前账户'],
-  READ_ONLY: [400, '内容已进入终态，只能查看'],
-  RESCHEDULE_PAST: [400, '只能改到服务端今天或未来，不能补写过去完成'],
-  SAME_DATE: [400, '新日期与当前执行日期相同，无需改期'],
-  DATE_LOCKED: [400, '仅能取消实际完成日为今天的完成记录'],
-  TASK_NOT_PENDING: [400, '仅待完成任务可以执行此操作'],
-  DATE_STARTED: [400, '执行日已到，此操作不可用'],
-  COMPLETION_CHANGED: [409, '这次完成已变化，请重新读取后确认'],
-  INVALID_COMMAND: [400, '输入字段或内容无效'],
-  COMMAND_TOO_LARGE: [400, '命令内容超出大小限制'],
-  CAPACITY_REACHED: [400, '操作超出当前容量限制，未保存任何变更'],
-} as const
 
 async function rpc<T>(c: PlanningContext, name: string, parameters: Record<string, unknown>, schema: z.ZodType<T>): Promise<T> {
   const { SUPABASE_URL: base, SUPABASE_SECRET_KEY: key } = c.env
@@ -72,10 +51,7 @@ async function rpc<T>(c: PlanningContext, name: string, parameters: Record<strin
     if (!response.ok) {
       const failure = z.object({ message: z.string() }).safeParse(value)
       const code = failure.success ? failure.data.message : ''
-      if (Object.hasOwn(errors, code)) {
-        const [status, message] = errors[code as keyof typeof errors]
-        throw new ApiError(code, message, status)
-      }
+      if (Object.hasOwn(planningErrors,code)) throw planningError(code as keyof typeof planningErrors)
       traceUpstreamStatus(response.status)
       throw unavailable()
     }
@@ -86,6 +62,15 @@ async function rpc<T>(c: PlanningContext, name: string, parameters: Record<strin
     if (error instanceof ApiError) throw error
     if (response && !response.ok) traceUpstreamStatus(response.status)
     else if (fetched) traceUpstreamFailure(upstreamFailureType(error))
+    throw unavailable()
+  }
+}
+
+function project<T>(schema:z.ZodType<T>, make:()=>unknown):T {
+  try { return schema.parse(make()) }
+  catch (error) {
+    if (error instanceof ApiError) throw error
+    traceUpstreamFailure('invalid-response')
     throw unavailable()
   }
 }
@@ -110,10 +95,17 @@ const planningQuerySchema = z.object({
     goalTaskPage: z.coerce.number().int().min(1).max(1_000_000).default(1),
     includeTerminal: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
   }).strict()
-export function readPlanningData(c: PlanningContext, value: z.infer<typeof planningQuerySchema>) {
-  return rpc(c, 'adventure_workspace_read', { p_page: value.page, p_page_size: value.pageSize,
+const workspaceFactsSchema = planningPageSchema.omit({ limits: true, growth: true, goals: true, goalDetail: true }).extend({
+  growth: growthFactsSchema, goals: z.array(goalProjectionFactsSchema).max(50), tasks:z.array(taskProjectionFactsSchema).max(50).default([]),
+  goalDetail: planningPageSchema.shape.goalDetail.unwrap().unwrap().extend({ goal: goalProjectionFactsSchema, tasks:z.array(taskProjectionFactsSchema).max(50) }).nullable().default(null),
+})
+export async function readPlanningData(c: PlanningContext, value: z.infer<typeof planningQuerySchema>) {
+  const facts = await rpc(c, 'adventure_workspace_read', { p_page: value.page, p_page_size: value.pageSize,
     p_task_range: value.taskRange, p_task_page: value.taskPage, p_task_scope: value.taskScope, p_search: value.search,
-    p_goal_id: value.goalId ?? null, p_goal_task_page: value.goalTaskPage, p_include_terminal: value.includeTerminal }, planningPageSchema)
+    p_goal_id: value.goalId ?? null, p_goal_task_page: value.goalTaskPage, p_include_terminal: value.includeTerminal }, workspaceFactsSchema)
+  return project(planningPageSchema,()=>({ ...facts, limits: planningLimits, growth: calculateGrowth(facts.growth), goals: facts.goals.map(projectGoal),
+    tasks:facts.tasks.map(task=>projectTask(task,facts.today)),
+    goalDetail: facts.goalDetail && { ...facts.goalDetail, goal: projectGoal(facts.goalDetail.goal), tasks:facts.goalDetail.tasks.map(task=>projectTask(task,facts.today)) } }))
 }
 export async function readPlanning(c: PlanningContext) {
   const parsed = planningQuerySchema.safeParse(c.req.query())
@@ -121,8 +113,41 @@ export async function readPlanning(c: PlanningContext) {
   return c.json(await readPlanningData(c, parsed.data))
 }
 
+const goalDecisionBasis = (c: PlanningContext, kind: GoalAction, payload: Record<string, unknown>, expectedVersion: number, requestId: string | null) =>
+  rpc(c, 'adventure_goal_decision_basis', { p_goal: payload.id, p_target: payload.targetId ?? null, p_include_reward: kind === 'achieveGoal',
+    p_expected_version: expectedVersion, p_request_id: requestId, p_command: { type: kind, ...payload } }, goalBasisSchema)
+
+const taskDecisionBasis = (c: PlanningContext, kind: TaskAction, payload: Record<string, unknown>, expectedVersion: number, requestId: string | null) =>
+  rpc(c, 'adventure_task_decision_basis', { p_task:payload.id??null, p_completion:payload.completionId??null, p_destination:payload.destination??null,
+    p_expected_version:expectedVersion,p_request_id:requestId,p_command:{type:kind,...payload} }, taskBasisSchema)
+
+const recurringDecisionBasis=(c:PlanningContext,kind:RecurringAction,payload:Record<string,unknown>,expectedVersion:number,requestId:string|null)=>
+  rpc(c,'adventure_recurring_decision_basis',{p_parent:payload.id??null,p_completion:payload.completionId??null,p_destination:payload.destination??null,
+    p_today:payload.today,p_expected_version:expectedVersion,p_request_id:requestId,p_command:{type:kind,...payload}},recurringBasisSchema)
+
 export async function previewPlanning(c: PlanningContext) {
   const value = await input(c, planningPreviewInputSchema)
+  const { type, ...payload } = value.command
+  if (type === 'editGoal' || type === 'reorderGoals' || type === 'endGoal' || type === 'achieveGoal') {
+    const basis = await goalDecisionBasis(c, type, payload, value.expectedVersion, null)
+    if ('receipt' in basis || basis.version !== value.expectedVersion) throw unavailable()
+    requireGoalDecision(basis, type, 'targetId' in payload)
+    return c.json(project(planningPreviewSchema,()=>goalPreview(basis,type)))
+  }
+  if (type==='createTask'||type==='editTask'||type==='completeTask'||type==='cancelTaskCompletion'||type==='deleteTask') {
+    const basis=await taskDecisionBasis(c,type,payload,value.expectedVersion,null)
+    if ('receipt' in basis || basis.version!==value.expectedVersion) throw unavailable()
+    requireTaskDecision(basis,type,{plannedOn:'plannedOn' in payload?payload.plannedOn:undefined,destination:'destination' in payload?payload.destination:undefined})
+    return c.json(project(planningPreviewSchema,()=>taskPreview(basis,type)))
+  }
+  if (type==='createRecurringTask'||type==='editRecurringTask'||type==='recordRecurringCompletion'||type==='cancelRecurringCompletion'||type==='endRecurringTask'||type==='deleteRecurringTask') {
+    const basis=await recurringDecisionBasis(c,type,payload,value.expectedVersion,null)
+    if ('receipt' in basis||basis.version!==value.expectedVersion) throw unavailable()
+    const request={startOn:'startOn' in payload?payload.startOn:undefined,periodType:'periodType' in payload?payload.periodType:undefined,
+      requiredCount:'requiredCount' in payload?payload.requiredCount:undefined,destination:'destination' in payload?payload.destination:undefined}
+    requireRecurringDecision(basis,type,request)
+    return c.json(project(planningPreviewSchema,()=>recurringPreview(basis,type)))
+  }
   return c.json(await rpc(c, 'adventure_planning_preview', { p_expected_version: value.expectedVersion, p_command: value.command }, planningPreviewSchema))
 }
 
@@ -131,11 +156,45 @@ export async function writePlanningAction(c: PlanningContext, action: { rpc: str
     throw oldClientUnavailable()
   return c.json(await executePlanningAction(c, action, await input(c, action.body)))
 }
-export function executePlanningAction(c: PlanningContext, action: { rpc: string }, value: { requestId: string; expectedVersion: number }) {
+export async function executePlanningAction(c: PlanningContext, action: { rpc: string }, value: { requestId: string; expectedVersion: number }) {
   const { requestId, expectedVersion, ...payload } = value
-  return rpc(c, action.rpc, {
-    p_request_id: requestId, p_expected_version: expectedVersion, p_payload: payload,
-  }, planningReceiptSchema)
+  const parameters = { p_request_id: requestId, p_expected_version: expectedVersion, p_payload: payload }
+  if (Object.hasOwn(goalActions, action.rpc)) {
+    const kind = goalActions[action.rpc as keyof typeof goalActions]
+    const basis = await goalDecisionBasis(c, kind, payload, expectedVersion, requestId)
+    if ('receipt' in basis) return basis.receipt
+    if (basis.version !== expectedVersion) throw unavailable()
+    requireGoalDecision(basis, kind, Object.hasOwn(payload, 'targetId'))
+    const commit = { ...parameters, p_fingerprint: basis.fingerprint }
+    if (kind === 'achieveGoal') {
+      if (!basis.facts.reward || !('coefficient' in payload) || typeof payload.coefficient !== 'number') throw unavailable()
+      const reward = goalReward(basis.facts.reward, payload.coefficient)
+      return rpc(c, action.rpc, { ...commit, p_reward: reward,
+        p_growth: growthCommit(kind, { today: basis.today, growth: basis.growth, rewardAmount: reward.amount }) }, planningReceiptSchema)
+    }
+    return rpc(c, action.rpc, commit, planningReceiptSchema)
+  }
+  if (Object.hasOwn(taskActions,action.rpc)) {
+    const kind=taskActions[action.rpc as keyof typeof taskActions]
+    const basis=await taskDecisionBasis(c,kind,payload,expectedVersion,requestId)
+    if ('receipt' in basis) return basis.receipt
+    if (basis.version!==expectedVersion) throw unavailable()
+    requireTaskDecision(basis,kind,payload)
+    return rpc(c,action.rpc,{...parameters,p_fingerprint:basis.fingerprint,
+      p_growth:growthCommit(kind,{today:basis.today,growth:basis.growth,rewardAmount:basis.facts.completion?.amount??null})},planningReceiptSchema)
+  }
+  if (Object.hasOwn(recurringActions,action.rpc)) {
+    const kind=recurringActions[action.rpc as keyof typeof recurringActions]
+    const basis=await recurringDecisionBasis(c,kind,payload,expectedVersion,requestId)
+    if ('receipt' in basis) return basis.receipt
+    if (basis.version!==expectedVersion) throw unavailable()
+    requireRecurringDecision(basis,kind,payload)
+    const commit={...parameters,p_fingerprint:basis.fingerprint,p_counter:recurringCounter(basis,kind,payload)}
+    if (kind==='recordRecurringCompletion'||kind==='cancelRecurringCompletion')
+      return rpc(c,action.rpc,{...commit,p_growth:growthCommit(kind,{today:basis.today,growth:basis.growth,rewardAmount:basis.facts.completion?.amount??null})},planningReceiptSchema)
+    return rpc(c,action.rpc,commit,planningReceiptSchema)
+  }
+  return rpc(c, action.rpc, parameters, planningReceiptSchema)
 }
 export function parsePlanningInput<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value)
@@ -170,7 +229,11 @@ export async function lookupPlanningReceipt(c: PlanningContext) {
 export async function readMigrationOptions(c: PlanningContext) {
   const parsed = z.strictObject({ kind: z.literal('task'), id: z.uuid(), page: z.coerce.number().int().min(1).max(1_000_000).default(1) }).safeParse(c.req.query())
   if (!parsed.success) throw new ApiError('INVALID_QUERY', '迁移候选参数无效', 400)
-  return c.json(await rpc(c, 'adventure_migration_options', { p_kind: parsed.data.kind, p_id: parsed.data.id, p_page: parsed.data.page }, migrationOptionsSchema))
+  const facts = await rpc(c,'adventure_migration_options',{p_kind:parsed.data.kind,p_id:parsed.data.id,p_page:parsed.data.page},
+    migrationOptionsSchema.omit({options:true}).extend({today:z.iso.date(),policyFacts:taskDecisionFactsSchema,
+      options:z.array(migrationOptionsSchema.shape.options.element.omit({capability:true}).extend({status:migrationTargetStatusSchema})).max(20)}))
+  const {policyFacts,today,...page}=facts
+  return c.json(project(migrationOptionsSchema,()=>({...page,options:page.options.map(({status,...option})=>({...option,capability:migrationCapability(policyFacts,option.id,status,today)}))})))
 }
 
 export async function readTaskHistory(c: PlanningContext) {
@@ -182,7 +245,9 @@ export async function readTaskHistory(c: PlanningContext) {
 export async function readGrowth(c: PlanningContext) {
   const parsed = growthQuerySchema.safeParse(c.req.query())
   if (!parsed.success) throw new ApiError('INVALID_QUERY', '成长流水游标参数无效', 400)
-  return c.json(await rpc(c, 'adventure_growth_read', { p_version: parsed.data.version ?? null, p_cursor: parsed.data.cursor ?? null }, growthPageSchema))
+  const facts = await rpc(c, 'adventure_growth_read', { p_version: parsed.data.version ?? null, p_cursor: parsed.data.cursor ?? null },
+    growthPageSchema.extend({ growth: growthFactsSchema }))
+  return c.json(project(growthPageSchema,()=>({ ...facts, growth: calculateGrowth(facts.growth) })))
 }
 
 export async function readRewardSource(c: PlanningContext) {
@@ -194,9 +259,9 @@ export async function readRewardSource(c: PlanningContext) {
 export async function readTaskList(c: PlanningContext) {
   if (Object.keys(c.req.query()).length) throw new ApiError('INVALID_QUERY', '任务查询条件请放入请求体', 400)
   const value = await input(c, taskListInputSchema)
-  return c.json(await rpc(c, 'adventure_task_list', {
-    p_date: value.date, p_scope: value.scope, p_expected_version: value.expectedVersion, p_today: value.today, p_page: value.page,
-  }, taskListSchema))
+  const facts=await rpc(c,'adventure_task_list',{p_date:value.date,p_scope:value.scope,p_expected_version:value.expectedVersion,p_today:value.today,p_page:value.page},
+    taskListSchema.extend({tasks:z.array(taskProjectionFactsSchema).max(10)}))
+  return c.json(project(taskListSchema,()=>({...facts,tasks:facts.tasks.map(task=>projectTask(task,facts.today))})))
 }
 
 async function recurringRead<I, O>(c: PlanningContext, inputSchema: z.ZodType<I>, read: (c: PlanningContext, value: I) => Promise<O>) {
@@ -208,13 +273,30 @@ const listParameters = (value: z.infer<typeof recurringListInputSchema>) => ({
   p_scope: value.scope, p_search: value.search, p_page: value.page,
 })
 const detailParameters = (value: z.infer<typeof recurringDetailInputSchema>) => ({ p_expected_version: value.expectedVersion, p_today: value.today, p_id: value.id })
-export const listRecurringTasks = (c: PlanningContext, value: z.infer<typeof recurringListInputSchema>) => rpc(c, 'adventure_recurring_list', listParameters(value), recurringListSchema)
-export const getRecurringTask = (c: PlanningContext, value: z.infer<typeof recurringDetailInputSchema>) => rpc(c, 'adventure_recurring_detail', detailParameters(value), recurringParentDetailSchema)
-export const listDateTasks = (c: PlanningContext, value: z.infer<typeof recurringListInputSchema>) => rpc(c, 'adventure_date_task_list', listParameters(value), dateTaskListSchema)
+export const listRecurringTasks=async(c:PlanningContext,value:z.infer<typeof recurringListInputSchema>)=>{
+  const facts=await rpc(c,'adventure_recurring_list',listParameters(value),recurringListSchema.extend({parents:z.array(recurringParentFactsSchema).max(10)}))
+  return project(recurringListSchema,()=>({...facts,parents:facts.parents.map(parent=>projectParent(parent,facts.today))}))
+}
+export const getRecurringTask=async(c:PlanningContext,value:z.infer<typeof recurringDetailInputSchema>)=>{
+  const facts=await rpc(c,'adventure_recurring_detail',detailParameters(value),recurringParentDetailSchema.extend({parent:recurringParentFactsSchema}))
+  return project(recurringParentDetailSchema,()=>({...facts,parent:projectParent(facts.parent,facts.today)}))
+}
+const dateTaskFactsSchema=z.object(dateTaskListSchema.shape).extend({tasks:z.array(z.union([taskProjectionFactsSchema.extend({kind:z.literal('once')}), recurringChildFactsSchema])).max(10)})
+export const listDateTasks=async(c:PlanningContext,value:z.infer<typeof recurringListInputSchema>)=>{
+  const facts=await rpc(c,'adventure_date_task_list',listParameters(value),dateTaskFactsSchema)
+  return project(dateTaskListSchema,()=>({...facts,tasks:facts.tasks.map(task=>task.kind==='once'?{...projectTask(task,facts.today),kind:'once' as const}:projectChild(task,facts.today))}))
+}
 export const readRecurringList = (c: PlanningContext) => recurringRead(c, recurringListInputSchema, listRecurringTasks)
 export const readRecurringParent = (c: PlanningContext) => recurringRead(c, recurringDetailInputSchema, getRecurringTask)
 export const readRecurringChild = (c: PlanningContext) => recurringRead(c, recurringDetailInputSchema,
-  (context, value) => rpc(context, 'adventure_recurring_child', detailParameters(value), recurringChildDetailSchema))
+  async(context,value)=>{
+    const facts=await rpc(context,'adventure_recurring_child',detailParameters(value),recurringChildDetailSchema.extend({child:recurringChildFactsSchema}))
+    return project(recurringChildDetailSchema,()=>({...facts,child:projectChild(facts.child,facts.today)}))
+  })
 export const readRecurringChildren = (c: PlanningContext) => recurringRead(c, recurringChildrenInputSchema,
-  (context, value) => rpc(context, 'adventure_recurring_children', { p_expected_version: value.expectedVersion, p_today: value.today, p_parent_id: value.parentId, p_page: value.page }, recurringChildrenSchema))
+  async(context,value)=>{
+    const facts=await rpc(context,'adventure_recurring_children',{p_expected_version:value.expectedVersion,p_today:value.today,p_parent_id:value.parentId,p_page:value.page},
+      z.object(recurringChildrenSchema.shape).extend({children:z.array(recurringChildFactsSchema).max(10)}))
+    return project(recurringChildrenSchema,()=>({...facts,children:facts.children.map(child=>projectChild(child,facts.today))}))
+  })
 export const readDateTaskList = (c: PlanningContext) => recurringRead(c, recurringListInputSchema, listDateTasks)

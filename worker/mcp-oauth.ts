@@ -4,15 +4,17 @@ import type { Context } from 'hono'
 import { verifyAgentUser } from './agent-auth'
 import type { Identity } from './auth'
 import { checkMcpGrant, createMcpGrant, listMcpGrants, revokeMcpGrant } from './mcp-grants'
-import { McpAuthError, mcpScopes, oauthConfig, oauthUnavailable, trustedOAuthOrigin, type OAuthEnv } from './mcp-oauth-config'
+import { McpAuthError, mcpScopes, oauthConfig, oauthUnavailable, trustedOAuthOrigin, type McpScope, type OAuthEnv } from './mcp-oauth-config'
 import { readBoundedBody } from './read-body'
 import { ApiError } from './upstream'
+import { defaultMcpScope, mcpGrantScopesSchema, mcpScopeSelectionSchema, mcpTokenScopesSchema, sameMcpScopeSet } from '../src/shared/mcp-oauth'
 
 const propsSchema = z.object({ authorizationId: z.uuid(), ownerId: z.uuid(), clientId: z.string().min(1), issuer: z.string(), resource: z.string() })
 type OAuthContext = Context<{ Bindings: OAuthEnv; Variables: { identity: Identity } }>
 
-export function authorizationServer(env: OAuthEnv, requestedScopes?: string[]) {
+export function authorizationServer(env: OAuthEnv, requestedScopes?: McpScope[]) {
   const { issuer, resource } = oauthConfig(env)
+  if (!mcpGrantScopesSchema.safeParse(mcpScopes).success) throw oauthUnavailable()
   return new OAuthAuthorizationServer<OAuthEnv>({
     issuer, resources: [resource], authorizeEndpoint: `${issuer}/oauth/authorize`, tokenEndpoint: `${issuer}/oauth/token`,
     clientRegistrationEndpoint: env.MCP_OAUTH_DCR_ENABLED === 'true' ? `${issuer}/oauth/register` : undefined,
@@ -21,9 +23,18 @@ export function authorizationServer(env: OAuthEnv, requestedScopes?: string[]) {
     // No token, client metadata, user email, or provider error description in logs.
     onError: () => undefined,
     tokenExchangeCallback: async options => {
+      const providerScopes = mcpGrantScopesSchema.safeParse(options.scope)
+      const effectiveScopes = mcpTokenScopesSchema.safeParse(options.requestedScope)
+      const temporary = () => new OAuthError('temporarily_unavailable', { description: 'Authorization service unavailable', statusCode: 503 })
+      // Provider's original consent is distinct from the scopes on this token.
+      // Do not mistake an unsupported older/newer grant for a revoked grant:
+      // invalid_grant makes the library remove its KV authorization.
+      if (!providerScopes.success || !effectiveScopes.success ||
+        effectiveScopes.data.some(scope => !providerScopes.data.includes(scope))) throw temporary()
       // 1.2.4 intersects requested scopes silently. Reject an attempted increase
       // explicitly before the callback claims a code or rotates a refresh token.
-      if (requestedScopes?.some(scope => !options.scope.includes(scope))) throw new OAuthError('invalid_scope', { description: 'Requested scope exceeds the authorization grant' })
+      if (requestedScopes?.some(scope => !providerScopes.data.includes(scope))) throw new OAuthError('invalid_scope', { description: 'Requested scope exceeds the authorization grant' })
+      if (requestedScopes?.length && !sameMcpScopeSet(effectiveScopes.data, requestedScopes)) throw temporary()
       const props = propsSchema.safeParse(options.props)
       if (!props.success || props.data.ownerId !== options.userId || props.data.clientId !== options.clientId ||
         props.data.issuer !== issuer || props.data.resource !== resource || options.resource !== resource) throw new OAuthError('invalid_grant', { description: 'Authorization is invalid or revoked' })
@@ -31,27 +42,38 @@ export function authorizationServer(env: OAuthEnv, requestedScopes?: string[]) {
         await verifyAgentUser(options.env, options.userId)
         const grant = await checkMcpGrant(options.env, props.data.authorizationId, options.userId, options.clientId, resource,
           options.grantId, options.grantType === 'authorization_code')
-        if (!grant || options.requestedScope.some(scope => !grant.scopes.includes(scope as typeof mcpScopes[number]))) throw new OAuthError('invalid_grant', { description: 'Authorization is invalid or revoked' })
+        if (!grant) throw new OAuthError('invalid_grant', { description: 'Authorization is invalid or revoked' })
+        if (!sameMcpScopeSet(grant.scopes, providerScopes.data) ||
+          effectiveScopes.data.some(scope => !grant.scopes.includes(scope))) throw temporary()
       } catch (error) {
         if (error instanceof OAuthError) throw error
-        if (error instanceof ApiError && error.status !== 503) throw new OAuthError('invalid_grant', { description: 'Authorization is invalid or revoked' })
-        throw new OAuthError('temporarily_unavailable', { description: 'Authorization service unavailable', statusCode: 503 })
+        if (error instanceof ApiError && [401, 403].includes(error.status)) throw new OAuthError('invalid_grant', { description: 'Authorization is invalid or revoked' })
+        throw temporary()
       }
     },
   })
 }
 
 export async function serveOAuthProtocol(c: OAuthContext) {
-  let scopes: string[] | undefined
+  let scopes: McpScope[] | undefined
   if (c.req.path === '/oauth/token' && c.req.method === 'POST') {
     try {
       const clone = c.req.raw.clone()
       if (!clone.body) throw new Error()
-      const text = await readBoundedBody(clone.body, 16384, 5000)
-      const contentType = clone.headers.get('Content-Type') ?? ''
-      const scope = contentType.startsWith('application/json') ? JSON.parse(text).scope : new URLSearchParams(text).get('scope')
-      if (typeof scope === 'string') scopes = scope.split(' ').filter(Boolean)
-      else if (Array.isArray(scope) && scope.every(item => typeof item === 'string')) scopes = scope
+      await readBoundedBody(clone.body, 16384, 5000)
+      const contentType = (clone.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase()
+      if (contentType !== 'application/x-www-form-urlencoded') throw new Error()
+      // Use the exact same form decoder as provider 1.2.4, only after checking
+      // the body budget on its identical clone.
+      const scope = (await c.req.raw.clone().formData()).getAll('scope')
+      if (scope.length > 1) throw new Error()
+      const value = scope[0]
+      if (value !== undefined) {
+        if (typeof value !== 'string') throw new Error()
+        const parsed = mcpTokenScopesSchema.safeParse(value.split(' ').filter(Boolean))
+        if (!parsed.success) return c.json({ error: 'invalid_scope', error_description: 'Requested scope is not supported' }, 400)
+        scopes = parsed.data
+      }
     } catch { return c.json({ error: 'invalid_request', error_description: 'Invalid or oversized token request' }, 400) }
   }
   return authorizationServer(c.env, scopes).fetch(c.req.raw, c.env, c.executionCtx as ExecutionContext)
@@ -69,6 +91,8 @@ export async function verifyMcpIdentity(env: OAuthEnv, authorization?: string) {
   const props = propsSchema.safeParse(token?.props)
   if (!token || !props.success || props.data.issuer !== issuer || props.data.resource !== resource ||
     props.data.ownerId !== token.userId || props.data.clientId !== token.clientId || !token.expiresAt || token.expiresAt <= Date.now() / 1000) throw new McpAuthError('invalid_token')
+  const scopes = mcpTokenScopesSchema.safeParse(token.scope)
+  if (!scopes.success) throw new McpAuthError('invalid_token')
   const grant = await checkMcpGrant(env, props.data.authorizationId, props.data.ownerId, props.data.clientId, resource)
   if (!grant || !grant.providerGrantId) throw new McpAuthError('invalid_token')
   let identity: Identity
@@ -78,7 +102,7 @@ export async function verifyMcpIdentity(env: OAuthEnv, authorization?: string) {
     throw error
   }
   if (token.expiresAt <= Date.now() / 1000) throw new McpAuthError('invalid_token')
-  return { identity, scopes: token.scope.filter(scope => grant.scopes.includes(scope as typeof mcpScopes[number])) }
+  return { identity, scopes: scopes.data.filter(scope => grant.scopes.includes(scope)) }
 }
 
 
@@ -98,8 +122,8 @@ export async function beginMcpConsent(c: OAuthContext) {
     url.search = query
     const request = await oauth.parseAuthRequest(new Request(url))
     if (request.codeChallengeMethod !== 'S256' || !/^[A-Za-z0-9_-]{43}$/.test(request.codeChallenge ?? '')) throw new AuthorizationError('invalid_request', { description: '必须使用 PKCE S256' })
-    if (request.scope.some(scope => !mcpScopes.includes(scope as typeof mcpScopes[number]))) throw new AuthorizationError('invalid_scope', { description: 'Unsupported scope' })
-    if (!request.scope.length) request.scope = [mcpScopes[0]]
+    if (!mcpScopeSelectionSchema.safeParse(request.scope).success) throw new AuthorizationError('invalid_scope', { description: 'Unsupported scope' })
+    if (!request.scope.length) request.scope = [defaultMcpScope]
     const details = await oauth.describeConsent(request)
     const consent = await oauth.beginConsent(request)
     await c.env.OAUTH_KV.put(`lifespace-consent-owner:${consent.handle}`, c.get('identity').id, { expirationTtl: 600 })
@@ -113,7 +137,7 @@ export async function beginMcpConsent(c: OAuthContext) {
 
 export async function finishMcpConsent(c: OAuthContext) {
   trustedOAuthOrigin(c.env, c.req.raw)
-  const input = await oauthJson(c.req.raw, z.object({ handle: z.string().min(1).max(256), decision: z.enum(['approve', 'deny']), scopes: z.array(z.enum(mcpScopes)).max(mcpScopes.length) }).strict())
+  const input = await oauthJson(c.req.raw, z.object({ handle: z.string().min(1).max(256), decision: z.enum(['approve', 'deny']), scopes: mcpScopeSelectionSchema }).strict())
   if (!c.env.OAUTH_KV) throw oauthUnavailable()
   const ownerId = c.get('identity').id
   if (await c.env.OAUTH_KV.get(`lifespace-consent-owner:${input.handle}`) !== ownerId) throw new ApiError('OAUTH_CONSENT_INVALID', '授权页面已失效，请从客户端重新连接', 400)
@@ -125,13 +149,16 @@ export async function finishMcpConsent(c: OAuthContext) {
       return c.json({ redirectTo: denied.headers.get('Location') })
     }
     if (!input.scopes.length) throw new ApiError('OAUTH_SCOPE_REQUIRED', '请至少选择一项权限', 400)
-    const approved = await oauth.approveConsent(c.req.raw, input.handle, { scope: [...new Set(input.scopes)] })
+    const selected = [...new Set(input.scopes)]
+    const approved = await oauth.approveConsent(c.req.raw, input.handle, { scope: selected })
     const request = approved.request
+    const approvedScopes = mcpGrantScopesSchema.safeParse(request.scope)
+    if (!approvedScopes.success || !sameMcpScopeSet(approvedScopes.data, selected)) throw oauthUnavailable()
     const details = await oauth.describeConsent(request)
     const { issuer, resource } = oauthConfig(c.env)
     const authorizationId = crypto.randomUUID()
     const consentHash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input.handle)))].map(value => value.toString(16).padStart(2, '0')).join('')
-    await createMcpGrant(c.env, { id: authorizationId, ownerId, clientId: request.clientId, clientName: Array.from(details.clientName).slice(0, 200).join(''), resource, scopes: [...new Set(input.scopes)] }, consentHash)
+    await createMcpGrant(c.env, { id: authorizationId, ownerId, clientId: request.clientId, clientName: Array.from(details.clientName).slice(0, 200).join(''), resource, scopes: approvedScopes.data }, consentHash)
     const { redirectTo } = await oauth.completeAuthorization({
       request, userId: ownerId, scope: request.scope, metadata: { authorizationId },
       props: { authorizationId, ownerId, clientId: request.clientId, issuer, resource },

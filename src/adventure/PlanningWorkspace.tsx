@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import { Plus, Sprout, Star, Trash2 } from 'lucide-react'
 import { AppLayout } from '../app/AppLayout'
 import { useVerifiedIdentity } from '../auth/identity'
+import { categoryLabelLimit, goalAchievementCoefficients } from '../shared/adventure-planning'
 import type { PlanningGoal, PlanningPage, PlanningTask, LifecyclePreview } from '../shared/adventure-planning'
 import type { PlanningActions } from '../shared/adventure-actions'
 import type { GrowthPage } from '../shared/adventure-growth'
@@ -43,7 +44,7 @@ function PlanningForm({ dialog, data, action, busy, close, saved }: {
   const [standards, setStandards] = useState(goal?.standards.length ? goal.standards : [''])
   const [categoryLabel, setCategoryLabel] = useState(goal?.categoryLabel ?? '')
   const filled = standards.map(value => value.trim()).filter(Boolean)
-  const labelTooLong = [...categoryLabel.trim()].length > 200
+  const labelTooLong = [...categoryLabel.trim()].length > categoryLabelLimit
   const addStandard = (after: number) => setStandards(current => {
     if (current.length >= data.limits.standards) return current
     const next = [...current]
@@ -80,7 +81,7 @@ function PlanningForm({ dialog, data, action, busy, close, saved }: {
           {filled.length === 0 && <small className="planning-field-hint">至少填写一项非空标准</small>}
         </fieldset>
         <label>分类标签<input autoComplete="off" value={categoryLabel} aria-invalid={labelTooLong} onChange={event => setCategoryLabel(event.target.value)} /></label>
-        {labelTooLong && <small className="planning-field-hint" role="alert">分类标签最多 200 个字符</small>}
+        {labelTooLong && <small className="planning-field-hint" role="alert">分类标签最多 {categoryLabelLimit} 个字符</small>}
       </>
       {stale && <p className="planning-field-hint" role="alert">数据或规划日期已更新。草稿已保留（可复制），请关闭后重新打开目标，核对最新内容再编辑。</p>}
       <div className="adventure-form-footer">
@@ -207,7 +208,7 @@ function Workspace() {
     void model.load({ goalId: id, goalTaskPage: 1 })
   }
   const achieveGoal = async (id: string) => {
-    await model.confirmation.refresh({ type: 'achieveGoal', id, coefficient: 1, reflection: '' }, () => setDialog({ kind: 'achieve', id }))
+    await model.confirmation.refresh({ type: 'achieveGoal', id, coefficient: goalAchievementCoefficients[0], reflection: '' }, () => setDialog({ kind: 'achieve', id }))
   }
   const openLifecycle = async (operation: LifecyclePreview['operation'], id: string) => {
     await model.confirmation.refresh({ type: operation, id }, () => setDialog({ kind: 'lifecycle', operation }))

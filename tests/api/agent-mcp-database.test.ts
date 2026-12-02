@@ -195,7 +195,7 @@ describe.skipIf(!rpcUrl)('Agent 通过真实隔离账单数据库操作', () => 
     let writes = 0
     globalThis.fetch = async (url, init) => {
       const response = await ledgerFetch(url, init)
-      if (String(url).endsWith('/rpc/ledger_refund')) {
+      if (String(url).endsWith('/rpc/ledger_refund') && JSON.parse(String(init?.body)).p_version !== null) {
         writes++
         expect(response.ok).toBe(true)
         return new Response(null, { status: 503 })

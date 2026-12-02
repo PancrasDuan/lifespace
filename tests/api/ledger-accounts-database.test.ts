@@ -21,6 +21,35 @@ describe.skipIf(!ledgerRpc)('本人交易账户：正式 HTTP → 隔离 Postgre
   beforeEach(() => { restore = installLedgerDatabase() })
   afterEach(() => restore())
 
+  it('可修正技术容量内的历史原余额，目标仍受产品限额且过期事实不接受', async () => {
+    const owner = crypto.randomUUID(), historical = 9_007_199_254_740_991
+    // A synthetic historically valid balance from a hypothetical older policy,
+    // inserted only in the disposable trusted-side fixture.
+    const input = { requestId: crypto.randomUUID(), name: '合成历史账户', balanceCents: historical }
+    const fixture = (version: number | null) => fetch(new URL('/rpc/ledger_account_create', ledgerRpc!), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_owner: owner, p_input: input, p_version: version }),
+    })
+    const prepared = await fixture(null)
+    expect(prepared.status).toBe(200)
+    const committed = await fixture((await prepared.json() as { version: number }).version)
+    expect(committed.status).toBe(200)
+    const { accountId } = ledgerAccountReceiptSchema.parse(await committed.json())
+    const before = await read(owner)
+    expect(before).toMatchObject({ version: 1, accounts: [{ id: accountId, balanceCents: historical }] })
+    const invalidTarget = await patch(owner, accountId, { balanceCents: 100_000_000_000, expectedBalanceCents: historical })
+    expect(invalidTarget.status).toBe(400)
+    const invalidExpected = await patch(owner, accountId, { balanceCents: 0, expectedBalanceCents: 9_007_199_254_740_992 })
+    expect(invalidExpected.status).toBe(400)
+    const stale = await patch(owner, accountId, { balanceCents: 0, expectedBalanceCents: historical - 1 })
+    expect(stale.status).toBe(409)
+    expect(await stale.json()).toMatchObject({ error: { code: 'BALANCE_CHANGED' } })
+    expect(await read(owner)).toEqual(before)
+    const corrected = await patch(owner, accountId, { balanceCents: 0, expectedBalanceCents: historical })
+    expect(corrected.status).toBe(200)
+    expect(await read(owner)).toMatchObject({ version: 2, accounts: [{ id: accountId, balanceCents: 0 }] })
+  })
+
   it('旧改名请求重试保留后续名称与收支余额，回执仍指向原账户且不推进版本', async () => {
     const owner = crypto.randomUUID(), { accountId } = await create(owner, { balanceCents: 100000 })
     const rename = { requestId: crypto.randomUUID(), name: '工资卡' }
@@ -275,8 +304,8 @@ describe.skipIf(!ledgerRpc)('本人交易账户：正式 HTTP → 隔离 Postgre
       if (role === 'service_role') continue
       for (const [name, params] of [
         ['ledger_accounts_list', { p_owner: owner }],
-        ['ledger_account_create', { p_owner: owner, p_input: { requestId: crypto.randomUUID(), name: '非法', balanceCents: 0 } }],
-        ['ledger_account_update', { p_owner: owner, p_id: accountId, p_input: { requestId: crypto.randomUUID(), name: '非法' } }],
+        ['ledger_account_create', { p_owner: owner, p_input: { requestId: crypto.randomUUID(), name: '非法', balanceCents: 0 }, p_version: null }],
+        ['ledger_account_update', { p_owner: owner, p_id: accountId, p_input: { requestId: crypto.randomUUID(), name: '非法' }, p_version: null }],
       ] as const) expect([401, 403, 404]).toContain((await direct(role, `/rpc/${name}`, params)).status)
     }
     expect(await read(owner)).toMatchObject({ version: 1, accounts: [{ name: '零钱' }] })

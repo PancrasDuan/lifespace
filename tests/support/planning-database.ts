@@ -50,6 +50,12 @@ export function planningDatabase(email = 'lifecycle@example.invalid') {
     const target = new URL(localPlanningRpc!)
     if (target.hostname !== '127.0.0.1' || target.protocol !== 'http:' || target.username || target.password) throw new Error('仅允许独立本机 RPC 验收')
     if (!previousFetch) throw new Error('隔离运行环境尚未安装')
+    // Execute the real current Worker action, then move only its synthetic
+    // dates via the local fixture RPC. No test-only business formula.
+    const today = (await read(owner)).today
+    const actual = value.command.type === 'createTask' ? { ...value, command: { ...value.command, plannedOn: today } } : value
+    const created = await write(owner, actual)
+    assert.equal(created.status, 200, await created.clone().text())
     const response = await previousFetch(new URL('/rpc/adventure_test_history_seed', target), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_owner: owner, p_request_id: value.requestId, p_expected_version: value.expectedVersion, p_command: value.command, p_occurred_on: occurredOn }),

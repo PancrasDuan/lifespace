@@ -143,7 +143,7 @@ for (const width of [1440, 390]) test(`${width}px 空选可独立拒绝；客户
 
 for (const width of [1440, 390]) test(`${width}px 授权管理以权限、时间和状态区分记录并确认撤销`, async ({ page }) => {
   await page.setViewportSize({ width, height: 844 })
-  const grant = { id: '00000000-0000-4000-8000-000000000002', clientId: 'https://client.example.invalid/metadata.json', clientName: 'Codex', scopes: mcpScopes, createdAt: '2026-11-14T00:00:00Z', expiresAt: '2099-01-01T00:00:00Z', revokedAt: null }
+  const grant = { id: '00000000-0000-4000-8000-000000000002', clientId: 'https://client.example.invalid/metadata.json', clientName: 'Codex', scopes: mcpScopes, scopeState: 'recognized', createdAt: '2026-11-14T00:00:00Z', expiresAt: '2099-01-01T00:00:00Z', revokedAt: null }
   const second = { ...grant, scopes: mcpScopes.slice(0, 4), id: '00000000-0000-4000-8000-000000000003', clientName: '另一个 MCP 客户端', createdAt: '2026-11-14T00:10:00Z' }
   await page.route('**/api/oauth/grants', route => route.fulfill({ json: { grants: [grant, second], nextCursor: null } }))
   let revoked = ''
@@ -156,6 +156,8 @@ for (const width of [1440, 390]) test(`${width}px 授权管理以权限、时间
   await expect(panel).not.toContainText('client.example.invalid')
   await expect(panel.locator('a')).toHaveCount(0)
   const records = page.locator('.mcp-grants > li')
+  await expect(records.nth(0)).toContainText('已授权')
+  await expect(records.nth(1)).toContainText('已授权')
   for (const label of ['读取人生冒险', '新建与编辑人生冒险', '登记人生冒险完成']) {
     await expect(records.nth(0)).toContainText(label)
     await expect(records.nth(1)).not.toContainText(label)
@@ -188,7 +190,7 @@ test('授权管理空状态、加载失败和撤销失败均可恢复', async ({
   failed = false
   await page.getByRole('button', { name: '刷新授权' }).click()
   await expect(page.getByText('暂无客户端授权', { exact: true })).toBeVisible()
-  await page.route('**/api/oauth/grants', route => route.fulfill({ json: { grants: [{ id: '00000000-0000-4000-8000-000000000002', clientId: 'client-test', clientName: 'Codex', scopes: [mcpScopes[0]], createdAt: '2026-11-14T00:00:00Z', expiresAt: '2099-01-01T00:00:00Z', revokedAt: null }], nextCursor: null } }))
+  await page.route('**/api/oauth/grants', route => route.fulfill({ json: { grants: [{ id: '00000000-0000-4000-8000-000000000002', clientId: 'client-test', clientName: 'Codex', scopes: [mcpScopes[0]], scopeState: 'recognized', createdAt: '2026-11-14T00:00:00Z', expiresAt: '2099-01-01T00:00:00Z', revokedAt: null }], nextCursor: null } }))
   let revokeFails = true
   await page.route('**/api/oauth/grants/revoke', route => route.fulfill(revokeFails ? { status: 503, json: {} } : { json: { revoked: true } }))
   await page.reload()
@@ -200,6 +202,37 @@ test('授权管理空状态、加载失败和撤销失败均可恢复', async ({
   await page.getByRole('button', { name: '确认撤销' }).click()
   await expect(page.getByRole('status')).toBeFocused()
   await expect(page.getByRole('status')).toContainText('授权已撤销')
+})
+
+for (const width of [1440, 390]) test(`${width}px 异常历史独立展示、保守状态、仍可撤销`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 })
+  const grant = { id: '00000000-0000-4000-8000-000000000002', clientId: 'synthetic-client', clientName: 'Synthetic', scopes: [mcpScopes[0]], scopeState: 'recognized', createdAt: '2026-11-14T00:00:00Z', expiresAt: '2099-01-01T00:00:00Z', revokedAt: null }
+  const unsupported = { ...grant, id: '00000000-0000-4000-8000-000000000003', scopes: [mcpScopes[0], 'synthetic:scope'], scopeState: 'unsupported' }
+  const missingState = { ...grant, id: '00000000-0000-4000-8000-000000000004', scopeState: undefined }
+  const expired = { ...unsupported, id: '00000000-0000-4000-8000-000000000005', expiresAt: '2026-01-01T00:00:00Z' }
+  await page.route('**/api/oauth/grants', route => route.fulfill({ json: { grants: [grant, unsupported, missingState, expired], nextCursor: null } }))
+  let revoked = ''
+  await page.route('**/api/oauth/grants/revoke', route => {
+    revoked = route.request().postDataJSON().id
+    return route.fulfill({ json: { revoked: true } })
+  })
+  await page.goto('/oauth/grants')
+  const records = page.locator('.mcp-grants > li')
+  await expect(records).toHaveCount(4)
+  await expect(records.nth(0)).toContainText('已授权')
+  await expect(records.nth(1)).toContainText('暂不可用')
+  await expect(records.nth(1)).toContainText('包含当前版本不支持或异常的权限')
+  await expect(records.nth(2)).toContainText('待核对')
+  await expect(records.nth(2)).toContainText('请刷新页面核对')
+  await expect(records.nth(3)).toContainText('已到期')
+  await expect(records.nth(3).getByRole('button', { name: /^撤销授权/ })).toHaveCount(0)
+  await expect(records.nth(1)).not.toContainText('synthetic:scope')
+  await records.nth(1).getByRole('button', { name: /^撤销授权/ }).click()
+  await expect(page.getByRole('button', { name: '确认撤销' })).toBeFocused()
+  await page.getByRole('button', { name: '确认撤销' }).click()
+  await expect(records.nth(1)).toContainText('已撤销')
+  expect(revoked).toBe(unsupported.id)
+  await expect(records.nth(0)).toContainText('已授权')
 })
 
 for (const decision of ['授权所选权限', '拒绝授权']) test(`手机异步${decision}失败后聚焦可见错误并允许重新操作`, async ({ page }) => {

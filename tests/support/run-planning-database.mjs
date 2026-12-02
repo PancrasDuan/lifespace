@@ -135,8 +135,15 @@ try {
   const port = await freePort()
   await run(binary('initdb'), ['-D', work, '-U', 'postgres', '-A', 'trust', '--no-locale', '--encoding=UTF8'], { quiet: true, interruptible: false })
   await run(binary('pg_ctl'), ['-D', work, '-l', join(work, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${port} -c unix_socket_directories=''`, '-w', '-t', '15', 'start'], { quiet: true, interruptible: false })
-  client = new pg.Client({ host: '127.0.0.1', port, user: 'postgres', database: 'postgres', password: '', ssl: false, connectionTimeoutMillis: 5000 })
+  const databaseConfig = { host: '127.0.0.1', port, user: 'postgres', database: 'postgres', password: '', ssl: false, connectionTimeoutMillis: 5000 }
+  client = new pg.Client(databaseConfig)
   await client.connect()
+  const reconnect = async () => {
+    await client.end()
+    client = new pg.Client(databaseConfig)
+    await client.connect()
+    return client
+  }
   const sql = input => { cancellation.signal.throwIfAborted(); return client.query(input) }
   if (ledgerOnly) {
     const version = (await sql('show server_version')).rows[0].server_version
@@ -151,6 +158,14 @@ try {
     : legacyRegression ? [...legacySchema, ...legacyChecks]
     : ['db/adventure/create-planning.sql', 'db/adventure/list-tasks.sql', 'tests/database/adventure-goal-model-transaction.sql']
   for (const path of setup) await sql(await readFile(join(root, path), 'utf8'))
+  if (ledgerOnly) {
+    const { seedLedgerBoundaryHistory, verifyLedgerParameterBoundary, verifyLedgerActionBoundary } = await import('../database/ledger-boundary.mjs')
+    const history = await seedLedgerBoundaryHistory(client)
+    await sql(await readFile(join(root, 'db/ledger/migrations/20261202000100_ledger_parameter_boundary.sql'), 'utf8'))
+    await verifyLedgerParameterBoundary(client)
+    await sql(await readFile(join(root, 'db/ledger/migrations/20261202000200_ledger_action_boundary.sql'), 'utf8'))
+    await verifyLedgerActionBoundary(client, history)
+  }
   if (ledgerOnly) {
     // Re-run the forward migration after adding unrelated CHECKs that mention an
     // old scope string on both the scopes column and another column. The
@@ -172,6 +187,7 @@ try {
   }
   if (ledgerOnly) await (await import('../database/adventure-mcp-scopes.mjs')).verifyAdventureMcpScopes(client, await readFile(join(root, 'db/agent/migrations/20261201000000_mcp_adventure_scopes.sql'), 'utf8'))
   if (ledgerOnly) await verifyAgentBindingsRetirement(client, await readFile(join(root, 'db/agent/migrations/20261115151152_retire_legacy_agent_bindings.sql'), 'utf8'))
+  if (ledgerOnly) await (await import('../database/mcp-scope-structure.mjs')).verifyMcpScopeStructure(client, await readFile(join(root, 'db/agent/migrations/20261202000000_mcp_scope_structure.sql'), 'utf8'))
   if (goalModel) await sql(await readFile(join(root, 'tests/database/adventure-future-completion.sql'), 'utf8'))
   if (legacyRegression) console.log(`通过：旧五表 SQL 回归（${legacyChecks.length} 个脚本）`)
   let migratedFixture
@@ -295,6 +311,29 @@ try {
     // tests below use the current Worker and must use its coordinated schema.
     for (const path of ['db/adventure/migrations/20261115082114_recurring_tasks.sql', 'db/adventure/migrations/20261130090000_adventure_write_actions.sql'])
       await sql(await readFile(join(root, path), 'utf8'))
+    const textPolicy = await readFile(join(root, 'db/adventure/migrations/20261202010000_adventure_text_policy.sql'), 'utf8')
+    if (goalModel) {
+      const { default: assert } = await import('node:assert/strict')
+      const command = async (c, owner, id, version, {type, ...payload}) => {
+        const names = {createGoal:'create_goal',createTask:'create_task',completeTask:'complete_task',createRecurringTask:'create_recurring_task',recordRecurringCompletion:'record_recurring_completion',achieveGoal:'achieve_goal'}
+        if (!Object.hasOwn(names,type)) throw new Error('Unknown policy test action')
+        return (await c.query(`select public.adventure_${names[type]}($1,$2,$3,$4) r`, [owner,id,version,payload])).rows[0].r
+      }
+      const today = (await sql("select (clock_timestamp() at time zone 'Asia/Shanghai')::date::text today")).rows[0].today
+      const facts = async c => (await c.query(`select jsonb_build_object(
+        'accounts',(select jsonb_agg(to_jsonb(t) order by owner_id) from public.adventure_accounts t),
+        'goals',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_goals t),
+        'tasks',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_tasks t),
+        'events',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_events t),
+        'recurring',(select jsonb_agg(to_jsonb(t) order by id) from public.adventure_recurring_tasks t)) r`)).rows[0].r
+      await (await import('../database/adventure-text-policy.mjs')).verifyTextPolicy({client, migration:textPolicy, command, today, assert, facts, reconnect})
+      await (await import('../database/adventure-growth-boundary.mjs')).verifyGrowthBoundary({client,
+        migration:await readFile(join(root,'db/adventure/migrations/20261202020000_adventure_worker_decisions.sql'),'utf8'), command,today,assert,facts})
+    } else {
+      await sql(textPolicy)
+      await reconnect()
+      await sql(await readFile(join(root,'db/adventure/migrations/20261202020000_adventure_worker_decisions.sql'),'utf8'))
+    }
   }
   if (goalModel) await sql(await readFile(join(root, 'tests/database/adventure-goal-model-history-seed.sql'), 'utf8'))
   if (ledgerOnly) await sql(`insert into auth.users (id) values ('00000000-0000-4000-8000-000000000007'),
@@ -375,7 +414,7 @@ try {
   const refundScaleOwner = scaleOwner ? await seedLedgerRefundScale(client, process.env.LEDGER_REFUND_SCALE_INDEX_REPORT || join(root, '.cache/ledger-refund-scale-index.json')) : undefined
   const env = { ...cleanEnv, GOAL_REPLAY_FIXTURE: goalReplayFixture, ADVENTURE_LOCAL_RPC_URL: url, ...(migratedFixture ? { ADVENTURE_MIGRATED_FIXTURE: migratedFixture } : {}), LEDGER_LOCAL_RPC_URL: url, LEDGER_LOCAL_JWT_SECRET: ledgerJwtSecret, ...(scaleOwner ? { LEDGER_SCALE_OWNER: scaleOwner, LEDGER_REFUND_SCALE_OWNER: refundScaleOwner } : {}), PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || '.cache/playwright' }
   const apiArgs = process.argv.includes('--api') ? process.argv.slice(process.argv.indexOf('--api') + 1, process.argv.includes('--browser') ? process.argv.indexOf('--browser') : undefined) : goalsOnly ? ['tests/api/adventure-goals-database.test.ts'] : legacyModel ? ['tests/api/adventure-migrated-task-database.test.ts'] : goalModel ? [
-    'tests/api/adventure-category-database.test.ts', 'tests/api/adventure-task-edit-database.test.ts',
+    'tests/api/adventure-category-database.test.ts', 'tests/api/adventure-boundary-database.test.ts', 'tests/api/adventure-task-edit-database.test.ts',
     'tests/api/adventure-task-delete-database.test.ts', 'tests/api/adventure-actions-database.test.ts',
     'tests/api/adventure-overdue-database.test.ts', 'tests/api/adventure-date-list-database.test.ts', 'tests/api/adventure-future-completion-database.test.ts',
     'tests/api/adventure-lifecycle-database.test.ts', 'tests/api/adventure-reschedule-database.test.ts',

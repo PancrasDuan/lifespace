@@ -5,11 +5,11 @@ import { localPlanningRpc, planningDatabaseBrowser } from '../support/planning-d
 const database = planningDatabaseBrowser()
 
 // Use actual clicks and native date-segment keys; only the initial date is filled.
-async function exerciseDatePicker(page: Page, form: Locator, originalDate: string) {
-  const date = form.getByLabel('执行日期', { exact: true })
+async function exerciseDatePicker(page: Page, form: Locator, originalDate: string, label: '计划日期' | '执行日期') {
+  const date = form.getByLabel(label, { exact: true })
   const bar = form.locator('.task-date-field .lp-time-control')
-  const picker = page.getByRole('dialog', { name: '选择执行日期', exact: true })
-  const icon = form.getByRole('button', { name: '选择执行日期', exact: true }).locator('svg')
+  const picker = page.getByRole('dialog', { name: `选择${label}`, exact: true })
+  const icon = form.getByRole('button', { name: `选择${label}`, exact: true }).locator('svg')
   await expect(date).toHaveValue(originalDate)
 
   // Click the empty horizontal area between the input and the calendar icon.
@@ -68,15 +68,16 @@ test.describe('任务日期控件的真实点击、分段键盘与保存', () =>
     const before = await database.snapshot()
     await page.goto('/adventure')
     await page.getByRole('button', { name: '新建行动', exact: true }).click()
+    await page.getByRole('button', { name: '一次性任务', exact: true }).click()
     const form = page.getByRole('dialog').filter({ has: page.getByLabel('任务名称', { exact: true }) })
-    await exerciseDatePicker(page, form, today)
+    await exerciseDatePicker(page, form, today, '计划日期')
     await form.getByRole('button', { name: '取消', exact: true }).click()
     expect(await database.snapshot()).toEqual(before)
 
     const task = page.getByRole('article', { name: '任务：日期交互任务', exact: true })
     await task.getByRole('button', { name: '任务详情：日期交互任务', exact: true }).click()
     await task.getByRole('button', { name: '编辑任务', exact: true }).click()
-    await exerciseDatePicker(page, form, today)
+    await exerciseDatePicker(page, form, today, '执行日期')
     await form.getByRole('button', { name: '保存任务', exact: true }).click()
     await expect(form).toBeHidden()
     expect((await database.snapshot('?taskRange=future')).tasks.find(item => item.id === taskId)).toMatchObject({ title: '日期交互任务', description: '保留内容', plannedOn: '2099-06-19', status: 'pending' })

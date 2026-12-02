@@ -63,6 +63,8 @@ Wrangler 的 `run_worker_first` 包含 `/api/*`、`/.well-known/*`、`/oauth/*`�
 
 #249 再将 CHECK 上限扩为 7 项，须先应用 [20261201000000_mcp_adventure_scopes.sql](../db/agent/migrations/20261201000000_mcp_adventure_scopes.sql)。原四账单权限及默认请求 `ledger:accounts:read` 不变；三项 Adventure 权限独立、不会隐式互相增权。旧 Worker 对含新 scope 的历史记录（即使已撤销）也不能严格解析，产生新授权后不得直接降级；按 [#249 发布计划](adventure/mcp-phase1.md#迁移与发布门禁待授权)处理。生产迁移、停流和合并发布另行授权。
 
+**#254 后续治理（本地实现，尚未发布）：** [ADR 0025](adr/0025-mcp-scope-authority.md) 与 [专项方案](mcp-oauth-scope-governance.md) 在不增加实际权限的前提下，将业务 scope 合法性集中到 Worker；[新迁移](../db/agent/migrations/20261202000000_mcp_scope_structure.sql) 仅把七项枚举 CHECK 替换为稳定结构预算。随 #251 统一停流切换：获准停止全部相关入口、排空、备份恢复及基线核对后，按顺序执行迁移，再部署并核验新 Worker，恢复门禁通过后才开放入口。不允许混合版本运行。后续新增名称必须执行全存量碰撞检查及明确同意门禁，不再为普通名称修改 SQL。管理页能识别及撤销本人的结构合规但当前版本不支持的历史，异常连接不能续期或执行工具；不通过删除、修整或默认启用历史来恢复权限。
+
 ## 撤销和故障边界
 
 `agent_oauth_grant_revoke` 在 PostgreSQL 主库提交 `revoked_at` 后返回。每次 MCP 授权解析和 code/refresh 兑换都重新调用主库 RPC，不缓存、不走只读副本；后续开始的检查返回无效授权，即使另一区域的 KV 仍保留旧令牌。code 兑换还在同一数据库更新中原子认领使用标记，阻止跨地区旧 KV code 重放。数据库或 Supabase Auth 管理服务不可用返回 503，拒绝访问；未知/禁用/删除用户、未验证邮箱和白名单撤销继续拒绝。

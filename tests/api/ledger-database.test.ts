@@ -37,7 +37,7 @@ describe.skipIf(!ledgerRpc)('账单正式 HTTP 与隔离 PostgreSQL/PostgREST �
       for (const [name, params] of [
         ['ledger_list', { p_owner: owner, p_page: 1 }],
         ['ledger_detail', { p_owner: owner, p_id: crypto.randomUUID(), p_refund_page: 2, p_version: 2 }],
-        ['ledger_create', { p_owner: owner, p_input: await ordinaryEntry(owner) }],
+        ['ledger_create', { p_owner: owner, p_input: await ordinaryEntry(owner), p_version: null }],
       ] as const) expect([401, 403, 404]).toContain((await direct(role, `/rpc/${name}`, params)).status)
     }
     expect(await read(owner)).toMatchObject({ total: 1, version: 2 })
@@ -92,6 +92,87 @@ describe.skipIf(!ledgerRpc)('账单正式 HTTP 与隔离 PostgreSQL/PostgREST �
     expect(detail.entry).toMatchObject({ amountCents: -99999999999, accountName: '😀'.repeat(50), note: '中😀'.repeat(250), occurredAt: '2026-01-02T03:04:05.000Z', parentEntryId: null, status: 'completed' })
     await write(owner, await ordinaryEntry(owner, { direction: 'income', amountCents: 99999999999, categoryCode: 'salary' }))
     expect(await read(owner)).toMatchObject({ total: 2, version: 4 })
+  })
+  it('历史分类读取与退款继承独立于普通新建词表，旧命令回执仍可重放', async () => {
+    const owner = crypto.randomUUID()
+    // This disposable service fixture represents a legitimate historical
+    // ordinary category no longer listed by the current Worker policy.
+    const input = await ordinaryEntry(owner, { categoryCode: 'synthetic_future_category', amountCents: -100 })
+    const fixture = (version: number | null) => fetch(new URL('/rpc/ledger_create', ledgerRpc!), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_owner: owner, p_input: input, p_version: version }),
+    })
+    const prepared = await fixture(null)
+    expect(prepared.status).toBe(200)
+    expect(await read(owner)).toMatchObject({ total: 0, version: 1 })
+    const committed = await fixture((await prepared.json() as { version: number }).version)
+    expect(committed.status).toBe(200)
+    const original = ledgerReceiptSchema.parse(await committed.json())
+    expect((await read(owner)).items[0]).toMatchObject({ categoryCode: input.categoryCode, amountCents: -100 })
+    const disallowed = await ledgerRequest(owner, '/api/ledger/entries', { ...input, requestId: crypto.randomUUID() })
+    expect(disallowed.status).toBe(400)
+    expect(await disallowed.json()).toMatchObject({ error: { code: 'INVALID_ENTRY' } })
+    expect(await write(owner, input)).toEqual(original)
+    const refund = await ledgerRequest(owner, `/api/ledger/entries/${original.entryId}/refunds`, {
+      requestId: crypto.randomUUID(), amountCents: 50, occurredAt: input.occurredAt, note: '',
+    })
+    expect(refund.status).toBe(200)
+    const child = ledgerReceiptSchema.parse(await refund.json())
+    const detail = ledgerDetailSchema.parse(await (await ledgerRequest(owner, `/api/ledger/entries/${child.entryId}`)).json())
+    expect(detail.entry).toMatchObject({ categoryCode: input.categoryCode, parentEntryId: original.entryId })
+    expect(await read(owner)).toMatchObject({ total: 2, version: 3 })
+  })
+  it('提交前余额被正常修正时拒绝过期决策、重读并按新余额判定', async () => {
+    const owner = crypto.randomUUID(), accountId = await ledgerTestAccount(owner)
+    const input = await ordinaryEntry(owner, { accountId, direction: 'income', categoryCode: 'salary', amountCents: 100 })
+    const ledgerFetch = globalThis.fetch
+    let prepares = 0, commits = 0
+    globalThis.fetch = async (url, init) => {
+      if (String(url).endsWith('/rpc/ledger_create')) {
+        const params = JSON.parse(String(init?.body))
+        if (params.p_version === null) prepares++
+        else if (++commits === 1) {
+          const correction = await ledgerRequest(owner, `/api/ledger/accounts/${accountId}`, {
+            requestId: crypto.randomUUID(), balanceCents: 99_999_999_999, expectedBalanceCents: 0,
+          }, 'PATCH')
+          expect(correction.status).toBe(200)
+        }
+      }
+      return ledgerFetch(url, init)
+    }
+    try {
+      const denied = await ledgerRequest(owner, '/api/ledger/entries', input)
+      expect(denied.status).toBe(409)
+      expect(await denied.json()).toMatchObject({ error: { code: 'BALANCE_LIMIT' } })
+    } finally { globalThis.fetch = ledgerFetch }
+    expect([prepares, commits]).toEqual([2, 1])
+    expect(await read(owner)).toMatchObject({ total: 0, version: 2 })
+  })
+  it('已提交但丢失回执不在 Worker 内自动重写', async () => {
+    const owner = crypto.randomUUID(), input = await ordinaryEntry(owner, { amountCents: -100 })
+    const ledgerFetch = globalThis.fetch
+    let prepares = 0, commits = 0
+    globalThis.fetch = async (url, init) => {
+      const response = await ledgerFetch(url, init)
+      if (String(url).endsWith('/rpc/ledger_create')) {
+        const params = JSON.parse(String(init?.body))
+        if (params.p_version === null) prepares++
+        else {
+          commits++
+          expect(response.ok).toBe(true)
+          return Response.json({ message: 'LEDGER_VERSION_CHANGED', code: 'P0001' }, { status: 503 })
+        }
+      }
+      return response
+    }
+    try {
+      expect((await ledgerRequest(owner, '/api/ledger/entries', input)).status).toBe(503)
+    } finally { globalThis.fetch = ledgerFetch }
+    expect([prepares, commits]).toEqual([1, 1])
+    const committed = await read(owner)
+    expect(committed).toMatchObject({ version: 2, total: 1 })
+    expect(await write(owner, input)).toEqual({ entryId: committed.items[0].id, version: 2, deleted: false })
+    expect(await read(owner)).toEqual(committed)
   })
   it('trim 只移除 Unicode 空白，保留账户和备注两端的普通字母 v', async () => {
     const owner = crypto.randomUUID()

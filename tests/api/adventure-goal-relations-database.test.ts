@@ -71,7 +71,7 @@ describe.skipIf(!localPlanningRpc)('关系卡片 Worker HTTP 与隔离数据库'
     const version = (await db.read(owner)).version
     const command = { type: 'migrateTask', id: task, destination: target }
     const fixture = await nativeFetch(new URL('/rpc/adventure_test_move_completed', localPlanningRpc!), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_owner: owner, p_task: task, p_goal: target, p_request_id: requestId }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ p_owner: owner, p_task: task, p_goal: target, p_request_id: requestId, p_growth: (await db.read(owner)).growth }),
     })
     expect(fixture.status).toBe(200)
     const receipt = planningReceiptSchema.parse(await fixture.json())

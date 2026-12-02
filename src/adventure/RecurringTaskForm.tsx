@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ListTodo, LockKeyhole, Repeat2 } from 'lucide-react'
 import { useVerifiedIdentity } from '../auth/identity'
+import { descriptionLimit } from '../shared/adventure-planning'
 import type { PlanningPage } from '../shared/adventure-planning'
 import type { PlanningActions } from '../shared/adventure-actions'
 import type { RecurringParent } from '../shared/adventure-recurring'
@@ -58,7 +59,7 @@ export function RecurringTaskForm({ parent, workspace, blocked, action, close, r
   return <form onSubmit={event => { void submit(event) }}><fieldset disabled={disabled}>
     {parent ? <div className="recurring-fixed-kind"><Repeat2 size={16} aria-hidden="true"/>周期任务</div> : <div className="recurring-editor-type" role="group" aria-label="任务类型">{(['once', 'recurring'] as const).map(value => <button key={value} type="button" aria-pressed={kind === value} onClick={() => setKind(value)}>{value === 'once' ? <ListTodo size={16} aria-hidden="true"/> : <Repeat2 size={16} aria-hidden="true"/>}{value === 'once' ? '一次性任务' : '周期任务'}</button>)}</div>}
     <label>任务名称<input autoFocus data-initial-focus="" required pattern=".*\S.*" maxLength={workspace.limits.name} autoComplete="off" value={title} onChange={event => setTitle(event.target.value)} placeholder="例如：刷 LeetCode"/></label>
-    <label>任务说明<textarea rows={2} maxLength={4000} value={description} onChange={event => setDescription(event.target.value)}/></label>
+    <label>任务说明<textarea rows={2} maxLength={descriptionLimit} value={description} onChange={event => setDescription(event.target.value)}/></label>
     {kind === 'recurring' && <div className="recurring-form-pair">{parent ? <div className="recurring-fixed-field"><span>周期</span><div><span>{periodLabels[parent.periodType]}</span><LockKeyhole size={14} role="img" aria-label="周期不可修改"/></div></div>
       : <label>周期<select aria-label="周期" value={periodType} onChange={event => setPeriodType(event.target.value as PeriodType)}>{Object.entries(periodLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
       <label>每期次数<input required type="number" min={1} max={Number.MAX_SAFE_INTEGER} step={1} value={required} onChange={event => setRequired(event.target.value)}/></label></div>}

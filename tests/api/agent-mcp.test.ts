@@ -11,6 +11,7 @@ const entry = {
 }
 const page = { items: [entry], total: 1, page: 1, pageSize: 30, version: 4 }
 const detail = { entry, parentEntry: null, transferEntry: null, refunds: [], refundCount: 0, refundedCents: 0, refundPage: 1, refundPageSize: 30, version: 4 }
+const createFacts = { version: 4, balanceCents: 0 }
 let fixture: ReturnType<typeof oauthFixture>
 let accessToken: string
 let oauthFetch: typeof fetch
@@ -83,16 +84,21 @@ test('账户查询返回本人完整账户数据，包括余额', async () => {
 
 test('普通流水创建沿用现有用户、请求编号和账单校验', async () => {
   const entry = { requestId: '00000000-0000-4000-8000-000000000007', direction: 'expense', amountCents: -3500, occurredAt: '2026-01-02T03:04:05Z', accountId: '00000000-0000-4000-8000-000000000004', categoryCode: 'dining', note: '午饭' }
+  const phases: (number | null)[] = []
   upstream((url, init) => {
     if (!url.endsWith('/rpc/ledger_create')) return undefined
     const body = JSON.parse(String(init?.body))
-    return body.p_owner === owner && JSON.stringify(body.p_input) === JSON.stringify(entry)
-      ? Response.json({ entryId: '00000000-0000-4000-8000-000000000008', version: 4, deleted: false })
-      : Response.json({ message: 'ACCOUNT_NOT_FOUND' }, { status: 403 })
+    expect(body.p_owner).toBe(owner)
+    expect(body.p_input).toEqual(entry)
+    phases.push(body.p_version)
+    if (body.p_version === null) return Response.json(createFacts)
+    expect(body.p_version).toBe(createFacts.version)
+    return Response.json({ entryId: '00000000-0000-4000-8000-000000000008', version: 5, deleted: false })
   })
   const response = await request({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'create_ledger_entry', arguments: entry } })
   expect(response.status).toBe(200)
-  expect(await response.json()).toMatchObject({ id: 3, result: { structuredContent: { entryId: '00000000-0000-4000-8000-000000000008', version: 4, deleted: false } } })
+  expect(await response.json()).toMatchObject({ id: 3, result: { structuredContent: { entryId: '00000000-0000-4000-8000-000000000008', version: 5, deleted: false } } })
+  expect(phases).toEqual([null, 4])
 })
 
 test('初始化完成通知返回 202 空响应', async () => {
@@ -161,7 +167,9 @@ test('tools/call 的 arguments 显式为 null 时返回协议参数错误', asyn
 })
 
 test('创建结果未知时通过 MCP 提示沿用原编号和参数重试', async () => {
-  upstream(url => url.endsWith('/rpc/ledger_create') ? new Response(null, { status: 503 }) : undefined)
+  upstream((url, init) => url.endsWith('/rpc/ledger_create')
+    ? JSON.parse(String(init?.body)).p_version === null ? Response.json(createFacts) : new Response(null, { status: 503 })
+    : undefined)
   const entry = { requestId: '00000000-0000-4000-8000-000000000007', direction: 'expense', amountCents: -3500, occurredAt: '2026-01-02T03:04:05Z', accountId: '00000000-0000-4000-8000-000000000004', categoryCode: 'dining', note: '午饭' }
   const response = await request({ jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'create_ledger_entry', arguments: entry } })
   expect(response.status).toBe(200)
@@ -331,22 +339,32 @@ test('初始化缺少客户端信息时返回参数错误', async () => {
 })
 
 const refund = { id: '00000000-0000-4000-8000-000000000008', requestId: '00000000-0000-4000-8000-000000000009', amountCents: 500, occurredAt: '2026-01-02T03:04:05Z', note: '  退货  ' }
+const refundFacts = { version: 4, parent: { ...entry, id: refund.id }, balanceCents: -3500, refundedCents: 0 }
+const missingRefundFacts = { version: 4, parent: null, balanceCents: null, refundedCents: 0 }
 const refundCall = (args: unknown = refund) => request({ jsonrpc: '2.0', id: 'refund', method: 'tools/call', params: { name: 'create_ledger_refund', arguments: args } })
 
 test('退款允许 trim 后恰好 500 个 Unicode 码点，发现契约不误限原始长度', async () => {
   const note = '😀'.repeat(500)
   upstream((url, init) => {
     if (!url.endsWith('/rpc/ledger_refund')) return undefined
-    expect(JSON.parse(String(init?.body)).p_input.note).toBe(note)
+    const body = JSON.parse(String(init?.body))
+    expect(body.p_input.note).toBe(note)
+    if (body.p_version === null) return Response.json(refundFacts)
+    expect(body.p_version).toBe(refundFacts.version)
     return Response.json({ entryId: refund.requestId, version: 5, deleted: false })
   })
   expect(await (await refundCall({ ...refund, note: '  ' + note + '  ' })).json()).toMatchObject({ result: { structuredContent: { entryId: refund.requestId } } })
 })
 
 test('退款复用账单服务，可信 owner 和父标识单独注入，不接收继承字段', async () => {
+  const phases: (number | null)[] = []
   upstream((url, init) => {
     if (!url.endsWith('/rpc/ledger_refund')) return undefined
-    expect(JSON.parse(String(init?.body))).toEqual({ p_owner: owner, p_parent: refund.id, p_input: { requestId: refund.requestId, amountCents: 500, occurredAt: refund.occurredAt, note: '退货' } })
+    const body = JSON.parse(String(init?.body))
+    expect(body).toEqual({ p_owner: owner, p_parent: refund.id, p_input: { requestId: refund.requestId, amountCents: 500, occurredAt: refund.occurredAt, note: '退货' }, p_version: body.p_version })
+    phases.push(body.p_version)
+    if (body.p_version === null) return Response.json(refundFacts)
+    expect(body.p_version).toBe(refundFacts.version)
     return Response.json({ entryId: refund.requestId, version: 5, deleted: false })
   })
   const response = await refundCall()
@@ -357,12 +375,13 @@ test('退款复用账单服务，可信 owner 和父标识单独注入，不接�
   expect(rest.status).toBe(200)
   expect(body.result.structuredContent).toEqual(await rest.json())
   expect(JSON.parse(body.result.content[0].text)).toEqual(body.result.structuredContent)
+  expect(phases).toEqual([null, 4, null, 4])
 })
 
 test.each([
   { requestId: 'invalid' }, { amountCents: 0 }, { amountCents: -1 }, { amountCents: 0.1 },
-  { amountCents: 100_000_000_000 }, { occurredAt: '2026-01-02T03:04:05.001Z' },
-  { occurredAt: '2026-02-30T00:00:00Z' }, { note: '😀'.repeat(501) }, { note: undefined },
+  { occurredAt: '2026-01-02T03:04:05.001Z' },
+  { occurredAt: '2026-02-30T00:00:00Z' }, { note: undefined },
   { ownerId: owner }, { accountId: owner }, { categoryCode: 'dining' }, { direction: 'income' },
 ])('退款拒绝非法或越权字段 %j，未调用业务数据库', async change => {
   let writes = 0
@@ -375,23 +394,64 @@ test.each([
   expect(writes).toBe(0)
 })
 
-test('退款拒绝未来时间，未调用业务数据库', async () => {
-  upstream()
-  expect(await (await refundCall({ ...refund, occurredAt: '2999-01-01T00:00:00Z' })).json()).toMatchObject({ result: { isError: true, structuredContent: { error: { code: 'FUTURE_TIME' } } } })
+test.each([
+  [{ amountCents: 100_000_000_000 }, 'INVALID_ENTRY'],
+  [{ note: '😀'.repeat(501) }, 'INVALID_ENTRY'],
+  [{ occurredAt: '2999-01-01T00:00:00Z' }, 'FUTURE_TIME'],
+] as const)('退款当前产品规则拒绝 %j，只读取历史回执而不提交', async (change, code) => {
+  const phases: (number | null)[] = []
+  upstream((url, init) => {
+    if (!url.endsWith('/rpc/ledger_refund')) return undefined
+    const { p_version } = JSON.parse(String(init?.body))
+    phases.push(p_version)
+    expect(p_version).toBeNull()
+    return Response.json(missingRefundFacts)
+  })
+  const args = { ...refund, ...change }
+  const mcp = await (await refundCall(args)).json() as { result: { structuredContent: object } }
+  expect(mcp.result).toMatchObject({ isError: true, structuredContent: { error: { code } } })
+  const rest = await restRefund(args)
+  expect(rest.status).toBe(400)
+  expect(mcp.result.structuredContent).toEqual(await rest.json())
+  expect(phases).toEqual([null, null])
 })
 
 test.each(['NOT_FOUND', 'REFUND_PARENT_INVALID', 'REFUND_LIMIT', 'REFUND_TIME', 'BALANCE_LIMIT', 'REQUEST_ID_REUSED'] as const)('退款业务错误 %s 沿用稳定 MCP 映射', async code => {
-  upstream(url => url.endsWith('/rpc/ledger_refund') ? Response.json({ message: code, details: 'private upstream details' }, { status: 400 }) : undefined)
+  const facts = {
+    NOT_FOUND: missingRefundFacts,
+    REFUND_PARENT_INVALID: { ...refundFacts, parent: { ...refundFacts.parent, direction: 'income', amountCents: 3500 } },
+    REFUND_LIMIT: { ...refundFacts, refundedCents: 3200 },
+    REFUND_TIME: { ...refundFacts, parent: { ...refundFacts.parent, occurredAt: '2026-01-03T00:00:00.000Z' } },
+    BALANCE_LIMIT: { ...refundFacts, balanceCents: 99_999_999_999 },
+  }
+  const phases: (number | null)[] = []
+  upstream((url, init) => {
+    if (!url.endsWith('/rpc/ledger_refund')) return undefined
+    const { p_version } = JSON.parse(String(init?.body))
+    phases.push(p_version)
+    expect(p_version).toBeNull()
+    // A reused request ID is the persistence layer's historical-fact decision.
+    // Refund eligibility is decided by Worker from a trusted fact response.
+    return code === 'REQUEST_ID_REUSED'
+      ? Response.json({ message: code, details: 'private upstream details' }, { status: 400 })
+      : Response.json(facts[code])
+  })
   const body = await (await refundCall()).json()
   expect(body).toMatchObject({ result: { isError: true, structuredContent: { error: { code } } } })
   const rest = await restRefund(refund)
   expect((body as { result: { structuredContent: object } }).result.structuredContent).toEqual(await rest.json())
   expect(JSON.stringify(body)).not.toContain('private upstream details')
+  expect(phases).toEqual([null, null])
 })
 
 test.each([new Response(null, { status: 503 }), Response.json({ entryId: 'invalid' }), Response.json({ message: 'private upstream details' }, { status: 500 })])('退款响应丢失或无效时保留未知结果语义', async upstreamResponse => {
   let writes = 0
-  upstream(url => { if (url.endsWith('/rpc/ledger_refund')) { writes++; return upstreamResponse }; return undefined })
+  upstream((url, init) => {
+    if (!url.endsWith('/rpc/ledger_refund')) return undefined
+    if (JSON.parse(String(init?.body)).p_version === null) return Response.json(refundFacts)
+    writes++
+    return upstreamResponse
+  })
   const body = await (await refundCall()).json()
   expect(body).toMatchObject({ result: { isError: true, structuredContent: { error: { code: 'SAVE_UNKNOWN', message: expect.stringContaining('原请求重试') } } } })
   expect(JSON.stringify(body)).not.toContain('private upstream details')
@@ -409,7 +469,9 @@ test.each(['invalid', null, undefined])('非法父标识 %j 在 REST 与 MCP 返
 })
 
 test('退款未知结果的错误体与 REST 完全一致，重试约定保留在工具说明', async () => {
-  upstream(url => url.endsWith('/rpc/ledger_refund') ? new Response(null, { status: 503 }) : undefined)
+  upstream((url, init) => url.endsWith('/rpc/ledger_refund')
+    ? JSON.parse(String(init?.body)).p_version === null ? Response.json(refundFacts) : new Response(null, { status: 503 })
+    : undefined)
   const body = await (await refundCall()).json() as { result: { structuredContent: object } }
   const rest = await restRefund(refund)
   expect(rest.status).toBe(503)
@@ -425,12 +487,21 @@ test.each([false, true])('账户查询在两种入口使用同一数据与参数
 })
 
 test.each(['valid', 'invalid', 'unknown'] as const)('普通创建也统一使用 REST 契约：%s', async scenario => {
-  upstream(url => url.endsWith('/rpc/ledger_create') ? scenario === 'unknown' ? new Response(null, { status: 503 }) : Response.json({ entryId: refund.requestId, version: 1, deleted: false }) : undefined)
+  const phases: (number | null)[] = []
+  upstream((url, init) => {
+    if (!url.endsWith('/rpc/ledger_create')) return undefined
+    const { p_version } = JSON.parse(String(init?.body))
+    phases.push(p_version)
+    if (p_version === null) return Response.json(createFacts)
+    expect(p_version).toBe(createFacts.version)
+    return scenario === 'unknown' ? new Response(null, { status: 503 }) : Response.json({ entryId: refund.requestId, version: 5, deleted: false })
+  })
   const input = { requestId: refund.requestId, direction: 'expense', amountCents: -500, accountId: owner, categoryCode: 'dining', occurredAt: refund.occurredAt, note: '  ' + '😀'.repeat(scenario === 'invalid' ? 501 : 500) + '  ' }
   const body = await (await request({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'create_ledger_entry', arguments: input } })).json() as { result: { structuredContent: object } }
   const rest = await restRequest('/api/ledger/entries', input)
   expect(rest.status).toBe(scenario === 'valid' ? 200 : scenario === 'invalid' ? 400 : 503)
   expect(body.result.structuredContent).toEqual(await rest.json())
+  expect(phases).toEqual(scenario === 'invalid' ? [null, null] : [null, 4, null, 4])
 })
 
 test.each(['create_ledger_refund'])('%s 仍需 Agent 鉴权与在线准入，Agent 凭据不能访问网页退款接口', async name => {
