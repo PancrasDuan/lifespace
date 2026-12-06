@@ -1,0 +1,37 @@
+# #265 Worker 级 Access 隔离证据与候选发布门禁
+
+状态：隔离核心平台验证与真实用户功能验收通过，OAuth 协议级证据门禁尚待闭环；生产变更未授权。交付分级：需确认（鉴权/权限与生产外部配置）。关联 [#265](https://github.com/PancrasDuan/lifespace/issues/265)、[ADR 0027](../adr/0027-cloudflare-access-auth.md)、[ADR 0029](../adr/0029-worker-level-access-protection.md)。
+
+## 真实隔离证据（2026-12-06，时间 UTC）
+
+基线源码 `13dc566d7d5dd46b7c838c7632ec5afe39fe36b5`，本地类型检查与完整 Vite build 成功，实际隔离模块 SHA-256 `cd008eef3b260a82e815d0cec17ac3f653d9d880c75c2bd0c4d72399cf88c5e4` 与当时生产模块完全一致。完整 63 项静态资源 manifest，独立 Worker/version、仅原测试邮箱及独立合成 owner KV，未接数据库及生产资源。workers.dev/preview 禁用。无业务代码改动；用户自身完成 OTP 与客户端验证，未收集凭据。详细固定平台资源与阶段记录见 Issue 评论，不在本文件保存用户邮箱、owner、JWT、OAuth token 或其他凭据。
+
+| 阶段与验收项 | 证据及结论 |
+| --- | --- |
+| hostname 基线 | [部署](https://github.com/PancrasDuan/lifespace/issues/265#issuecomment-7458837400)、[真实身份](https://github.com/PancrasDuan/lifespace/issues/265#issuecomment-7458936698)：真实受保护页面/静态资产、OTP、空映射拒绝、合成 owner `/api/auth/me` 200，OAuth discovery 与 S256/DCR/refresh grant 宣告，两个精确机器入口的 Worker POST、GET 及受保护审批路径均符合预期。|
+| hostname MCP 基线 | [客户端与 trace](https://github.com/PancrasDuan/lifespace/issues/265#issuecomment-7458978740)：18 工具及预期缺 DB 错误（用户确认），实际已认证请求匹配合成 owner。|
+| 原地切换 | [平台读回](https://github.com/PancrasDuan/lifespace/issues/265#issuecomment-7459025294)：14:25:45，同 app ID/AUD、策略、OTP、OAuth 配置，除唯一 destination 与其派生 legacy hostname 字段外无变化。主域名正常请求与设备矩阵再通过。|
+| Worker 模式新增入口 | [实际 Edge 与 trace](https://github.com/PancrasDuan/lifespace/issues/265#issuecomment-7459056183)：第二临时域名未建新 app 而自动获保护，OTP allowed、正常身份接口 403 `AUTH_DENIED`，主域名已有会话 6 条身份 trace 200 且合成 owner 一致；第二域名机器 POST 403。支持固定业务 origin 拒绝的结论（`AUTH_DENIED` 本身非独立 origin 专用错误码）。|
+| Worker 模式 MCP 续期 | [用户验收](https://github.com/PancrasDuan/lifespace/issues/265#issuecomment-7459098606)：同一测试连接跨迁移且超过 5 分钟临时 access token 时长后，未手动重新授权，仍有预期账单缺 DB 错误；客户端功能连续性通过。未独立取得新调用 trace 或逐 token 换发/授权码/DCR 交换报文。|
+| 应用级撤销及恢复 | [撤销操作](https://github.com/PancrasDuan/lifespace/issues/265#issuecomment-7459129347)、[用户验收](https://github.com/PancrasDuan/lifespace/issues/265#issuecomment-7459489150)：14:33:59 仅隔离 app revoke API success；用户报告连接失效，重新授权工具恢复。缺独立旧 token 拒绝、refresh token 拒绝及新授权兑换报文，不宣称协议层全覆盖。|
+| 回退 | [平台读回及 HTTP](https://github.com/PancrasDuan/lifespace/issues/265#issuecomment-7459510033)：先摘除第二临时域名，域名列表/DNS 无残留，后 15:02:11 恢复同 app hostname，ID/AUD/policy 与基线相同、可写配置差异 0、原主域名 10 项检查再通过；[用户确认网页和 MCP 均正常](https://github.com/PancrasDuan/lifespace/issues/265#issuecomment-7459646782)，未独立取得相应新 trace。|
+| 精确例外补充 | [实际结果](https://github.com/PancrasDuan/lifespace/issues/265#issuecomment-7459646782)：hostname 回退后的两个近邻非匹配路径 GET 均 401 Bearer；15:11:13 在同一隔离 app 的 Worker 模式再测两近邻 GET/POST 共 4 项均 401 Bearer，15:11:42 恢复原 hostname，ID/AUD/policy 不变、可写字段差异 0，原主域名 10 项检查再通过。补充检查未改变制品或映射、未撤销会话或新增域名。|
+
+隔离验证不证明生产账单/人生冒险实际数据读写、真实设备领取/上传或各生产 owner 验收；无隔离 DB 是已确认限制。#265 hostname 模式未单独重复完整续期与撤销流程；#261 历史客户端功能证据不能取代本次逐 token 对照。资格判断与精确 override 由实际隔离 GET/HTTP、近邻路径检查和源码边界支持，不将检查汇总扩大为所有路径、方法、OAuth 交换或所有网络位置的验证。临时隔离 app 已恢复 hostname，第二域名已摘除，其他临时资源保留待清理授权。
+
+独立方案/证据评审认可核心平台迁移可行，无须新增业务代码，生产门禁暂未通过。现有用户端功能证据不等价于独立协议交换证据；补足未验证项，或在申请生产授权前由用户明确确认调整验收标准并保留剩余风险。
+
+## 生产候选及不变量
+
+生产仅现有单一 self-hosted app 及原两个完整邮箱 policy；主域名、固定 issuer/AUD、现有 owner 映射、OTP、Managed OAuth 15m/336h 与浏览器 24h、两个精确设备路径、正常业务接口、生产 Worker/静态制品、数据库及直连设备上传/心跳不变。不要在 Workers 界面另启一个 Access app。更具体的 hostname/path Access 优先，新增域名需核对覆盖层级，但不会自动放宽 Worker 的固定业务 origin。此候选只修改 Access 外部配置，文档 PR 与实际平台切换分别记录。#263 已完成旧数据库对象退役，但后续认证配置及验收仍需闭环；不与其并行变更生产。方案评审时已同步 `530f95c`（#263/#266 已合并），运行时源码/配置不变，仅开发工具链升级；实际生产部署 `ed34102a-d6be-4df0-a0d1-cba2f4f9b4d6` 的 Worker 版本 `64e369e6-0561-477d-b3e1-b2e206ec1e9b` 主模块 SHA-256 仍与隔离相同，生产 app 仍原 hostname/单一 policy/原两邮箱、唯一域名且备用入口禁用。此预检仅只读，正式切换前重新核对。
+
+## 阶段及授权（未开始生产操作）
+
+| 阶段 | 进入门禁、操作与证据 | 失败与回退 |
+| --- | --- | --- |
+| 0 隔离结案 | 完成回退后用户功能验收、精确路径矩阵、独立评审，补齐 OAuth 生命周期证据或取得用户明确接受的替代标准；记录清理授权及残留。 | 未验证项保留，不能标为已通过；无授权不做资源删除或生产操作。 |
+| 1 生产预检 | #263 全部生产变更结束；同步最新 main，固定 CI/候选文档版本、生产部署和制品，重新核对隔离证据适用性。只读核查 app/Worker ID、AUD、完整 policy/OTP/OAuth、两 overrides、域名/预览/路由/其他覆盖层级与所有生产入口；保存可恢复的完整 app 可写配置，敏感信息留于受限位置、记录脱敏摘要。用户明确批准本次生产配置、维护和回退窗口。 | 任一范围变化重新评审，未经授权不继续。 |
+| 2 维护 | 冻结并行生产发布与新的关联域名；选择获准的最小维护（建议主域名临时维护阻断，覆盖页面、静态、MCP、设备登记/领取及普通业务请求）。确认唯一生产域名与预览/备用入口状态，核对实际维护生效、在途请求与服务绑定。原直连设备上传/心跳不受本配置改变。 | 未能证明受影响入口可控则不切换。窗口超时保持安全状态并按获准方案回退。 |
+| 3 配置切换 | 维护中只原地 PUT 现有 app 的唯一 worker destination，绑定已确认生产 Worker ID，复制原精确 overrides，保留其他可写配置与单一 policy。读回同 ID/AUD、同策略/IdP/时长、同 Worker 制品与业务 origin，确认无第二 app、无新增域名/入口、无非预期变更。 | 更新结果未知先读回，不重复盲写；配置/AUD 或权限不一致停止并恢复完整原 hostname 配置，不调整 JWT 允许范围。 |
+| 4 恢复与验收 | 配置读回符合后、按获准维护流程验证实际边缘请求并逐步恢复流量。核对页面/静态与正常 API/MCP 无会话拒绝、真实 discovery、两个精确设备 POST 的校验/GET 与普通路径拒绝、替代入口关闭。用户真实原账户网页、账单/人生冒险只读、MCP 18 工具与既有连接；确认是否需要重新授权。观察错误与实际设备接收；不访问或篡改真实业务数据做合成写入。 | 任何异常再次进入维护，恢复原 hostname 配置并核验传播与入口、安全后才恢复；不重启旧认证、恢复旧授权或数据库快照。 |
+| 5 记录 | 固定最终生产 app ID/AUD 不变、唯一 destination 与其它字段 diff、Worker/version、受控维护时间、实际 HTTP/客户端/设备证据及未验证项；文档 PR 按固定提交双轴评审、CI、具体授权交付。仅完成全部适用门禁后关闭 Issue。 | 留有未解决问题时 Issue 保持打开，不宣称完成生产验收。 |
