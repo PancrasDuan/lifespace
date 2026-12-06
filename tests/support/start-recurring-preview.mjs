@@ -87,19 +87,13 @@ try {
   server = await createServer({
     configFile: false, envDir: false, root, cacheDir: '.cache/recurring-preview-vite',
     resolve: { alias: { 'cloudflare:workers': join(root, 'tests/support/cloudflare-workers.ts') } },
-    ssr: { noExternal: ['@cloudflare/workers-oauth-provider'] },
     plugins: [react(), {
       name: 'isolated-recurring-acceptance',
-      transformIndexHtml() {
-        return [{ tag: 'script', injectTo: 'head-prepend', children: `localStorage.setItem('sb-127-auth-token',JSON.stringify(${JSON.stringify({ access_token: 'test-access-token', refresh_token: 'test-refresh-token', token_type: 'bearer', expires_at: 4102444800, user })}));` }]
-      },
       configureServer(vite) {
         vite.middlewares.use(async (req, res, next) => {
           if (!req.url?.startsWith('/api/') && !req.url?.startsWith('/test-auth/')) return next()
           const respond = (status, value) => { res.statusCode = status; res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store'); res.end(JSON.stringify(value)) }
-          if (req.url === '/api/auth/config') return respond(200, { url: `http://127.0.0.1:${port}/test-auth`, publishableKey: 'sb_publishable_local-test-only' })
           if (req.url === '/api/auth/me') return respond(200, { user })
-          if (req.url === '/test-auth/auth/v1/user') return respond(200, user)
           if (!req.url.startsWith('/api/adventure')) return respond(503, { error: { code: 'SOURCE_UNAVAILABLE', message: '隔离验收仅开放人生冒险' } })
           try {
             const chunks = []; for await (const chunk of req) chunks.push(chunk)

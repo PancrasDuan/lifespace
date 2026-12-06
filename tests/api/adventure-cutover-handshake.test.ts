@@ -1,11 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import app from '../../worker/index'
-import { authEnv } from '../support/auth-kv'
+import { authEnv, testAccessHeaders, testJwks } from '../support/auth-kv'
 
 const owner = '00000000-0000-4000-8000-000000000054'
-const env = authEnv('planning@example.com', { SUPABASE_URL: 'https://planning-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_planning-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_planning-test-only' })
-const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
-const headers = { Authorization: `Bearer ${encode({ alg: 'HS256' })}.${encode({ sub: owner, session_id: owner, exp: 4102444800 })}.signature`, 'Content-Type': 'application/json' }
+const env = authEnv({ SUPABASE_URL: 'https://planning-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_planning-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_planning-test-only' }, [owner])
+const headers = { ...testAccessHeaders(owner), 'Content-Type': 'application/json' }
 afterEach(() => vi.unstubAllGlobals())
 
 it('只读回执关联当前查询并拒绝无效 nonce', async () => {
@@ -14,7 +13,7 @@ it('只读回执关联当前查询并拒绝无效 nonce', async () => {
   const receipt = { version: 3, result: { entityId: owner, message: '已保存' } }
   const calls: unknown[] = []
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
-    if (new URL(input instanceof Request ? input.url : input).pathname === '/auth/v1/user') return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (new URL(input instanceof Request ? input.url : input).pathname === '/cdn-cgi/access/certs') return testJwks()
     calls.push(JSON.parse(String(init?.body)))
     return Response.json(receipt)
   })
@@ -36,7 +35,7 @@ it('只读回执关联当前查询并拒绝无效 nonce', async () => {
 it('握手要求身份、不缓存；切换后旧重试路由明确拒绝且不调用数据库', async () => {
   let databaseCalls = 0
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
-    if (new URL(input instanceof Request ? input.url : input).pathname === '/auth/v1/user') return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (new URL(input instanceof Request ? input.url : input).pathname === '/cdn-cgi/access/certs') return testJwks()
     databaseCalls++
     throw new Error('unexpected RPC')
   })

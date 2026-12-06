@@ -1,13 +1,13 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { test, expect } from './authenticated-test'
+import { test, expect, installLegacyBrowserAuth } from './authenticated-test'
 import { isAdventureWrite } from '../support/adventure-actions'
 import { planningDatabase } from '../support/planning-database'
 import { openCutoverDatabase } from '../support/old-cutover-pg.mjs'
 import { openRecordActions } from './adventure-record-helpers'
 import { planningReceiptSchema } from '../../src/shared/adventure-planning'
-import { authEnv } from '../support/auth-kv'
+import { authEnv, testAccessHeaders, testJwks, isTestJwks } from '../support/auth-kv'
 
 const oldRoot = process.env.OLD_ADVENTURE_DIST
 const port = Number(process.env.OLD_CUTOVER_PG_PORT)
@@ -15,7 +15,8 @@ const rpc = process.env.ADVENTURE_LOCAL_RPC_URL
 const scenario = process.env.OLD_CUTOVER_SCENARIO ?? 'task'
 const firstOwner = '00000000-0000-4000-8000-000000000001'
 const secondOwner = '00000000-0000-4000-8000-000000000002'
-const env = authEnv('handoff@example.invalid', { SUPABASE_URL: 'https://planning-local-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_local-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local-test-only' })
+const env = authEnv({ SUPABASE_URL: 'https://planning-local-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_local-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local-test-only' }, [firstOwner, secondOwner])
+const legacyEnv = { ...env, AUTH_KV: { get: async (key: string) => key === 'AUTH_ALLOWED_EMAILS' ? 'handoff@example.invalid' : null } }
 const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
 const token = (owner: string) => `Bearer ${encode({ alg: 'HS256' })}.${encode({ sub: owner, session_id: owner, exp: 4102444800 })}.local-test`
 
@@ -37,10 +38,19 @@ test('过渡版持久封套跨关闭与迁移由新构建只读接续，并隔�
   test.setTimeout(90000)
   test.skip(!oldRoot || !port || !process.env.OLD_CUTOVER_MARKER || !rpc, '需要专用临时旧库和两端构建')
   if (!oldRoot || !port || !process.env.OLD_CUTOVER_MARKER || !rpc || new URL(rpc).hostname !== '127.0.0.1') throw new Error('requires isolated runner')
+  await installLegacyBrowserAuth(context)
   const { default: oldWorker } = await import(/* @vite-ignore */ pathToFileURL(join(oldRoot, 'dist/lifespace/index.js')).href)
   const { default: newWorker } = await import(/* @vite-ignore */ pathToFileURL(join(process.cwd(), 'dist/lifespace/index.js')).href)
   const database = planningDatabase('handoff@example.invalid')
   database.install()
+  const installedFetch = globalThis.fetch
+  globalThis.fetch = async (input, init) => {
+    if (new URL(input instanceof Request ? input.url : input).pathname === '/auth/v1/user') {
+      const payload = new Headers(init?.headers).get('Authorization')?.split('.')[1]
+      return Response.json({ id: payload ? JSON.parse(atob(payload)).sub : firstOwner, email: 'handoff@example.invalid', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    }
+    return installedFetch(input, init)
+  }
   const sql = await openCutoverDatabase(port)
   const marker = await sql.query('select id from cutover_test.marker')
   if (marker.rows.length !== 1 || marker.rows[0].id !== process.env.OLD_CUTOVER_MARKER) throw new Error('isolated cluster marker mismatch')
@@ -86,9 +96,9 @@ test('过渡版持久封套跨关闭与迁移由新构建只读接续，并隔�
         if (lookupFault === 'bad-cache') return route.fulfill({ headers: { 'Cache-Control': 'no-store, extension=', 'X-Lifespace-Adventure-Model': 'goal-categories-1' }, json: { version: 1, result: { entityId: firstOwner, message: '合成响应' } } })
         return route.fulfill({ status: lookupFault === 'unknown' ? 404 : lookupFault === 'auth' ? 403 : 409, json: { error: { code: lookupFault === 'unknown' ? 'RECEIPT_UNKNOWN' : lookupFault === 'unsafe' ? 'REPLAY_UNAVAILABLE' : lookupFault === 'auth' ? 'AUTH_DENIED' : 'REQUEST_ID_REUSED', message: '合成故障' } } })
       }
-      const headers = { Authorization: token(activeOwner), 'Content-Type': 'application/json', ...(request.headers()['x-adventure-client-version'] ? { 'X-Adventure-Client-Version': request.headers()['x-adventure-client-version'] } : {}) }
+      const headers = { ...(phase === 'legacy' ? { Authorization: token(activeOwner), 'Content-Type': 'application/json' } : testAccessHeaders(activeOwner)), ...(request.headers()['x-adventure-client-version'] ? { 'X-Adventure-Client-Version': request.headers()['x-adventure-client-version'] } : {}) }
       const worker = phase === 'legacy' ? oldWorker : newWorker
-      const response = await worker.request(url.pathname + url.search, { method: request.method(), headers, body: body === undefined ? undefined : JSON.stringify(body) }, env)
+      const response = await worker.request(url.pathname + url.search, { method: request.method(), headers, body: body === undefined ? undefined : JSON.stringify(body) }, phase === 'legacy' ? legacyEnv : env)
       if (phase === 'legacy' && url.pathname === '/api/adventure/commands' && lose) {
         expect(response.status).toBe(200); lose = false; return route.abort('failed')
       }

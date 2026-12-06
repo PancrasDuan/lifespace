@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import app from './authenticated-app'
 import { alapiSuccess } from '../fixtures/horoscope'
-import { authEnv } from '../support/auth-kv'
+import { authEnv, testAccessHeaders, testJwks, testOwner } from '../support/auth-kv'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
@@ -55,10 +55,8 @@ test('未登录或非白名单不读取缓存、不回源、不写 KV', async ()
   const missing = await raw.request('/api/horoscope?sign=nope', {}, s.env)
   expect(missing.status).toBe(401)
   expect(await missing.json()).toEqual({ error: { code: 'AUTH_REQUIRED', message: '请先登录' } })
-  const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, '')
-  const jwt = `${encode({ alg: 'HS256' })}.${encode({ sub: '00000000-0000-4000-8000-000000000001', session_id: '00000000-0000-4000-8000-000000000002', exp: 4102444800 })}.test-signature`
-  s.fetch.mockImplementation(async () => Response.json({ id: '00000000-0000-4000-8000-000000000001', email: 'other@example.com', email_confirmed_at: '2026-10-22', is_anonymous: false }))
-  const denied = await raw.request('/api/horoscope?sign=libra', { headers: { Authorization: `Bearer ${jwt}` } }, authEnv('demo@example.com', { ...s.env, SUPABASE_URL: 'https://auth-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only' }))
+  s.fetch.mockImplementation(async () => testJwks())
+  const denied = await raw.request('/api/horoscope?sign=libra', { headers: { ...testAccessHeaders() } }, authEnv({ ...s.env, SUPABASE_URL: 'https://auth-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only' }, []))
   expect(denied.status).toBe(403)
   expect(await denied.json()).toEqual({ error: { code: 'AUTH_DENIED', message: '此账户暂未获准访问' } })
   expect(s.get).not.toHaveBeenCalled(); expect(s.put).not.toHaveBeenCalled()
@@ -70,7 +68,7 @@ test('失效凭据不能读取运势缓存，其他业务接口仍要求登录',
   const s = setup()
   await app.request('/api/horoscope?sign=libra', {}, s.env)
   s.fetch.mockClear(); s.put.mockClear(); s.get.mockClear()
-  const hit = await raw.request('/api/horoscope?sign=libra', { headers: { Authorization: 'Bearer invalid' } }, s.env)
+  const hit = await raw.request('/api/horoscope?sign=libra', { headers: { 'Cf-Access-Jwt-Assertion': 'invalid' } }, s.env)
   expect(hit.status).toBe(401)
   expect(await hit.json()).toEqual({ error: { code: 'AUTH_INVALID', message: '登录已失效，请重新登录' } })
   for (const path of ['/api/auth/me', '/api/tasks/today', '/api/domains', '/api/news/source?id=baidu', '/api/weather/detail']) {
@@ -97,19 +95,19 @@ test('未登录请求不能加入正在回源的读取，也不阻碍获准请�
   let release: () => void = () => {}
   const gate = new Promise<void>(resolve => { release = resolve })
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
-    if (String(input).includes('/auth/v1/user')) return Response.json(horoscopeTestUser)
+    if (String(input).includes('/cdn-cgi/access/certs')) return testJwks()
     upstreamCalls++; await gate
     return Response.json(alapiSuccess())
   })
-  const env = authEnv(horoscopeTestUser.email, { ...s.env, SUPABASE_URL: 'https://auth-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only' })
-  const first = raw.request('/api/horoscope?sign=libra', { headers: { Authorization: `Bearer ${horoscopeTestToken}` } }, env)
+  const env = authEnv({ ...s.env, SUPABASE_URL: 'https://auth-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only' })
+  const first = raw.request('/api/horoscope?sign=libra', { headers: { ...testAccessHeaders() } }, env)
   await vi.waitFor(() => expect(upstreamCalls).toBe(1))
   expect((await raw.request('/api/horoscope?sign=libra', {}, env)).status).toBe(401)
   expect(s.put).not.toHaveBeenCalled()
   release()
   expect((await first).status).toBe(200)
   expect((await raw.request('/api/horoscope?sign=libra', {}, env)).status).toBe(401)
-  const cached = await raw.request('/api/horoscope?sign=libra', { headers: { Authorization: `Bearer ${horoscopeTestToken}` } }, env)
+  const cached = await raw.request('/api/horoscope?sign=libra', { headers: { ...testAccessHeaders() } }, env)
   expect(cached.status).toBe(200)
   expect(await cached.json()).toMatchObject({ cacheHit: true })
   expect(upstreamCalls).toBe(1)
@@ -224,13 +222,13 @@ test('白名单更新或读取故障时，运势缓存命中也不能绕过准�
   const { horoscopeTestToken, horoscopeTestUser } = await import('../fixtures/horoscope-worker')
   const { AuthTestKv } = await import('../support/auth-kv')
   const s = setup()
-  const authKv = new AuthTestKv(horoscopeTestUser.email)
-  const env = { ...s.env, SUPABASE_URL: 'https://auth-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only', AUTH_KV: authKv.binding() }
-  vi.stubGlobal('fetch', async (input: string | URL | Request) => String(input).includes('/auth/v1/user') ? Response.json(horoscopeTestUser) : Response.json(alapiSuccess()))
-  const request = () => raw.request('/api/horoscope?sign=libra', { headers: { Authorization: `Bearer ${horoscopeTestToken}` } }, env)
+  const authKv = new AuthTestKv([horoscopeTestUser.id])
+  const env = { ...s.env, SUPABASE_URL: 'https://auth-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only', ...authEnv({}), AUTH_KV: authKv.binding() }
+  vi.stubGlobal('fetch', async (input: string | URL | Request) => String(input).includes('/cdn-cgi/access/certs') ? testJwks() : Response.json(alapiSuccess()))
+  const request = () => raw.request('/api/horoscope?sign=libra', { headers: { ...testAccessHeaders() } }, env)
   expect((await request()).status).toBe(200)
   const writes = s.put.mock.calls.length
-  authKv.value = 'other@example.com'
+  authKv.value = '[]'
   expect((await request()).status).toBe(403)
   authKv.failReads = true
   expect((await request()).status).toBe(503)
@@ -277,13 +275,13 @@ test('同实例在途读取合并，跨实例负缓存允许少量重复且同 k
   let release: () => void = () => {}
   const gate = new Promise<void>(resolve => { release = resolve })
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
-    if (String(input).includes('/auth/v1/user')) return Response.json(horoscopeTestUser)
+    if (String(input).includes('/cdn-cgi/access/certs')) return testJwks()
     upstreamCalls++
     await gate
     return Response.json(alapiSuccess())
   })
-  const auth = authEnv('demo@example.com', { SUPABASE_URL: 'https://auth-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only' })
-  const request = (kv: KVNamespace) => raw.request('/api/horoscope?sign=libra', { headers: { Authorization: `Bearer ${horoscopeTestToken}` } }, { ...s.env, ...auth, HOROSCOPE_KV: kv })
+  const auth = authEnv({ SUPABASE_URL: 'https://auth-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only' })
+  const request = (kv: KVNamespace) => raw.request('/api/horoscope?sign=libra', { headers: { ...testAccessHeaders() } }, { ...s.env, ...auth, HOROSCOPE_KV: kv })
   const first = request(s.env.HOROSCOPE_KV)
   const second = request(s.env.HOROSCOPE_KV)
   // 让两个 HTTP 请求进入鉴权后的等待，不依赖内部调用顺序。
@@ -308,15 +306,16 @@ test('首请求尚未完成时，合并等待有界退出，不借用其 I/O Pro
   let release: () => void = () => {}
   const gate = new Promise<void>(resolve => { release = resolve })
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
-    if (String(input).includes('/auth/v1/user')) return Response.json(horoscopeTestUser)
+    if (String(input).includes('/cdn-cgi/access/certs')) return testJwks()
     calls++; await gate
     return Response.json(alapiSuccess())
   })
-  const env = authEnv(horoscopeTestUser.email, { ...s.env, SUPABASE_URL: 'https://auth-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only' })
-  const request = () => raw.request('/api/horoscope?sign=libra', { headers: { Authorization: `Bearer ${horoscopeTestToken}` } }, env)
+  const env = authEnv({ ...s.env, SUPABASE_URL: 'https://auth-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only' })
+  const request = () => raw.request('/api/horoscope?sign=libra', { headers: { ...testAccessHeaders() } }, env)
   const first = request()
   await vi.waitFor(() => expect(calls).toBe(1))
   const next = request()
+  await vi.waitFor(() => expect(s.get).toHaveBeenCalledTimes(2))
   await vi.advanceTimersByTimeAsync(1100)
   const busy = await next
   expect(busy.status).toBe(429)

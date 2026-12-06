@@ -1,6 +1,7 @@
 import { test, expect as baseExpect } from '@playwright/test'
 import { liveEnabled, livePlanning, type LivePlanning } from '../support/planning-live'
 import app from '../../worker/index'
+import { testAccessHeaders } from '../support/auth-kv'
 
 const expect = baseExpect.configure({ timeout: 15_000 })
 test.use({ trace: 'off' })
@@ -14,17 +15,13 @@ test.describe('真实账户与四表持久化的浏览器切片', () => {
     test(`${width}px 创建、编辑、取消、键盘及刷新回读`, async ({ context, page }) => {
       test.setTimeout(90_000)
       const user = live.users[index]
-      const storageKey = `sb-${new URL(live.env.SUPABASE_URL).hostname.split('.')[0]}-auth-token`
-      await context.addInitScript(({ key, session }) => {
-        localStorage.setItem(key, JSON.stringify(session))
-      }, { key: storageKey, session: user.session })
       await context.route('**/api/**', async route => {
         const request = route.request()
         const path = new URL(request.url()).pathname + new URL(request.url()).search
         if (!path.startsWith('/api/adventure') && !path.startsWith('/api/auth/'))
           return route.fulfill({ status: 503, json: { error: { code: 'SOURCE_UNAVAILABLE', message: '此验收未配置其他数据源' } } })
         const response = await app.request(path, {
-          method: request.method(), headers: request.headers(),
+          method: request.method(), headers: { ...request.headers(), ...testAccessHeaders(user.id, user.email) },
           body: request.postData() ?? undefined,
         }, live.env)
         await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })

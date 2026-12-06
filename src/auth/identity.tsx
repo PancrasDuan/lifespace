@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 
-// 只能由在线鉴权通过后的 AuthGate 提供；SDK 会话变化会同步撤销 signal。
+// 只能由在线鉴权通过后的 AuthGate 提供；认证失败或账户变化会撤销 signal。
 export type VerifiedIdentity = { ownerId: string; email: string; signal: AbortSignal }
 export const VerifiedIdentityContext = createContext<
   VerifiedIdentity | undefined

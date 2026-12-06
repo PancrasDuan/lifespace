@@ -4,7 +4,7 @@ import pg from 'pg'
 import app from '../../worker/index'
 import { randomBytes, createHash } from 'node:crypto'
 import { canonicalTokenUsageContent, tokenUsageContentHash, tokenUsageContentSchema, tokenUsageSnapshotSchema } from '../../src/shared/token-usage-contract'
-import { authEnv } from '../support/auth-kv'
+import { authEnv, testAccessHeaders, testJwks } from '../support/auth-kv'
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 const owner = '00000000-0000-4000-8000-000000000209'
@@ -195,12 +195,10 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('Token real PostgreSQL', () => {
   })
   test('Worker registration through real DB, browser admission, lost claim response and independent upload credential', async () => {
     await reset(); await sql('delete from token_private.devices')
-    const bindings = authEnv('demo@example.com', { SUPABASE_URL: 'https://synthetic-token.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only', SUPABASE_SECRET_KEY: 'synthetic-server-only' })
-    const claims = { sub: owner, session_id: '00000000-0000-4000-8000-000000000002', exp: 4102444800 }
-    const encode = (v: unknown) => btoa(JSON.stringify(v)).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_')
-    const auth = { Authorization: `Bearer ${encode({})}.${encode(claims)}.synthetic` }
+    const bindings = authEnv({ SUPABASE_URL: 'https://synthetic-token.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only', SUPABASE_SECRET_KEY: 'synthetic-server-only' }, [owner])
+    const auth = testAccessHeaders(owner)
     vi.stubGlobal('fetch', async (url: string | URL | Request, init?: RequestInit) => {
-      if(String(url).endsWith('/auth/v1/user')) return Response.json({ id: owner, email: 'demo@example.com', email_confirmed_at: '2026-11-15', is_anonymous: false })
+      if(String(url).endsWith('/cdn-cgi/access/certs')) return testJwks()
       const name=String(url).split('/').at(-1)!, params=JSON.parse(String(init?.body)), keys=Object.keys(params)
       if(!/^token_[a-z_]+$/.test(name) || keys.some(k=>!/^p_[a-z_]+$/.test(k))) throw new Error('unexpected test RPC')
       await sql('set role service_role')

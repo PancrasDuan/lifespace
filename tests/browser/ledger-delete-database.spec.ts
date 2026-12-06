@@ -12,9 +12,14 @@ test.describe('删除正式财务页 → Worker → PostgreSQL（受控身份）
     restore = installLedgerDatabase(); owner = crypto.randomUUID()
     await ledgerTestAccount(owner)
     loseDelete = false; holdDelete = false; failReads = false; releaseDelete = undefined; deletes = 0
+    await context.route('**/api/auth/me', async route => {
+      const response = await ledgerRequest(owner, '/api/auth/me')
+      await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
+    })
     await context.route('**/api/ledger/**', async route => {
       const req = route.request(), url = new URL(req.url())
       if (req.method() === 'GET' && failReads) { await route.fulfill({ status: 503, json: { error: { code: 'LEDGER_UNAVAILABLE', message: '暂时无法读取账单' } } }); return }
+      expect(route.request().headers()['x-lifespace-owner']).toBe(owner)
       const response = await ledgerRequest(owner, url.pathname + url.search, req.method() === 'GET' ? undefined : req.postDataJSON(), req.method())
       if (url.pathname.endsWith('/delete')) {
         deletes++

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import { createServer as httpServer, type Server } from 'node:http'
 import { createServer as httpsServer } from 'node:https'
 import { once } from 'node:events'
@@ -10,7 +10,7 @@ import { Agent, buildConnector, getGlobalDispatcher, setGlobalDispatcher } from 
 // @ts-expect-error pg is confined to the isolated Node harness.
 import pg from 'pg'
 import app from '../../worker/index'
-import { authEnv } from '../support/auth-kv'
+import { authEnv, testAssertion, testAccessHeaders, isTestJwks, testJwks } from '../support/auth-kv'
 import { Store } from '../../tools/token-collector/store'
 import { scan } from '../../tools/token-collector/collector'
 import { startRegistration, claimRegistration, uploadPending, request, endpoint } from '../../tools/token-collector/transport'
@@ -34,9 +34,9 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
   let dropUpload = false, uploadCalls = 0, heartbeatCalls = 0, hadCorrectHeaders = false
   const owner = '00000000-0000-4000-8000-000000000213', device = 'synthetic-device-213-e2e'
   const serviceKey = randomBytes(32).toString('base64url'), publishableKey = 'sb_publishable_' + randomBytes(12).toString('base64url')
-  const browserToken = () => token({ sub: owner, session_id: '00000000-0000-4000-8000-000000000001', exp: Math.floor(Date.now() / 1000) + 3600 })
+  const browserToken = () => testAssertion(owner, 'collector@example.com')
   const browser = async (path: string, body: unknown) => {
-    const response = await fetch(workerUrl + '/api/token/registrations/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + browserToken() }, body: JSON.stringify(body) })
+    const response = await fetch(workerUrl + '/api/token/registrations/' + path, { method: 'POST', headers: { ...testAccessHeaders(owner, 'collector@example.com', workerUrl) }, body: JSON.stringify(body) })
     expect(response.status).toBe(200); return response.json() as Promise<any>
   }
   beforeAll(async () => {
@@ -46,9 +46,6 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
     await db.query('truncate token_private.models,token_private.rollups,token_private.registrations,token_private.devices,token_private.rate_limits cascade')
     gateway = httpsServer({ key: await readFile(process.env.TOKEN_TEST_TLS_KEY!), cert: await readFile(process.env.TOKEN_TEST_TLS_CERT) }, async (req, res) => {
       try {
-        if (req.url === '/auth/v1/user') {
-          res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ id: owner, email: 'collector@example.com', email_confirmed_at: '2026-11-16', is_anonymous: false })); return
-        }
         const chunks: Buffer[] = []; for await (const c of req) chunks.push(c)
         const headers: Record<string, string> = { 'Content-Type': 'application/json' }
         if (req.headers.apikey === serviceKey) headers.Authorization = 'Bearer ' + token({ role: 'service_role', exp: Math.floor(Date.now() / 1000) + 3600 })
@@ -69,11 +66,13 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
     const connector = buildConnector({ ca: await readFile(process.env.TOKEN_TEST_TLS_CERT) })
     dispatcher = new Agent({ connect(options, callback) { connector({ ...options, ...(options.protocol === 'https:' && options.hostname === '127.0.0.1' ? { port: String(gatewayPort) } : {}) }, callback) } })
     setGlobalDispatcher(dispatcher)
-    const bindings = authEnv('collector@example.com', { SUPABASE_URL: gatewayUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey, SUPABASE_SECRET_KEY: serviceKey })
+    const bindings = authEnv({ SUPABASE_URL: gatewayUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey, SUPABASE_SECRET_KEY: serviceKey }, [owner])
+    const nativeFetch = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => isTestJwks(input) ? testJwks() : nativeFetch(input, init))
     worker = httpServer(async (req, res) => {
       try {
         const chunks: Buffer[] = []; for await (const c of req) chunks.push(c)
-        const response = await app.request('http://127.0.0.1' + req.url, { method: req.method, headers: req.headers as Record<string, string>, ...(req.method !== 'GET' ? { body: Buffer.concat(chunks) } : {}) }, bindings)
+        const response = await app.request(workerUrl + req.url, { method: req.method, headers: req.headers as Record<string, string>, ...(req.method !== 'GET' ? { body: Buffer.concat(chunks) } : {}) }, { ...bindings, ACCESS_APP_ORIGIN: workerUrl })
         res.writeHead(response.status, Object.fromEntries(response.headers)); res.end(Buffer.from(await response.arrayBuffer()))
       } catch { res.writeHead(503); res.end('{}') }
     })
@@ -84,7 +83,7 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
     store = await Store.open(state)
     store.set('config', { deviceId: device, server: workerUrl + '/', sourceHome: home, hours: 3, loopback: true, agents: ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'], agentsMode: 'all' })
   }, 15000)
-  afterAll(async () => { store?.close(); setGlobalDispatcher(previousDispatcher); await dispatcher?.close(); await close(worker); await close(gateway); await db?.end(); if (root) await rm(root, { recursive: true, force: true }) })
+  afterAll(async () => { vi.unstubAllGlobals(); store?.close(); setGlobalDispatcher(previousDispatcher); await dispatcher?.close(); await close(worker); await close(gateway); await db?.end(); if (root) await rm(root, { recursive: true, force: true }) })
   test('real registration/browser approval and lost claim retry retain same credential; actual CLI accounting matches PG', async () => {
     const display = await startRegistration(store, store.config(), 'synthetic-host', 'linux')
     expect(display.url).toBe(workerUrl + '/token/devices/confirm')
@@ -131,7 +130,7 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
     const old = store.credential()!
     const display = await startRegistration(store, store.config(), 'synthetic-clone-review', 'linux')
     const inspected = await browser('inspect', { code: display.code }); expect(inspected.replacesExisting).toBe(true)
-    const denied = await fetch(workerUrl + '/api/token/registrations/decide', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + browserToken() }, body: JSON.stringify({ code: display.code, requestId: inspected.requestId, approve: true, replaceExisting: false }) })
+    const denied = await fetch(workerUrl + '/api/token/registrations/decide', { method: 'POST', headers: { ...testAccessHeaders(owner, 'collector@example.com', workerUrl) }, body: JSON.stringify({ code: display.code, requestId: inspected.requestId, approve: true, replaceExisting: false }) })
     expect(denied.status).toBe(409)
     await browser('decide', { code: display.code, requestId: inspected.requestId, approve: true, replaceExisting: true })
     await claimRegistration(store)
@@ -171,7 +170,7 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
       expect((await browser('inspect', { code: oldCode })).superseded).toBe(true)
       await scan(store, state, { offline: true })
       expect(await uploadPending(store, 'synthetic-browser-device')).toMatchObject({ pending: 0, heartbeat: true })
-      const summaryResponse = await fetch(workerUrl + '/api/token/summary?startDate=2026-10-17&endDate=2026-11-15', { headers: { Authorization: 'Bearer ' + browserToken() } })
+      const summaryResponse = await fetch(workerUrl + '/api/token/summary?startDate=2026-10-17&endDate=2026-11-15', { headers: { ...testAccessHeaders(owner, 'collector@example.com', workerUrl) } })
       const summary = await summaryResponse.json() as { totals: { metrics: { total: number } } }
       expect(summary.totals.metrics.total).toBe(780)
       await page.goto('/token')

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Context } from 'hono'
 import type { AuthEnv, Identity } from './auth'
-import { publicConfig } from './auth'
+import { tokenUploadConfig } from './token-upload-config'
 import { ApiError } from './upstream'
 import { readBoundedBody } from './read-body'
 import { tokenInspectionSchema, tokenClaimSchema, tokenCodeSchema, tokenDashboardPageSchema, tokenDashboardQuerySchema, tokenDashboardSummarySchema, tokenDecisionSchema, tokenDevicesPageSchema, tokenRegistrationSchema } from '../src/shared/token-backend-contract'
@@ -65,8 +65,9 @@ export async function claimTokenRegistration(c: TokenContext) {
   try {
     const token = await uploadCredential(value.claimSecret, value.requestId)
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw failure()
+    const config = tokenUploadConfig(c.env)
     return c.json({ status: 'claimed', deviceId: result.deviceId, generation: result.generation, uploadToken: token, tokenExpiresAt: null,
-      upload: { url: `${publicConfig(c.env).url}/rest/v1/rpc/token_usage_upload`, publishableKey: publicConfig(c.env).publishableKey, header: 'X-LifeSpace-Device-Token' } })
+      upload: { url: `${config.url}/rest/v1/rpc/token_usage_upload`, publishableKey: config.publishableKey, header: 'X-LifeSpace-Device-Token' } })
   } catch { throw failure() }
 }
 export async function inspectTokenRegistration(c: TokenContext) {

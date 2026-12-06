@@ -19,8 +19,13 @@ export function planningDatabaseBrowser() {
     async install(context: BrowserContext, options?: { afterCommand?: () => Promise<void> }) {
       owner = crypto.randomUUID()
       database.install({ browserOwner: owner })
+      await context.route('**/api/auth/me', async route => {
+        const response = await database.request(owner, '/api/auth/me')
+        await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() })
+      })
       await context.route('**/api/adventure**', async route => {
         const input = route.request(), url = new URL(input.url())
+        expect(input.headers()['x-lifespace-owner']).toBe(owner)
         const response = await database.request(owner, url.pathname + url.search, input.method() === 'GET' ? undefined : input.postDataJSON(), input.headers()[adventureClientVersionHeader.toLowerCase()] ?? null)
         if (isAdventureWrite(url.pathname)) await options?.afterCommand?.()
         await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() })

@@ -1,5 +1,7 @@
 # MCP OAuth 接入与运维
 
+> #261 新认证候选见 [单一 Access 方案](architecture/261-access-design.md) 和 [发布门禁](architecture/261-access-release-plan.md)。本文中旧登录、OAuth grant、scope、配置与历史验收仅用于旧版追溯／受控回退，不适用于新运行时。业务工具或资料的非认证内容仍有效。
+
 实现对应 [#193](https://github.com/PancrasDuan/lifespace/issues/193)、[ADR 0012](adr/0012-mcp-oauth-grants.md)。账单工具字段、结果、退款事实、requestId 重试和业务错误见 [MCP 接口](agent-mcp.md)。标准 OAuth 是唯一 MCP 接入方式；[#204 退役清单](mcp-legacy-retirement.md) 所列旧通道、凭据、配置及绑定表/RPC 已通过 [PR #207](https://github.com/PancrasDuan/lifespace/pull/207) 和 [PR #210](https://github.com/PancrasDuan/lifespace/pull/210) 完成生产清理，历史迁移保留。最终部署与线上核验见 [退役验证](qa-mcp-legacy-retirement.md#生产发布与验收)，初次 OAuth 上线记录保存在 [PR #194](https://github.com/PancrasDuan/lifespace/pull/194)。
 
 2026-11-16 用户已确认真实客户端验证通过；未提供具体客户端版本、全部 OAuth 子流程或异地撤销传播的逐项记录，不能据此扩展验收结论。

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { oauthFixture, oauthOwner } from '../support/mcp-oauth'
+import { accessFixture, accessOwner } from '../support/mcp-access'
 
-const owner = oauthOwner
+const owner = accessOwner
 const entryId = '00000000-0000-4000-8000-000000000011'
 const accountId = '00000000-0000-4000-8000-000000000004'
 const entry = {
@@ -12,12 +12,12 @@ const entry = {
 const page = { items: [entry], total: 1, page: 1, pageSize: 30, version: 4 }
 const detail = { entry, parentEntry: null, transferEntry: null, refunds: [], refundCount: 0, refundedCents: 0, refundPage: 1, refundPageSize: 30, version: 4 }
 const createFacts = { version: 4, balanceCents: 0 }
-let fixture: ReturnType<typeof oauthFixture>
+let fixture: ReturnType<typeof accessFixture>
 let accessToken: string
 let oauthFetch: typeof fetch
 beforeEach(async () => {
-  fixture = oauthFixture()
-  accessToken = (await fixture.issue((await fixture.client()).clientId)).access_token
+  fixture = accessFixture()
+  accessToken = fixture.token()
   oauthFetch = globalThis.fetch
 })
 function upstream(extra?: (url: string, init?: RequestInit) => Response | undefined) {
@@ -32,7 +32,7 @@ function upstream(extra?: (url: string, init?: RequestInit) => Response | undefi
   }))
 }
 function request(body: unknown, headers: HeadersInit = {}) {
-  return fixture.request('/api/agent/mcp', { method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify(body) })
+  return fixture.request('/api/agent/mcp', { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': accessToken, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify(body) })
 }
 function restRequest(path: string, body?: unknown) {
   return fixture.browser(path, body)
@@ -504,12 +504,10 @@ test.each(['valid', 'invalid', 'unknown'] as const)('普通创建也统一使用
   expect(phases).toEqual(scenario === 'invalid' ? [null, null] : [null, 4, null, 4])
 })
 
-test.each(['create_ledger_refund'])('%s 仍需 Agent 鉴权与在线准入，Agent 凭据不能访问网页退款接口', async name => {
+test('unmapped Access identity cannot call a tool or the REST counterpart', async () => {
   upstream()
-  const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }
-  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: refund } })
-  fixture.authKv.value = 'removed@example.invalid'
-  expect((await fixture.request('/api/agent/mcp', { method: 'POST', headers, body })).status).toBe(403)
-  expect((await fixture.request('/api/agent/mcp', { method: 'POST', headers: { ...headers, Authorization: '' }, body })).status).toBe(401)
-  expect((await fixture.request('/api/ledger/entries/' + refund.id + '/refunds', { method: 'POST', headers, body: JSON.stringify(refund) })).status).toBe(401)
+  fixture.authKv.value = '[]'
+  expect((await fixture.mcp(accessToken, 'create_ledger_refund', refund)).status).toBe(403)
+  expect((await fixture.mcp(undefined)).status).toBe(401)
+  expect((await fixture.request('/api/ledger/entries/' + refund.id + '/refunds', { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': accessToken }, body: JSON.stringify(refund) })).status).toBe(403)
 })

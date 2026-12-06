@@ -6,6 +6,7 @@ import { resolve, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { createBuilder, createServer, createLogger } from 'vite'
+import { testAssertion, testSubject, testIssuer, testAudience, testJwks } from '../tests/support/auth-kv.ts'
 import { Miniflare, Response as RuntimeResponse, convertV4MiniflareOptions } from 'miniflare'
 
 // 使用隔离副本与虚构凭据，不读取本地 .dev.vars，不调用真实 DNSHE / Supabase。
@@ -14,16 +15,15 @@ const markers = {
   DNSHE_API_KEY: 'cfsd_SECURITY_TEST_KEY_20261006',
   DNSHE_API_SECRET: 'SECURITY_TEST_DNSHE_SECRET_20261006',
   SUPABASE_SECRET_KEY: 'sb_secret_SECURITY_TEST_SUPABASE_20261006',
-  AUTH_HOOK_SECRET: 'SECURITY_TEST_HOOK_SECRET_20261011',
   ALAPI_TOKEN: 'SECURITY_TEST_ALAPI_TOKEN_20261022',
 }
 const allowedEmail = 'security-user@example.com'
 const allowlistMarkers = [allowedEmail, 'security-other@example.com']
-const publicBindings = { SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_security-test-only' }
+const publicBindings = { SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_security-test-only', ACCESS_ISSUER: testIssuer, ACCESS_AUD: testAudience }
 const authUser = { id: '00000000-0000-4000-8000-000000000001', email: allowedEmail, email_confirmed_at: '2026-10-11', is_anonymous: false }
-const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
-const userToken = `${encode({ alg: 'HS256' })}.${encode({ sub: authUser.id, session_id: '00000000-0000-4000-8000-000000000002', exp: 4102444800 })}.test-signature`
-const authHeaders = { Authorization: `Bearer ${userToken}` }
+const userToken = testAssertion(authUser.id, allowedEmail)
+const authHeaders = { 'Cf-Access-Jwt-Assertion': userToken, 'X-LifeSpace-Owner': authUser.id }
+const ownerMappings = JSON.stringify([{ issuer: testIssuer, sub: testSubject(authUser.id), ownerId: authUser.id }])
 // 父进程同时检查原生构建器直接写入 stdout/stderr 的内容。
 if (process.env.LIFESPACE_SECURITY_CHILD !== '1') {
   const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
@@ -85,7 +85,7 @@ try {
   const publicDir = resolve(fixture, 'dist/lifespace', generated.assets.directory)
   assert.equal(publicDir, resolve(fixture, 'dist/client'), '发布目录必须只包含前端资源')
   const workerOutput = resolve(fixture, 'dist/lifespace')
-  // OAuth is loaded lazily. Scan all Worker chunks and maps as well as index.js.
+  // Scan all Worker chunks and maps as well as index.js.
   for (const path of await files(workerOutput)) assertClean(await readFile(path), 'Worker 构建产物')
   checks.push({ name: 'Worker 构建产物脱敏', passed: true })
   const publicFiles = await files(publicDir)
@@ -108,10 +108,10 @@ try {
     assets: { directory: publicDir, binding: 'ASSETS', run_worker_first: generated.assets.run_worker_first,
       routerConfig: { has_user_worker: true }, assetConfig: { not_found_handling: 'single-page-application' } },
     outboundService: async request => {
-      if (new URL(request.url).pathname === '/auth/v1/user') {
+      if (request.url === testIssuer + '/cdn-cgi/access/certs') {
         authCalls++
-        assert.equal(request.headers.get('Authorization'), authHeaders.Authorization)
-        return new RuntimeResponse(JSON.stringify(authUser), { headers: { 'Content-Type': 'application/json' } })
+        assert(!request.headers.has('Authorization') && !request.headers.has('Cookie'))
+        return new RuntimeResponse(await testJwks().text(), { headers: { 'Content-Type': 'application/json' } })
       }
       if (new URL(request.url).origin === 'https://newsnow.busiyi.world') {
         assert.equal(new URL(request.url).pathname, '/api/s')
@@ -146,7 +146,7 @@ try {
   assert.equal(typeof runtimeBindings.SUPABASE_URL, 'string', '隔离运行时缺少认证 URL')
   assert(!('AUTH_ALLOWED_EMAILS' in runtimeBindings), '旧白名单 secret 不得作为运行时绑定')
   assert.equal(runtimeBindings.SUPABASE_PUBLISHABLE_KEY, publicBindings.SUPABASE_PUBLISHABLE_KEY, '隔离公开 key 绑定缺失')
-  await (await runtime.getKVNamespace('AUTH_KV')).put('AUTH_ALLOWED_EMAILS', allowedEmail)
+  await (await runtime.getKVNamespace('AUTH_KV')).put('ACCESS_OWNER_MAPPINGS', ownerMappings)
   assert((await runtimeBindings.DNSHE_READ_LIMITER.limit({ key: 'security-probe' })).success, '运行时读取限流绑定不可用')
   assert((await runtimeBindings.NEWS_READ_LIMITER.limit({ key: 'security-probe' })).success, '新闻读取限流绑定不可用')
   const newsProtection = generated.ratelimits.find(binding => binding.name === 'NEWS_READ_LIMITER')
@@ -174,11 +174,11 @@ try {
   assert.deepEqual(await authMe.json(), { user: { id: authUser.id, email: allowedEmail } })
   const cachedDomains = await runtime.dispatchFetch('https://lifespace.onepeace.cc.cd/api/domains', { headers: authHeaders })
   assert.equal(cachedDomains.status, 200)
-  await (await runtime.getKVNamespace('AUTH_KV')).put('AUTH_ALLOWED_EMAILS', 'security-other@example.com')
+  await (await runtime.getKVNamespace('AUTH_KV')).put('ACCESS_OWNER_MAPPINGS', '[]')
   const denied = await runtime.dispatchFetch('https://lifespace.onepeace.cc.cd/api/domains', { headers: authHeaders })
   assert.equal(denied.status, 403)
-  assertClean(await denied.text(), '白名单拒绝响应')
-  await (await runtime.getKVNamespace('AUTH_KV')).put('AUTH_ALLOWED_EMAILS', allowedEmail)
+  assertClean(await denied.text(), '映射拒绝响应')
+  await (await runtime.getKVNamespace('AUTH_KV')).put('ACCESS_OWNER_MAPPINGS', ownerMappings)
   assert.equal(upstreamCalls, 1, '生产运行时未复用边缘缓存')
   let firstNewsTime
   for (const [index, path] of ['/api/news/source?id=baidu', '/api/news/source?id=baidu&refresh=force'].entries()) {
@@ -195,7 +195,7 @@ try {
     else assert.equal(result.fetchedAt, firstNewsTime)
   }
   assert.equal(newsCalls, 1, '生产运行时新闻缓存未命中')
-  assert.equal(authCalls, 7, '业务缓存命中也必须逐次在线验证会话')
+  assert.equal(authCalls, 7, '业务缓存命中也必须逐次验证身份')
   const horoscopeUrl = 'https://lifespace.onepeace.cc.cd/api/horoscope?sign=libra'
   assert.equal((await runtime.dispatchFetch(horoscopeUrl)).status, 401)
   assert.equal(horoscopeCalls, 0)
@@ -216,11 +216,11 @@ try {
     const anonymousHit = await runtime.dispatchFetch(horoscopeUrl)
     assert.equal(anonymousHit.status, 401)
     assert.equal(horoscopeCalls, 1, '未登录的运势缓存命中不得回源')
-    assert.equal(authCalls, 8, '缺少凭据时不得调用 Auth')
+    assert.equal(authCalls, 8, '缺少凭据时不得调用 JWKS')
     const signedHit = await runtime.dispatchFetch(horoscopeUrl, { headers: authHeaders })
     assert.equal(signedHit.status, 200)
     assert.equal((await signedHit.json()).cacheHit, true)
-    assert.equal(authCalls, 9, '运势缓存命中也必须逐次在线验证会话')
+    assert.equal(authCalls, 9, '运势缓存命中也必须逐次验证身份')
     assert.equal(horoscopeCalls, 1)
   }
   checks.push({ name: '生产构建在隔离运行时的公开路径、接口与缓存', passed: true })
@@ -245,6 +245,7 @@ try {
   assert(!tracked.some(path => /(?:^|\/)\.(?:dev\.vars|env)(?:\.|$)/.test(path) && !path.endsWith('.example')), 'Git 跟踪了凭据文件')
   const credentialPattern = /(?:sb_secret_[A-Za-z0-9_-]{24,}|cfsd_[A-Za-z0-9_-]{24,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,})/
   for (const path of tracked) {
+    if (!existsSync(resolve(root, path))) continue
     let text = await readFile(resolve(root, path), 'utf8')
     for (const marker of Object.values(markers)) text = text.split(marker).join('')
     assert(!credentialPattern.test(text), `Git 文件疑似含凭据：${path}`)

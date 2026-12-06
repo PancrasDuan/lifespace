@@ -3,6 +3,8 @@
   "name": "lifespace",
   "account_id": "7605a578df1909043d82848907722a87",
   "main": "worker/index.ts",
+  "workers_dev": false,
+  "preview_urls": false,
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "routes": [{"pattern": "lifespace.onepeace.cc.cd", "custom_domain": true}],
@@ -10,15 +12,15 @@
     "directory": "dist/client",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/.well-known/*", "/oauth/*"]
+    "run_worker_first": ["/api/*", "/.well-known/*", "/oauth/*", "/auth/*"]
   },
-  "vars": {"SUPABASE_URL": "https://zvdcjzjfhkjasikchceo.supabase.co", "MCP_OAUTH_ISSUER": "https://lifespace.onepeace.cc.cd", "MCP_OAUTH_DCR_ENABLED": "true"},
-  "kv_namespaces": [{"binding": "HOROSCOPE_KV", "id": "57e73bb16a73477d9c307458e0d119ba"}, {"binding": "OAUTH_KV", "id": "56d94963635d45d09618eaaa1a78cf7a"}, {"binding": "AUTH_KV", "id": "fcf99c6175854fd2a850e41d81589865"}],
+  "vars": {"SUPABASE_URL": "https://zvdcjzjfhkjasikchceo.supabase.co", "ACCESS_APP_ORIGIN": "https://lifespace.onepeace.cc.cd"},
+  "kv_namespaces": [{"binding": "HOROSCOPE_KV", "id": "57e73bb16a73477d9c307458e0d119ba"}, {"binding": "AUTH_KV", "id": "fcf99c6175854fd2a850e41d81589865"}],
   "ratelimits": [
     {"name": "DNSHE_READ_LIMITER", "namespace_id": "20261006", "simple": {"limit": 1, "period": 60}},
     {"name": "NEWS_READ_LIMITER", "namespace_id": "20261007", "simple": {"limit": 30, "period": 60}}
   ],
-  "secrets": {"required": ["SUPABASE_SECRET_KEY", "DNSHE_API_KEY", "DNSHE_API_SECRET", "SUPABASE_PUBLISHABLE_KEY", "AUTH_HOOK_SECRET", "ALAPI_TOKEN"]},
+  "secrets": {"required": ["SUPABASE_SECRET_KEY", "DNSHE_API_KEY", "DNSHE_API_SECRET", "SUPABASE_PUBLISHABLE_KEY", "ACCESS_ISSUER", "ACCESS_AUD", "ALAPI_TOKEN"]},
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,

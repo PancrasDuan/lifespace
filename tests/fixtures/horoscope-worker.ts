@@ -3,11 +3,11 @@ import { createServer as createViteServer } from 'vite'
 import type workerApp from '../../worker/index'
 import { alapiSuccess } from './horoscope'
 import { beijingDate } from '../../src/shared/horoscope-contracts'
-import { AuthTestKv } from '../support/auth-kv'
+import { AuthTestKv, authEnv, testAssertion, testAccessHeaders, testJwks, isTestJwks } from '../support/auth-kv'
 
 export const horoscopeTestUser = { id: '00000000-0000-4000-8000-000000000001', email: 'demo@example.com', email_confirmed_at: '2026-10-11', is_anonymous: false }
-const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
-export const horoscopeTestToken = `${encode({ alg: 'HS256' })}.${encode({ sub: horoscopeTestUser.id, session_id: '00000000-0000-4000-8000-000000000002', exp: 4102444800 })}.test-signature`
+export const horoscopeTestToken = testAssertion(horoscopeTestUser.id)
+export const horoscopeTestHeaders = testAccessHeaders(horoscopeTestUser.id)
 
 // 仅供测试/本地预览使用。正式 Worker 不导入此文件，也没有测试专用路由。
 export async function startHoroscopeWorker(options: { day?: string; longText?: boolean } = {}) {
@@ -18,9 +18,9 @@ export async function startHoroscopeWorker(options: { day?: string; longText?: b
   const originalFetch = globalThis.fetch
   globalThis.fetch = async (input, init) => {
     const url = String(input instanceof Request ? input.url : input)
-    if (url === 'https://auth-test.supabase.co/auth/v1/user') {
+    if (isTestJwks(input)) {
       calls.auth++
-      return new Headers(init?.headers).get('Authorization') === `Bearer ${horoscopeTestToken}` ? Response.json(horoscopeTestUser) : new Response(null, { status: 401 })
+      return testJwks()
     }
     if (url === 'https://v3.alapi.cn/api/star') {
       calls.alapi++
@@ -34,15 +34,17 @@ export async function startHoroscopeWorker(options: { day?: string; longText?: b
     get: async (key: string) => { calls.kvReads++; return entries.get(key) ?? null },
     put: async (key: string, value: string) => { calls.kvWrites++; entries.set(key, value) },
   } as unknown as KVNamespace
-  const authKv = new AuthTestKv(horoscopeTestUser.email)
+  const authKv = new AuthTestKv([horoscopeTestUser.id])
   const server = createServer(async (req, res) => {
     try {
       calls.api++
       const headers = new Headers()
       for (const [key, value] of Object.entries(req.headers)) if (value) headers.set(key, Array.isArray(value) ? value.join(', ') : value)
+      headers.set('Cf-Access-Jwt-Assertion', horoscopeTestToken)
+      headers.set('Origin', 'http://127.0.0.1')
       const response = await app.request(`http://127.0.0.1${req.url}`, { method: req.method, headers }, {
         SUPABASE_URL: 'https://auth-test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test-only',
-        ALAPI_TOKEN: 'test-horoscope-credential', HOROSCOPE_KV: kv, AUTH_KV: authKv.binding(),
+        ALAPI_TOKEN: 'test-horoscope-credential', HOROSCOPE_KV: kv, ...authEnv({}, [horoscopeTestUser.id], 'http://127.0.0.1'), AUTH_KV: authKv.binding(),
       })
       res.writeHead(response.status, Object.fromEntries(response.headers))
       res.end(await response.text())

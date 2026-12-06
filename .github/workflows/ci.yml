@@ -122,7 +122,6 @@ jobs:
             npm run test:database -- --ledger --ledger-scale --browser --workers=1
             node tests/support/run-ledger-boundary-restore.mjs
             node tests/support/run-governance-cutover.mjs
-            node tests/support/run-mcp-scope-governance.mjs
           else
             node tests/support/run-recurring-database.mjs --browser
             npm run test:database -- --browser --workers=1

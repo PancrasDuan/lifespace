@@ -54,7 +54,7 @@ test('星座与日期卡片在桌面左右排列，在较窄屏幕依次展示�
   }
 })
 
-import { startHoroscopeWorker, horoscopeTestToken } from '../fixtures/horoscope-worker'
+import { startHoroscopeWorker } from '../fixtures/horoscope-worker'
 import { alapiDay } from '../fixtures/horoscope'
 
 function result(sign = 'libra', date = '2026-10-22', long = false) {
@@ -68,13 +68,8 @@ function result(sign = 'libra', date = '2026-10-22', long = false) {
 test('浏览器经真实 Worker HTTP 与鉴权读取受控 ALAPI/KV，翻转零新增请求，重载后命中缓存', async ({ page }) => {
   const worker = await startHoroscopeWorker({ longText: true })
   try {
-    await page.addInitScript(token => {
-      const session = JSON.parse(localStorage.getItem('sb-auth-test-auth-token')!)
-      session.access_token = token
-      localStorage.setItem('sb-auth-test-auth-token', JSON.stringify(session))
-    }, horoscopeTestToken)
     await page.route('**/api/horoscope?*', async route => {
-      const response = await route.fetch({ url: worker.url + new URL(route.request().url()).pathname + new URL(route.request().url()).search })
+      const response = await route.fetch({ url: worker.url + new URL(route.request().url()).pathname + new URL(route.request().url()).search, headers: { ...route.request().headers(), 'Sec-Fetch-Site': 'same-origin' } })
       await route.fulfill({ response })
     })
     await page.goto('/')

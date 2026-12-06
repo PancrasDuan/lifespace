@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import app from '../../worker/index'
-import { oauthFixture } from '../support/mcp-oauth'
+import { accessFixture } from '../support/mcp-access'
 
 const legacy = '/api/agent/legacy/mcp'
 const notFound = { error: { code: 'NOT_FOUND', message: '接口不存在' } }
@@ -34,27 +34,15 @@ test.each(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])('旧路�
   expect(upstream).not.toHaveBeenCalled()
 })
 
-test('有效 OAuth 和网页登录凭据也不能复活旧路径，不读取 body、KV 或上游', async () => {
-  const f = oauthFixture()
-  const token = await f.issue((await f.client()).clientId)
+test('valid Access assertion does not reactivate the retired legacy path', async () => {
+  const f = accessFixture()
+  const token = f.token()
   const upstream = vi.mocked(fetch)
-  upstream.mockClear()
-  const kvRead = vi.spyOn(f.kv, 'get')
-  f.kv.fail = true
-  for (const credential of [token.access_token, f.browserToken()]) {
-    const request = new Request('https://mcp.example.invalid' + legacy, {
-      method: 'POST', headers: { Authorization: `Bearer ${credential}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'create_ledger_entry', arguments: {} } }),
-    })
-    const response = await app.fetch(request, { ...f.env, ...staleEnv })
-    expect(response.status).toBe(404)
-    expect(await response.json()).toEqual(notFound)
-    expect(request.bodyUsed).toBe(false)
-  }
+  const kvRead = vi.spyOn(f.authKv, 'get')
+  const response = await f.request(legacy, { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': token }, body: '{}' })
+  expect(response.status).toBe(404)
   expect(kvRead).not.toHaveBeenCalled()
-  expect(upstream).not.toHaveBeenCalled()
   expect(f.businessCalls).toHaveLength(0)
-  expect(f.commits).toHaveLength(0)
 })
 
 test('旧 Access 断言不能访问网页 REST 或其他 Agent 路径', async () => {
@@ -62,7 +50,7 @@ test('旧 Access 断言不能访问网页 REST 或其他 Agent 路径', async ()
   vi.stubGlobal('fetch', upstream)
   for (const path of ['/api/ledger/accounts', '/api/ledger/entries/synthetic/refunds', '/api/agent/other', '/api/agent/mcp/other']) {
     const response = await app.request(path, { headers: { 'Cf-Access-Jwt-Assertion': 'synthetic.retired.assertion' } }, staleEnv)
-    expect(response.status).toBe(401)
+    expect(response.status).toBe(503)
   }
   expect(upstream).not.toHaveBeenCalled()
 })

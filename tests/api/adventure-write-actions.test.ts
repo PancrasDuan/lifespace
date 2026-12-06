@@ -3,14 +3,13 @@ import app from '../../worker/index'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
 import { planningCommandSchema } from '../../src/shared/adventure-planning'
 import { syntheticDecisionBasis, fingerprint } from '../support/adventure-decision-fixtures'
-import { authEnv } from '../support/auth-kv'
+import { authEnv, testAccessHeaders, testJwks } from '../support/auth-kv'
 
 const owner = '00000000-0000-4000-8000-000000000054'
 const id = '00000000-0000-4000-8000-000000000055'
 const today = '2026-11-30'
-const env = authEnv('planning@example.invalid', { SUPABASE_URL: 'https://planning-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_planning-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_planning-test-only' })
-const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-const headers = { Authorization: `Bearer ${encode({ alg: 'HS256' })}.${encode({ sub: owner, session_id: owner, exp: 4102444800 })}.signature`, 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion }
+const env = authEnv({ SUPABASE_URL: 'https://planning-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_planning-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_planning-test-only' }, [owner])
+const headers = { ...testAccessHeaders(owner), 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion }
 const receipt = { version: 1, result: { entityId: id, message: '已保存' } }
 const basis = { requestId: 'action-contract-01', expectedVersion: 0 }
 const once = { title: ' 行动 ', description: '说明', plannedOn: today, destination: '' }
@@ -43,7 +42,7 @@ it.each(cases)('%s is a fixed single-action RPC with the original normalized pay
   const calls: unknown[] = []
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : input)
-    if (url.pathname === '/auth/v1/user') return Response.json({ id: owner, email: 'planning@example.invalid', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (url.pathname === '/cdn-cgi/access/certs') return testJwks()
     calls.push({ path: url.pathname, body: JSON.parse(String(init.body)) })
     if (family && url.pathname.endsWith(`adventure_${family}_decision_basis`)) return Response.json(syntheticDecisionBasis(family,{type:kind,...payload},0,today))
     return Response.json(receipt)
