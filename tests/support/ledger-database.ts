@@ -13,7 +13,7 @@ export function ledgerRequest(owner: string, path = '/api/ledger/entries', body?
   ledgerAuthKv.add(owner)
   return app.request(path, {
     method: method ?? (body === undefined ? 'GET' : 'POST'),
-    headers: { ...testAccessHeaders(owner, 'ledger@example.invalid'), 'Content-Type': 'application/json' },
+    headers: { ...testAccessHeaders(owner), 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   }, ledgerEnv)
 }

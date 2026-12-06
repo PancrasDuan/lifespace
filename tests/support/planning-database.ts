@@ -16,9 +16,12 @@ export function planningDatabase(email = 'lifecycle@example.invalid') {
   }, []), AUTH_KV: kv.binding() }
   let previousFetch: typeof fetch | undefined
   let browserOwner: string | undefined
-  const request = (owner: string, path = '/api/adventure', body?: unknown, clientVersion: string | null = adventureClientVersion) => { kv.add(browserOwner ?? owner); return app.request(path, {
+  const request = (owner: string, path = '/api/adventure', body?: unknown, clientVersion: string | null = adventureClientVersion) => {
+    const actualOwner = browserOwner ?? owner, identityEmail = `${actualOwner}+${email}`
+    kv.add(actualOwner, identityEmail)
+    return app.request(path, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: { ...testAccessHeaders(browserOwner ?? owner, email), 'X-LifeSpace-Owner': owner, ...(clientVersion === null ? {} : { [adventureClientVersionHeader]: clientVersion }) },
+    headers: { ...testAccessHeaders(actualOwner, identityEmail), 'X-LifeSpace-Owner': owner, ...(clientVersion === null ? {} : { [adventureClientVersionHeader]: clientVersion }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   }, env) }
   const read = async (owner: string, query = '') => {

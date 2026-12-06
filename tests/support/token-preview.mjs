@@ -46,7 +46,7 @@ const jwt = claims => {
   return head + '.' + createHmac('sha256', signing).update(head).digest('base64url')
 }
 const expires = Math.floor(Date.now() / 1000) + 86400
-const bindings = authEnv({ SUPABASE_URL: 'https://127.0.0.1', SUPABASE_PUBLISHABLE_KEY: publishableKey, SUPABASE_SECRET_KEY: serviceKey }, [owner], origin)
+const bindings = authEnv({ SUPABASE_URL: 'https://127.0.0.1', SUPABASE_PUBLISHABLE_KEY: publishableKey, SUPABASE_SECRET_KEY: serviceKey }, [{ email, ownerId: owner }], origin)
 const nativeFetch = globalThis.fetch
 globalThis.fetch = async (input, init) => isTestJwks(input) ? testJwks() : nativeFetch(input, init)
 const reply = (res, status, value) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)) }

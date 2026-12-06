@@ -6,13 +6,13 @@ import { traceUpstreamFailure, traceUpstreamStatus, upstreamFailureType } from '
 export type AuthEnv = Partial<CloudflareEnv>
 export type Identity = { id: string; email: string }
 export const ownerHeader = 'X-LifeSpace-Owner'
-export const ownerMappingsKey = 'ACCESS_OWNER_MAPPINGS'
+export const ownerMappingsKey = 'ACCESS_EMAIL_OWNER_MAPPINGS'
 const unavailable = () => new ApiError('AUTH_UNAVAILABLE', '认证服务暂时不可用，请稍后重试', 503)
 const invalid = () => new ApiError('AUTH_INVALID', '登录已失效，请重新登录', 401)
 const denied = () => new ApiError('AUTH_DENIED', '此账户暂未获准访问', 403)
 const uuid = z.uuid().refine(value => value === value.toLowerCase())
 const issuerSchema = z.string().regex(/^https:\/\/[a-z0-9][a-z0-9-]*\.cloudflareaccess\.com$/)
-const mappingSchema = z.array(z.strictObject({ issuer: issuerSchema, sub: uuid, ownerId: uuid }))
+const mappingSchema = z.array(z.strictObject({ email: z.email().refine(value => value === value.toLowerCase()), ownerId: uuid }))
 const claimsSchema = z.object({
   iss: issuerSchema, aud: z.tuple([z.string()]), type: z.literal('app'), sub: uuid, email: z.email(),
   iat: z.number().int().nonnegative(), exp: z.number().int().positive(), nbf: z.number().int().nonnegative().optional(),
@@ -26,18 +26,18 @@ function accessConfig(env: AuthEnv) {
   return { issuer: issuer.data, audience }
 }
 
-async function ownerFor(env: AuthEnv, issuer: string, sub: string): Promise<string> {
+async function ownerFor(env: AuthEnv, email: string): Promise<string> {
   if (!env.AUTH_KV) throw unavailable()
   let mappings: z.infer<typeof mappingSchema>
   try {
     const raw = await env.AUTH_KV.get(ownerMappingsKey)
     if (raw === null) throw unavailable()
     mappings = mappingSchema.parse(JSON.parse(raw))
-    // One explicitly managed identity per business owner. Never infer from email.
-    if (mappings.some(entry => entry.issuer !== issuer) || new Set(mappings.map(entry => entry.sub)).size !== mappings.length ||
+    // Only administrator-provisioned email bindings; never look up an owner from Auth or create a binding on login.
+    if (new Set(mappings.map(entry => entry.email)).size !== mappings.length ||
       new Set(mappings.map(entry => entry.ownerId)).size !== mappings.length) throw unavailable()
   } catch { throw unavailable() }
-  const entry = mappings.find(mapping => mapping.sub === sub)
+  const entry = mappings.find(mapping => mapping.email === email)
   if (!entry) throw denied()
   return entry.ownerId
 }
@@ -75,8 +75,8 @@ export async function verifyIdentity(env: AuthEnv, assertion: string | undefined
   const now = Math.floor(Date.now() / 1000)
   if (!parsed.success || parsed.data.aud[0] !== audience || parsed.data.iat > now ||
     parsed.data.exp <= parsed.data.iat || (parsed.data.nbf !== undefined && parsed.data.nbf >= parsed.data.exp)) throw invalid()
-  const { sub, email } = parsed.data
-  return { id: await ownerFor(env, issuer, sub), email: email.toLowerCase() }
+  const email = parsed.data.email.toLowerCase()
+  return { id: await ownerFor(env, email), email }
 }
 
 export function verifyTargetOrigin(env: AuthEnv, request: Request): string {

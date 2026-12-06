@@ -195,7 +195,7 @@ describe.skipIf(!ledgerRpc)('账单正式 HTTP 与隔离 PostgreSQL/PostgREST �
     ledgerAuthKv.value = '[]'
     try {
       // Bypass the fixture helper, which would add the removed mapping again.
-      expect((await app.request('/api/ledger/entries', { headers: testAccessHeaders(owner, 'ledger@example.invalid') }, ledgerEnv)).status).toBe(403)
+      expect((await app.request('/api/ledger/entries', { headers: testAccessHeaders(owner) }, ledgerEnv)).status).toBe(403)
     } finally { ledgerAuthKv.value = original }
     for (const query of ['?ownerId=' + other, '?page=0', '?page=1.2', '?pageSize=100']) expect((await ledgerRequest(owner, '/api/ledger/entries' + query)).status).toBe(400)
     expect(await read(owner)).toMatchObject({ total: 1, version: 2 })

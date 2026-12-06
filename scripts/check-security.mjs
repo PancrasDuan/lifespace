@@ -6,7 +6,7 @@ import { resolve, dirname, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { createBuilder, createServer, createLogger } from 'vite'
-import { testAssertion, testSubject, testIssuer, testAudience, testJwks } from '../tests/support/auth-kv.ts'
+import { testAssertion, testIssuer, testAudience, testJwks } from '../tests/support/auth-kv.ts'
 import { Miniflare, Response as RuntimeResponse, convertV4MiniflareOptions } from 'miniflare'
 
 // 使用隔离副本与虚构凭据，不读取本地 .dev.vars，不调用真实 DNSHE / Supabase。
@@ -23,7 +23,7 @@ const publicBindings = { SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_security-test
 const authUser = { id: '00000000-0000-4000-8000-000000000001', email: allowedEmail, email_confirmed_at: '2026-10-11', is_anonymous: false }
 const userToken = testAssertion(authUser.id, allowedEmail)
 const authHeaders = { 'Cf-Access-Jwt-Assertion': userToken, 'X-LifeSpace-Owner': authUser.id }
-const ownerMappings = JSON.stringify([{ issuer: testIssuer, sub: testSubject(authUser.id), ownerId: authUser.id }])
+const ownerMappings = JSON.stringify([{ email: allowedEmail, ownerId: authUser.id }])
 // 父进程同时检查原生构建器直接写入 stdout/stderr 的内容。
 if (process.env.LIFESPACE_SECURITY_CHILD !== '1') {
   const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
@@ -146,7 +146,7 @@ try {
   assert.equal(typeof runtimeBindings.SUPABASE_URL, 'string', '隔离运行时缺少认证 URL')
   assert(!('AUTH_ALLOWED_EMAILS' in runtimeBindings), '旧白名单 secret 不得作为运行时绑定')
   assert.equal(runtimeBindings.SUPABASE_PUBLISHABLE_KEY, publicBindings.SUPABASE_PUBLISHABLE_KEY, '隔离公开 key 绑定缺失')
-  await (await runtime.getKVNamespace('AUTH_KV')).put('ACCESS_OWNER_MAPPINGS', ownerMappings)
+  await (await runtime.getKVNamespace('AUTH_KV')).put('ACCESS_EMAIL_OWNER_MAPPINGS', ownerMappings)
   assert((await runtimeBindings.DNSHE_READ_LIMITER.limit({ key: 'security-probe' })).success, '运行时读取限流绑定不可用')
   assert((await runtimeBindings.NEWS_READ_LIMITER.limit({ key: 'security-probe' })).success, '新闻读取限流绑定不可用')
   const newsProtection = generated.ratelimits.find(binding => binding.name === 'NEWS_READ_LIMITER')
@@ -174,11 +174,11 @@ try {
   assert.deepEqual(await authMe.json(), { user: { id: authUser.id, email: allowedEmail } })
   const cachedDomains = await runtime.dispatchFetch('https://lifespace.onepeace.cc.cd/api/domains', { headers: authHeaders })
   assert.equal(cachedDomains.status, 200)
-  await (await runtime.getKVNamespace('AUTH_KV')).put('ACCESS_OWNER_MAPPINGS', '[]')
+  await (await runtime.getKVNamespace('AUTH_KV')).put('ACCESS_EMAIL_OWNER_MAPPINGS', '[]')
   const denied = await runtime.dispatchFetch('https://lifespace.onepeace.cc.cd/api/domains', { headers: authHeaders })
   assert.equal(denied.status, 403)
   assertClean(await denied.text(), '映射拒绝响应')
-  await (await runtime.getKVNamespace('AUTH_KV')).put('ACCESS_OWNER_MAPPINGS', ownerMappings)
+  await (await runtime.getKVNamespace('AUTH_KV')).put('ACCESS_EMAIL_OWNER_MAPPINGS', ownerMappings)
   assert.equal(upstreamCalls, 1, '生产运行时未复用边缘缓存')
   let firstNewsTime
   for (const [index, path] of ['/api/news/source?id=baidu', '/api/news/source?id=baidu&refresh=force'].entries()) {

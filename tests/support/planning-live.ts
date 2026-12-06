@@ -47,7 +47,7 @@ export async function livePlanning() {
       users.push({ id: user.id, email, token: session.access_token, session })
     }
   } catch (error) { await cleanup(); throw error }
-  const env = authEnv({ SUPABASE_URL: url, SUPABASE_SECRET_KEY: secret, SUPABASE_PUBLISHABLE_KEY: publishable }, ids)
+  const env = authEnv({ SUPABASE_URL: url, SUPABASE_SECRET_KEY: secret, SUPABASE_PUBLISHABLE_KEY: publishable }, users.map(user => ({ email: user.email, ownerId: user.id })))
   globalThis.fetch = async (input, init) => isTestJwks(input) ? testJwks() : nativeFetch(input, init)
   const request = (index = 0, path = '/api/adventure', body?: unknown) => app.request(path, {
     method: body === undefined ? 'GET' : 'POST',

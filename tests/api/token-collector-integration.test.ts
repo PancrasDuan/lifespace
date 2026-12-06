@@ -66,7 +66,7 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
     const connector = buildConnector({ ca: await readFile(process.env.TOKEN_TEST_TLS_CERT) })
     dispatcher = new Agent({ connect(options, callback) { connector({ ...options, ...(options.protocol === 'https:' && options.hostname === '127.0.0.1' ? { port: String(gatewayPort) } : {}) }, callback) } })
     setGlobalDispatcher(dispatcher)
-    const bindings = authEnv({ SUPABASE_URL: gatewayUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey, SUPABASE_SECRET_KEY: serviceKey }, [owner])
+    const bindings = authEnv({ SUPABASE_URL: gatewayUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey, SUPABASE_SECRET_KEY: serviceKey }, [{ email: 'collector@example.com', ownerId: owner }])
     const nativeFetch = globalThis.fetch
     vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => isTestJwks(input) ? testJwks() : nativeFetch(input, init))
     worker = httpServer(async (req, res) => {

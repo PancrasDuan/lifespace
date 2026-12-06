@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import app from '../../worker/index'
-import { authEnv, AuthTestKv, testAccessHeaders, testAssertion, testAudience, testIssuer, testJwks, testOwner, testOrigin, testSubject } from '../support/auth-kv'
+import { authEnv, AuthTestKv, testAccessHeaders, testAssertion, testAudience, testEmail, testIssuer, testJwks, testOwner, testOrigin, testSubject } from '../support/auth-kv'
 
 const other = '00000000-0000-4000-8000-000000000002'
 const mapping = new AuthTestKv([testOwner, other])
@@ -8,10 +8,11 @@ const env = { ...authEnv({}, [testOwner, other]), AUTH_KV: mapping.binding() }
 const me = (header: string | undefined, bindings: Partial<CloudflareEnv> = env) => app.request('/api/auth/me', { headers: header ? { 'Cf-Access-Jwt-Assertion': header } : {} }, bindings)
 afterEach(() => { vi.unstubAllGlobals(); mapping.value = new AuthTestKv([testOwner, other]).value; mapping.failReads = false })
 
-test('verified assertion maps stable Access identity to original owner, without Supabase Auth or email matching', async () => {
+test('verified assertion maps explicitly configured normalized email to the original owner without Supabase Auth', async () => {
   const fetcher = vi.fn(async (_url: string) => testJwks()); vi.stubGlobal('fetch', fetcher)
-  for (const [owner, email] of [[testOwner, 'demo@example.com'], [other, 'demo@example.com']]) {
-    const result = await me(testAssertion(owner, email))
+  for (const owner of [testOwner, other]) {
+    const email = testEmail(owner)
+    const result = await me(testAssertion(owner, email.toUpperCase()))
     expect(result.status).toBe(200)
     expect(await result.json()).toEqual({ user: { id: owner, email } })
     expect(result.headers.get('Cache-Control')).toBe('no-store')
@@ -19,6 +20,17 @@ test('verified assertion maps stable Access identity to original owner, without 
   }
   expect(fetcher.mock.calls).toHaveLength(2)
   expect(String(fetcher.mock.calls[0]?.[0])).toBe(testIssuer + '/cdn-cgi/access/certs')
+})
+
+test('an explicitly mapped email keeps its owner across Access subject changes; unlisted email never claims an owner', async () => {
+  vi.stubGlobal('fetch', async () => testJwks())
+  const changed = await me(testAssertion(other, testEmail(testOwner)))
+  expect(changed.status).toBe(200)
+  expect(await changed.json()).toEqual({ user: { id: testOwner, email: testEmail(testOwner) } })
+  expect((await me(testAssertion(testOwner, 'unmapped@example.invalid'))).status).toBe(403)
+  mapping.value = JSON.stringify([{ email: 'replacement@example.invalid', ownerId: testOwner }])
+  expect((await me(testAssertion(testOwner))).status).toBe(403)
+  expect(await (await me(testAssertion(other, 'replacement@example.invalid'))).json()).toEqual({ user: { id: testOwner, email: 'replacement@example.invalid' } })
 })
 
 test.each([
@@ -58,7 +70,9 @@ test('invalid configuration, unavailable JWKS and mapping failures deny access',
   vi.stubGlobal('fetch', async () => testJwks())
   expect((await me(testAssertion(), { ...env, ACCESS_AUD: '' })).status).toBe(503)
   expect((await me(testAssertion(), { ...env, AUTH_KV: undefined })).status).toBe(503)
-  for (const value of [null, '', '{}', '[{}]', JSON.stringify([{ issuer: testIssuer, sub: testSubject(testOwner), ownerId: 'bad' }])]) {
+  for (const value of [null, '', '{}', '[{}]', JSON.stringify([{ email: testEmail(testOwner), ownerId: 'bad' }]),
+    JSON.stringify([{ issuer: testIssuer, sub: testSubject(testOwner), ownerId: testOwner }]),
+    JSON.stringify([{ email: 'invalid', ownerId: testOwner }]), JSON.stringify([{ email: ' Demo@example.com ', ownerId: testOwner }])]) {
     mapping.value = value
     expect((await me(testAssertion())).status).toBe(503)
   }
@@ -106,8 +120,8 @@ test('machine registration paths retain only their exact independent POST contra
 })
 test('conflicting mapping data fails closed instead of borrowing another owner', async () => {
   vi.stubGlobal('fetch', async () => testJwks())
-  const a = { issuer: testIssuer, sub: testSubject(testOwner), ownerId: testOwner }
-  for (const b of [{ ...a, ownerId: other }, { ...a, sub: testSubject(other) }, { ...a, issuer: 'https://another.cloudflareaccess.com' }]) {
+  const a = { email: testEmail(testOwner), ownerId: testOwner }
+  for (const b of [{ ...a, ownerId: other }, { ...a, email: testEmail(other) }, { ...a, email: a.email.toUpperCase(), ownerId: other }, a]) {
     mapping.value = JSON.stringify([a, b])
     expect((await me(testAssertion())).status).toBe(503)
   }

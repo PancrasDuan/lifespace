@@ -268,7 +268,7 @@ describe.skipIf(!ledgerRpc)('本人交易账户：正式 HTTP → 隔离 Postgre
     const original = ledgerAuthKv.value
     try {
       ledgerAuthKv.value = '[]'
-      const headers = testAccessHeaders(owner, 'ledger@example.invalid')
+      const headers = testAccessHeaders(owner)
       // Send the previously verified identity without fixture auto-provisioning.
       expect((await app.request('/api/ledger/accounts', { headers }, ledgerEnv)).status).toBe(403)
       expect((await app.request(`/api/ledger/accounts/${accountId}`, { method: 'PATCH', headers, body: JSON.stringify({ requestId: crypto.randomUUID(), name: '拒绝' }) }, ledgerEnv)).status).toBe(403)

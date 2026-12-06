@@ -41,8 +41,8 @@ export function createAccessFixture(databaseUrl: string | undefined, setGlobal: 
     if ((name === 'ledger_create' || name === 'ledger_refund') && p.p_version === 0) return Response.json({ entryId: p.p_input.requestId, version: 1, deleted: false })
     throw new Error('unexpected synthetic RPC')
   })
-  const token = (owner = accessOwner) => { authKv.add(owner); return testAssertion(owner, 'mcp@example.invalid') }
-  const headers = (owner = accessOwner) => { authKv.add(owner); return testAccessHeaders(owner, 'mcp@example.invalid', origin) }
+  const token = (owner = accessOwner) => { authKv.add(owner); return testAssertion(owner) }
+  const headers = (owner = accessOwner) => { authKv.add(owner); return testAccessHeaders(owner, undefined, origin) }
   const request = (path: string, init: RequestInit = {}) => app.request(new URL(path, origin).href, init, env)
   const browser = (path: string, body?: unknown, owner = accessOwner) => request(path, { method: body === undefined ? 'GET' : 'POST', headers: headers(owner), body: body === undefined ? undefined : JSON.stringify(body) })
   const mcp = (assertion?: string, name?: string, args?: object, suppliedOrigin?: string) => request('/api/agent/mcp', { method: 'POST', headers: {
