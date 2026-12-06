@@ -96,7 +96,7 @@ test('过渡版持久封套跨关闭与迁移由新构建只读接续，并隔�
         if (lookupFault === 'bad-cache') return route.fulfill({ headers: { 'Cache-Control': 'no-store, extension=', 'X-Lifespace-Adventure-Model': 'goal-categories-1' }, json: { version: 1, result: { entityId: firstOwner, message: '合成响应' } } })
         return route.fulfill({ status: lookupFault === 'unknown' ? 404 : lookupFault === 'auth' ? 403 : 409, json: { error: { code: lookupFault === 'unknown' ? 'RECEIPT_UNKNOWN' : lookupFault === 'unsafe' ? 'REPLAY_UNAVAILABLE' : lookupFault === 'auth' ? 'AUTH_DENIED' : 'REQUEST_ID_REUSED', message: '合成故障' } } })
       }
-      const headers = { ...(phase === 'legacy' ? { Authorization: token(activeOwner), 'Content-Type': 'application/json' } : testAccessHeaders(activeOwner)), ...(request.headers()['x-adventure-client-version'] ? { 'X-Adventure-Client-Version': request.headers()['x-adventure-client-version'] } : {}) }
+      const headers = { ...(phase === 'legacy' ? { Authorization: token(activeOwner), 'Content-Type': 'application/json' } : { ...testAccessHeaders(activeOwner), 'X-LifeSpace-Owner': request.headers()['x-lifespace-owner'] ?? '' }), ...(request.headers()['x-adventure-client-version'] ? { 'X-Adventure-Client-Version': request.headers()['x-adventure-client-version'] } : {}) }
       const worker = phase === 'legacy' ? oldWorker : newWorker
       const response = await worker.request(url.pathname + url.search, { method: request.method(), headers, body: body === undefined ? undefined : JSON.stringify(body) }, phase === 'legacy' ? legacyEnv : env)
       if (phase === 'legacy' && url.pathname === '/api/adventure/commands' && lose) {

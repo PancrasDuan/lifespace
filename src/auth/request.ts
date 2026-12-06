@@ -42,26 +42,25 @@ async function readResponse(response: Response, signal: AbortSignal) {
   return response
 }
 
-export async function authorizedFetch(path: string, signal: AbortSignal, expectedOwner?: string): Promise<Response> {
+async function sendAuthorized(path: string, signal: AbortSignal, expectedOwner: string | undefined, init: RequestInit) {
   signal.throwIfAborted()
   const current = verifiedOwner
-  const owner = expectedOwner ?? current?.id
-  if (!current || owner !== current.id) return changedIdentity()
+  if (!current || (expectedOwner !== undefined && current.id !== expectedOwner)) return changedIdentity()
   const requestSignal = AbortSignal.any([signal, current.signal])
   requestSignal.throwIfAborted()
-  const response = await accessFetch(path, { headers: { 'X-LifeSpace-Owner': owner }, signal: requestSignal })
+  const headers = new Headers(init.headers)
+  headers.set('X-LifeSpace-Owner', current.id)
+  const response = await accessFetch(path, { ...init, headers, signal: requestSignal })
   return readResponse(response, requestSignal)
+}
+
+export function authorizedFetch(path: string, signal: AbortSignal, expectedOwner?: string): Promise<Response> {
+  return sendAuthorized(path, signal, expectedOwner, {})
 }
 
 // One send only. The browser never retries a write after a redirect or auth error.
 // The Worker compares the page owner with the verified assertion atomically.
-export async function authorizedMutation(path: string, body: string, signal: AbortSignal, expectedOwner: string,
+export function authorizedMutation(path: string, body: string, signal: AbortSignal, expectedOwner: string,
   method: 'POST' | 'PATCH' = 'POST', extraHeaders: Record<string, string> = {}): Promise<Response> {
-  signal.throwIfAborted()
-  const current = verifiedOwner
-  if (!current || current.id !== expectedOwner) return changedIdentity()
-  const requestSignal = AbortSignal.any([signal, current.signal])
-  requestSignal.throwIfAborted()
-  const response = await accessFetch(path, { method, headers: { ...extraHeaders, 'X-LifeSpace-Owner': expectedOwner, 'Content-Type': 'application/json' }, body, signal: requestSignal })
-  return readResponse(response, requestSignal)
+  return sendAuthorized(path, signal, expectedOwner ?? '', { method, headers: { ...extraHeaders, 'Content-Type': 'application/json' }, body })
 }

@@ -84,7 +84,7 @@ test('retired application protocol and auth routes do not grant access', async (
 test('machine registration paths retain only their exact independent POST contract', async () => {
   const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher)
   for (const path of ['start', 'claim']) {
-    expect((await app.request(`/api/token/registrations/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, env)).status).toBe(400)
+    expect((await app.request(`/api/token/registrations/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, { ACCESS_APP_ORIGIN: testOrigin })).status).toBe(400)
     expect((await app.request(`/api/token/registrations/${path}`, {}, env)).status).toBe(401)
     expect((await app.request(`/api/token/registrations/${path}/other`, { method: 'POST', body: '{}' }, env)).status).toBe(401)
   }
@@ -98,4 +98,45 @@ test('conflicting mapping data fails closed instead of borrowing another owner',
     mapping.value = JSON.stringify([a, b])
     expect((await me(testAssertion())).status).toBe(503)
   }
+})
+
+test('未登录用户不能读取业务接口', async () => {
+  const upstream = vi.fn()
+  vi.stubGlobal('fetch', upstream)
+  const response = await app.request('/api/tasks/today', {}, {})
+  expect(response.status).toBe(401)
+  expect(await response.json()).toMatchObject({ error: { code: 'AUTH_REQUIRED' } })
+  expect(upstream).not.toHaveBeenCalled()
+})
+
+// GHSA-h7mg-cq63-vhpq: encoded line terminators must not bypass /api/*.
+const unknownApiPaths = ['', '%0A', '%0D', '%E2%80%A8', '%E2%80%A9']
+  .map(suffix => `/api/does-not-exist${suffix ? `/${suffix}` : ''}`)
+
+test.each([...unknownApiPaths, '/api/ledger/entries/%0A'])('匿名请求 %s 仍经过鉴权与禁止缓存中间件', async path => {
+  const upstream = vi.fn()
+  vi.stubGlobal('fetch', upstream)
+  const response = await app.request(path, {}, {})
+  expect({ status: response.status, cacheControl: response.headers.get('Cache-Control') })
+    .toEqual({ status: 401, cacheControl: 'no-store' })
+  expect(await response.json()).toMatchObject({ error: { code: 'AUTH_REQUIRED' } })
+  expect(upstream).not.toHaveBeenCalled()
+})
+
+test.each(unknownApiPaths)('已鉴权请求 %s 的 404 仍禁止缓存', async path => {
+  const upstream = vi.fn(async () => testJwks())
+  vi.stubGlobal('fetch', upstream)
+  const response = await app.request(path, { headers: { ...testAccessHeaders() } }, env)
+  expect({ status: response.status, cacheControl: response.headers.get('Cache-Control') })
+    .toEqual({ status: 404, cacheControl: 'no-store' })
+  expect(upstream).toHaveBeenCalledOnce()
+})
+
+test('machine registration exceptions exist only on the configured application origin', async () => {
+  const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher)
+  for (const path of ['start', 'claim']) {
+    const response = await app.request(`https://another.example.invalid/api/token/registrations/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, env)
+    expect(response.status).toBe(403)
+  }
+  expect(fetcher).not.toHaveBeenCalled()
 })

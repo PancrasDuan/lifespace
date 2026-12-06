@@ -29,8 +29,8 @@ test.describe('真实 MCP 修改与浏览器旧编辑草稿并发', () => {
         Reflect.set(globalThis, name, value)
       })
       const token = f.token(ownerId)
-      const rest = (path: string, input?: unknown, clientVersion = adventureClientVersion) => f.request(path, { method: input === undefined ? 'GET' : 'POST', headers: {
-        ...f.headers(ownerId), 'Content-Type': 'application/json', [adventureClientVersionHeader]: clientVersion,
+      const rest = (path: string, input?: unknown, clientVersion = adventureClientVersion, expectedOwner = ownerId) => f.request(path, { method: input === undefined ? 'GET' : 'POST', headers: {
+        ...f.headers(ownerId), 'X-LifeSpace-Owner': expectedOwner, 'Content-Type': 'application/json', [adventureClientVersionHeader]: clientVersion,
       }, ...(input === undefined ? {} : { body: JSON.stringify(input) }) })
       const snapshot = async () => { const response = await rest('/api/adventure'); expect(response.status).toBe(200); return planningPageSchema.parse(await response.json()) }
       const today = (await snapshot()).today
@@ -55,7 +55,7 @@ test.describe('真实 MCP 修改与浏览器旧编辑草稿并发', () => {
       await context.route('**/api/adventure**', async route => {
         const request = route.request(), url = new URL(request.url())
         const body = request.method() === 'POST' ? request.postDataJSON() : undefined
-        const response = await rest(url.pathname + url.search, body, request.headers()[adventureClientVersionHeader.toLowerCase()] ?? '')
+        const response = await rest(url.pathname + url.search, body, request.headers()[adventureClientVersionHeader.toLowerCase()] ?? '', request.headers()['x-lifespace-owner'] ?? '')
         if (isAdventureWrite(url.pathname)) webWrites.push({ status: response.status, body })
         await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() })
       })

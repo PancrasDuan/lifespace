@@ -7,6 +7,7 @@ const horoscope = config.kv_namespaces?.find(binding => binding.binding === 'HOR
 if (!/^[a-f0-9]{32}$/.test(auth?.id ?? '') || auth.id === horoscope?.id ||
     config.vars?.ACCESS_APP_ORIGIN !== 'https://lifespace.onepeace.cc.cd' ||
     config.workers_dev !== false || config.preview_urls !== false ||
+    config.routes?.length !== 1 || config.routes[0].pattern !== 'lifespace.onepeace.cc.cd' || config.routes[0].custom_domain !== true ||
     !['ACCESS_ISSUER', 'ACCESS_AUD'].every(key => config.secrets?.required?.includes(key))) {
   console.error('发布已停止：Access 配置、认证 KV 或替代入口边界不匹配已确认方案。')
   process.exit(1)

@@ -13,7 +13,7 @@ import { readDomainCard } from './domain-card'
 import { newsSources } from '../src/shared/news-sources'
 import { readNews } from './news'
 import { readAiStatus } from './ai-status'
-import { verifyIdentity, verifyRequestBoundary, type AuthEnv, type Identity } from './auth'
+import { verifyIdentity, verifyRequestBoundary, verifyTargetOrigin, type AuthEnv, type Identity } from './auth'
 import { handleAgentMcp } from './agent-mcp'
 import { adventureMcpTools } from './adventure/mcp'
 import { beginTrace, traceErrorCode, traceIdentity, withRootSpan } from './trace'
@@ -45,8 +45,14 @@ app.use('/api/*', async (c, next) => {
 // Retired before all identity middleware: stale configuration or credentials
 // must never reactivate this endpoint or fall back to browser authentication.
 app.all('/api/agent/legacy/mcp', c => c.json({ error: { code: 'NOT_FOUND', message: '接口不存在' } }, 404))
-app.post('/api/token/registrations/start', startTokenRegistration)
-app.post('/api/token/registrations/claim', claimTokenRegistration)
+app.post('/api/token/registrations/start', c => {
+  verifyTargetOrigin(c.env, c.req.raw)
+  return startTokenRegistration(c)
+})
+app.post('/api/token/registrations/claim', c => {
+  verifyTargetOrigin(c.env, c.req.raw)
+  return claimTokenRegistration(c)
+})
 app.use('/api/*', async (c, next) => {
   const identity = await verifyIdentity(c.env, c.req.header('Cf-Access-Jwt-Assertion'))
   verifyRequestBoundary(c.env, c.req.raw, identity, c.req.path === '/api/agent/mcp', c.req.path === '/api/auth/me' && c.req.method === 'GET')

@@ -77,9 +77,7 @@ export async function verifyIdentity(env: AuthEnv, assertion: string | undefined
   return { id: await ownerFor(env, issuer, sub), email: email.toLowerCase() }
 }
 
-// Cookie-authenticated browser requests must remain same-origin. MCP clients
-// are not browsers and may omit Origin; browser-originated MCP is still checked.
-export function verifyRequestBoundary(env: AuthEnv, request: Request, identity: Identity, mcp: boolean, me: boolean) {
+export function verifyTargetOrigin(env: AuthEnv, request: Request): string {
   const configured = env.ACCESS_APP_ORIGIN
   let origin: URL
   try {
@@ -87,11 +85,18 @@ export function verifyRequestBoundary(env: AuthEnv, request: Request, identity: 
     if (origin.origin !== configured || (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)))) throw unavailable()
   } catch { throw unavailable() }
   if (new URL(request.url).origin !== origin.origin) throw denied()
+  return origin.origin
+}
+
+// Cookie-authenticated browser requests must remain same-origin. MCP clients
+// are not browsers and may omit Origin; browser-originated MCP is still checked.
+export function verifyRequestBoundary(env: AuthEnv, request: Request, identity: Identity, mcp: boolean, me: boolean) {
+  const origin = verifyTargetOrigin(env, request)
   const suppliedOrigin = request.headers.get('Origin')
   const site = request.headers.get('Sec-Fetch-Site')
-  if ((suppliedOrigin !== null && suppliedOrigin !== origin.origin) || (site !== null && site !== 'same-origin')) throw denied()
+  if ((suppliedOrigin !== null && suppliedOrigin !== origin) || (site !== null && site !== 'same-origin')) throw denied()
   const write = !['GET', 'HEAD'].includes(request.method)
-  if (!mcp && write && suppliedOrigin !== origin.origin) throw denied()
+  if (!mcp && write && suppliedOrigin !== origin) throw denied()
   // Existing route parsers still require JSON and preserve their business-specific errors.
   if (!me && !mcp && request.headers.get(ownerHeader) !== identity.id) {
     throw new ApiError('AUTH_IDENTITY_CHANGED', '账户已变化，请重新验证后重新操作', 401)

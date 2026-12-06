@@ -15,6 +15,7 @@ type GateState = { kind: 'checking' | 'login' | 'unavailable' | 'denied' }
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<GateState>({ kind: 'checking' })
+  const [rechecking, setRechecking] = useState(false)
   const queries = useQueryClient()
   const verified = useRef<{ ownerId: string; controller: AbortController } | undefined>(undefined)
   useEffect(() => {
@@ -29,6 +30,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     }
     const check = async () => {
       if (disposed || request) return
+      setRechecking(Boolean(verified.current))
       const current = ++generation
       const controller = new AbortController()
       request = controller
@@ -52,13 +54,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
         setState({ kind: 'allowed', id, email, signal: verified.current!.controller.signal })
       } catch {
         if (active()) { clear(); setState({ kind: 'unavailable' }) }
-      } finally { if (request === controller) request = undefined }
+      } finally {
+        if (request === controller) { request = undefined; setRechecking(false) }
+      }
     }
     const cancel = () => { generation++; request?.abort(); request = undefined }
-    const recheck = () => { if (document.visibilityState === 'visible') void check() }
+    const recheck = () => { if (document.visibilityState === 'visible') void check()
+      else if (verified.current) setRechecking(true)
+    }
     const changed = () => { cancel(); clear(); setState({ kind: 'checking' }); void check() }
     const rejected = (event: Event) => {
-      cancel(); clear()
+      cancel(); clear(); setRechecking(false)
       const status = (event as CustomEvent<number>).detail
       setState({ kind: status === 401 ? 'login' : status === 403 ? 'denied' : 'unavailable' })
     }
@@ -85,7 +91,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [queries])
   if (state.kind === 'checking' || (state.kind === 'allowed' && state.signal.aborted)) return <HomeSkeleton />
   if (state.kind === 'allowed') return <VerifiedIdentityContext value={{ ownerId: state.id, email: state.email, signal: state.signal }}>
-    <Fragment key={state.id}>{children}</Fragment>
+    {/* Keep same-owner form state mounted while withholding old private UI from
+        display and interaction until the fresh identity check succeeds. */}
+    <div hidden={rechecking} inert={rechecking} style={{ display: rechecking ? 'none' : 'contents' }}>
+      <Fragment key={state.id}>{children}</Fragment>
+    </div>
+    {rechecking && <div className="auth-screen auth-center" role="status">正在确认访问资格，请稍候。</div>}
   </VerifiedIdentityContext>
   return <>
     <AuthLayout title={state.kind === 'denied' ? '访问受限' : state.kind === 'login' ? '重新登录' : '连接暂不可用'}>
