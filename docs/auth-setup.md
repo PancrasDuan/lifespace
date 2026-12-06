@@ -1,6 +1,6 @@
 # 认证接入与验收
 
-> #261 新认证候选见 [单一 Access 方案](architecture/261-access-design.md) 和 [发布门禁](architecture/261-access-release-plan.md)。本文中旧登录、OAuth grant、scope、配置与历史验收仅用于旧版追溯／受控回退，不适用于新运行时。业务工具或资料的非认证内容仍有效。
+> #261 现行认证见 [单一 Access 方案](architecture/261-access-design.md) 和 [发布门禁](architecture/261-access-release-plan.md)。本文中旧登录、OAuth grant、scope、配置与历史验收仅用于旧版历史追溯，不适用于现行运行时，也不得用于重新开启旧认证。#263 永久退役边界见 [ADR 0028](adr/0028-retire-supabase-auth-and-oauth-grants.md)。业务工具或资料的非认证内容仍有效。
 
 代码、模拟流程与页面用户验收已通过。邮件采用 Resend，发信域名为 `onepeace.bbroot.com`；用户已确认保存 SMTP 与注册 Hook 配置，`SUPABASE_PUBLISHABLE_KEY` 与 `AUTH_HOOK_SECRET` 两个 Worker 认证项已核验为 Secret。PR #38 已合并并发布；真实注册邮件、邮箱确认和密码登录已通过。其余生产验收见下文。
 

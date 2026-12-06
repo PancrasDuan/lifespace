@@ -121,6 +121,21 @@ try {
   }
   const finalInventory = await inventory(db)
   assert.deepEqual(await inventory(restored), finalInventory)
+  // #263 follows all historical governance checks, preserving every other fact,
+  // Auth UUID and device contract in both the original and restored database.
+  const { ['public.agent_oauth_grants']: retiredGrants, ...preserved } = before
+  assert(retiredGrants.length > 0)
+  for (const client of [db, restored]) {
+    const users = (await client.query('select jsonb_agg(to_jsonb(u) order by id) value from auth.users u')).rows[0].value
+    await apply(client, 'agent/migrations/20261206000000_retire_agent_oauth_grants.sql')
+    const after = {}
+    for (const table of Object.keys(preserved)) after[table] = (await client.query(`select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text), '[]'::jsonb) facts from ${table} t`)).rows[0].facts
+    assert.deepEqual(after, preserved)
+    assert.deepEqual(await tokenCatalog(client), tokenBefore)
+    assert.deepEqual((await client.query('select jsonb_agg(to_jsonb(u) order by id) value from auth.users u')).rows[0].value, users)
+    assert.deepEqual(await inventory(client), { tables: finalInventory.tables.filter(t => t !== 'public.agent_oauth_grants'), functions: finalInventory.functions - 5 })
+  }
+  console.log('PASS: #263 final schema removed only old OAuth objects; all other facts, Auth UUIDs and Token contract preserved')
   console.log('PASS: all five governance migrations, in order, on one PG17 baseline and its restored backup; 15 tables preserved, Token catalog unchanged')
   console.log('Current repository PG function signatures:', beforeInventory.functions, '->', finalInventory.functions)
 } finally {
