@@ -4,7 +4,7 @@ import { installLedgerDatabase, ledgerTestAccount, ledgerRequest, ordinaryEntry 
 import { ledgerAccountsSchema, ledgerDeletePreviewSchema, ledgerDetailSchema, ledgerErrors, ledgerLimits, ledgerPageSchema, ledgerReceiptSchema, ledgerTransferReceiptSchema } from '../../src/shared/ledger'
 
 const rpcUrl = process.env.LEDGER_LOCAL_RPC_URL
-// Separate owners keep the OAuth database suite's balances and versions isolated.
+// Separate owners keep the MCP database suite's balances and versions isolated.
 const owner = '00000000-0000-4000-8000-000000000001'
 const other = '00000000-0000-4000-8000-000000000002'
 let fixture: ReturnType<typeof accessFixture>
@@ -363,7 +363,7 @@ describe.skipIf(!rpcUrl)('Agent 通过真实隔离账单数据库操作', () => 
 
     const otherToken = fixture.token(accessOther)
     const foreign = await fixture.request('/api/agent/mcp', {
-      method: 'POST', headers: { Authorization: `Bearer ${otherToken}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': otherToken, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_ledger_entry', arguments: { id: original.entryId } } }),
     })
     expect(await foreign.json()).toMatchObject({ result: { isError: true, structuredContent: { error: { code: 'NOT_FOUND' } } } })

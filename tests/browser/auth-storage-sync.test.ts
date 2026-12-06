@@ -90,6 +90,9 @@ test('revalidation hides a native modal portal and its backdrop while preserving
   } finally { release() }
   await expect(dialog).toBeVisible()
   await expect(field).toHaveValue('合成私有草稿')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '新建行动', exact: true })).toBeFocused()
 })
 
 test('revalidation suspends global modal dismissal without discarding an edit draft', async ({ page, context }) => {

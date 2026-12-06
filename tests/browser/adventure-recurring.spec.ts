@@ -180,6 +180,11 @@ test('新建类型切换、真实目标ID、正整数校验及键盘操作', asy
   expect(fixture.envelopes[1].command).toEqual({ type: 'createTask', title: '一次完整行动', description: '', destination: '', plannedOn: workspace.today })
   await page.getByRole('button', { name: '新建行动', exact: true }).focus(); await page.keyboard.press('Enter'); await expect(modal(page).getByLabel('任务名称')).toBeFocused()
   for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); expect(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement?.closest('dialog'))).toBe(true) }
+  // Native Tab can briefly focus browser chrome. Returning to the page starts
+  // Access revalidation; Escape is intentionally suspended until it completes.
+  if (!await page.evaluate(() => document.hasFocus())) await page.keyboard.press('Tab')
+  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true)
+  await expect(modal(page)).toBeVisible()
   await page.keyboard.press('Escape'); await expect(page.getByRole('button', { name: '新建行动', exact: true })).toBeFocused()
 })
 
