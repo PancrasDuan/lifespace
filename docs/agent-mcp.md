@@ -1,6 +1,6 @@
 # LifeSpace Agent MCP 接口
 
-> #261 新认证候选见 [单一 Access 方案](architecture/261-access-design.md) 和 [发布门禁](architecture/261-access-release-plan.md)。本文中旧登录、OAuth grant、scope、配置与历史验收仅用于旧版追溯／受控回退，不适用于新运行时。业务工具或资料的非认证内容仍有效。
+> #261 现行认证见 [单一 Access 方案](architecture/261-access-design.md) 和 [发布门禁](architecture/261-access-release-plan.md)。本文中旧登录、OAuth grant、scope、配置与历史验收仅用于旧版历史追溯，不适用于现行运行时，也不得用于重新开启旧认证。#263 永久退役边界见 [ADR 0028](adr/0028-retire-supabase-auth-and-oauth-grants.md)。业务工具或资料的非认证内容仍有效。
 
 标准入口为 `/api/agent/mcp`，采用 OAuth Bearer、授权码 + PKCE 和独立 MCP token；#193 的实现与生产启用状态见 [OAuth 运维说明](mcp-oauth-operations.md) 和 [ADR 0012](adr/0012-mcp-oauth-grants.md)。#204 永久退役 #130 的旧 Service Token 通道；`/api/agent/legacy/mcp` 在鉴权前固定返回 404，旧请求头与残留开关均不能启用。现有五个工具继续与网页共用校验、错误和数据库事务，网页 REST 继续使用 Supabase 登录。
 

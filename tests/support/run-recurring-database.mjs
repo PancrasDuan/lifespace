@@ -217,6 +217,10 @@ try {
   const scopeStructure = await readFile(join(root, 'db/agent/migrations/20261202000000_mcp_scope_structure.sql'), 'utf8')
   await actionsFresh.query(scopeStructure)
   await (await import('../database/mcp-scope-structure.mjs')).verifyMcpScopeStructure(upgrade, scopeStructure)
+  // Historical grants regressions above; current HTTP/database flow has no old auth store.
+  const retireOAuth = await readFile(join(root, 'db/agent/migrations/20261206000000_retire_agent_oauth_grants.sql'), 'utf8')
+  await actionsFresh.query(retireOAuth)
+  await upgrade.query(retireOAuth)
   await upgrade.query("insert into auth.users(id) values ('00000000-0000-4000-8000-000000000007'),('00000000-0000-4000-8000-000000000008')")
   await upgrade.query(await readFile(join(root,'tests/database/adventure-goal-model-history-seed.sql'),'utf8'))
   await upgrade.query(`create function pg_temp.fail_reschedule_http() returns trigger language plpgsql as $$ begin

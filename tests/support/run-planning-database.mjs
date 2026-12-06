@@ -188,6 +188,7 @@ try {
   if (ledgerOnly) await (await import('../database/adventure-mcp-scopes.mjs')).verifyAdventureMcpScopes(client, await readFile(join(root, 'db/agent/migrations/20261201000000_mcp_adventure_scopes.sql'), 'utf8'))
   if (ledgerOnly) await verifyAgentBindingsRetirement(client, await readFile(join(root, 'db/agent/migrations/20261115151152_retire_legacy_agent_bindings.sql'), 'utf8'))
   if (ledgerOnly) await (await import('../database/mcp-scope-structure.mjs')).verifyMcpScopeStructure(client, await readFile(join(root, 'db/agent/migrations/20261202000000_mcp_scope_structure.sql'), 'utf8'))
+  if (ledgerOnly) await (await import('../database/agent-oauth-retirement.mjs')).verifyAgentOAuthRetirement(client, await readFile(join(root, 'db/agent/migrations/20261206000000_retire_agent_oauth_grants.sql'), 'utf8'))
   if (goalModel) await sql(await readFile(join(root, 'tests/database/adventure-future-completion.sql'), 'utf8'))
   if (legacyRegression) console.log(`通过：旧五表 SQL 回归（${legacyChecks.length} 个脚本）`)
   let migratedFixture

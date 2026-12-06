@@ -1,6 +1,6 @@
 # MCP OAuth scope 治理方案（#254，本地实施）
 
-> #261 新认证候选见 [单一 Access 方案](architecture/261-access-design.md) 和 [发布门禁](architecture/261-access-release-plan.md)。本文中旧登录、OAuth grant、scope、配置与历史验收仅用于旧版追溯／受控回退，不适用于新运行时。业务工具或资料的非认证内容仍有效。
+> #261 现行认证见 [单一 Access 方案](architecture/261-access-design.md) 和 [发布门禁](architecture/261-access-release-plan.md)。本文中旧登录、OAuth grant、scope、配置与历史验收仅用于旧版历史追溯，不适用于现行运行时，也不得用于重新开启旧认证。#263 永久退役边界见 [ADR 0028](adr/0028-retire-supabase-auth-and-oauth-grants.md)。业务工具或资料的非认证内容仍有效。
 
 > 范围纠正：用户已确认 [全项目四层逻辑架构](db-worker-boundary-governance.md) 及 Token 采集入口暂缓。本文保留为首个具体案例草案：Worker 管理业务 scope，RPC 组织受控 grant 访问、兑换与撤销事务，DB 提供稳定结构和底层一致性。不是 #251 总任务的完整方案，2026-12-02 已获本地实施授权。
 
