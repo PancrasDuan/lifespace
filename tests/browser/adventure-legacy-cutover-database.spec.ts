@@ -2,11 +2,11 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { openCutoverDatabase } from '../support/old-cutover-pg.mjs'
-import { test, expect } from './authenticated-test'
+import { test, expect, installLegacyBrowserAuth } from './authenticated-test'
 import { planningDatabase } from '../support/planning-database'
 import { planningReceiptSchema } from '../../src/shared/adventure-planning'
 import newWorker from '../../worker/index'
-import { authEnv } from '../support/auth-kv'
+import { authEnv, testAccessHeaders, testJwks, isTestJwks } from '../support/auth-kv'
 
 const oldRoot = process.env.OLD_ADVENTURE_DIST
 const port = Number(process.env.OLD_CUTOVER_PG_PORT)
@@ -14,12 +14,14 @@ const rpc = process.env.ADVENTURE_LOCAL_RPC_URL
 const owner = '00000000-0000-4000-8000-000000000174'
 const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
 const authorization = `Bearer ${encode({ alg: 'HS256' })}.${encode({ sub: owner, session_id: owner, exp: 4102444800 })}.local-test`
-const env = authEnv('legacy@example.invalid', { SUPABASE_URL: 'https://planning-local-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_local-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local-test-only' })
+const env = authEnv({ SUPABASE_URL: 'https://planning-local-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_local-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local-test-only' }, [owner])
+const legacyEnv = { ...env, AUTH_KV: { get: async (key: string) => key === 'AUTH_ALLOWED_EMAILS' ? 'legacy@example.invalid' : null } }
 
 test('真实旧构建跨切换保留未知封套并由受控人员核对', async ({ page, context }) => {
   test.setTimeout(90000)
   test.skip(!oldRoot || !port || !process.env.OLD_CUTOVER_MARKER || !rpc, '需要专用临时旧库与旧构建')
   if (!oldRoot || !port || !process.env.OLD_CUTOVER_MARKER || !rpc || new URL(rpc).hostname !== '127.0.0.1') throw new Error('requires the isolated legacy cutover runner')
+  await installLegacyBrowserAuth(context)
   const { default: oldWorker } = await import(/* @vite-ignore */ pathToFileURL(join(oldRoot, 'dist/lifespace/index.js')).href)
   const database = planningDatabase('legacy@example.invalid')
   const nativeFetch = globalThis.fetch
@@ -28,10 +30,8 @@ test('真实旧构建跨切换保留未知封套并由受控人员核对', async
   let denyIdentity = false, identityChecks = 0, retryAuthorization = 'Bearer expired'
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(input instanceof Request ? input.url : input)
-    if (denyIdentity && url.pathname === '/auth/v1/user') {
-      identityChecks++
-      return Response.json({ id: owner, email: 'revoked@example.invalid', email_confirmed_at: '2026-10-20', is_anonymous: false })
-    }
+    if (url.pathname === '/auth/v1/user') return Response.json({ id: owner, email: denyIdentity ? 'revoked@example.invalid' : 'legacy@example.invalid', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (isTestJwks(input)) { identityChecks++; return testJwks() }
     return installedFetch(input, init)
   }
   const sql = await openCutoverDatabase(port)
@@ -62,8 +62,8 @@ test('真实旧构建跨切换保留未知封套并由受控人员核对', async
         return route.fulfill({ status: 503, json: { error: { code: 'MAINTENANCE', message: '切换中，结果可能未知，请不要刷新或重新提交，请联系维护人员核对。' } } })
       }
       const response = phase === 'new'
-        ? await newWorker.request(url.pathname + url.search, { method: req.method(), headers: { Authorization: retryAuthorization, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }, env)
-        : await oldWorker.request(url.pathname + url.search, { method: req.method(), headers: { Authorization: authorization, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }, env)
+        ? await newWorker.request(url.pathname + url.search, { method: req.method(), headers: retryAuthorization === authorization ? testAccessHeaders(owner) : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }, env)
+        : await oldWorker.request(url.pathname + url.search, { method: req.method(), headers: { Authorization: authorization, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }, legacyEnv)
       if (phase === 'old' && url.pathname === '/api/adventure/commands' && dropFirst) {
         expect(response.status).toBe(200)
         dropFirst = false
@@ -104,7 +104,7 @@ test('真实旧构建跨切换保留未知封套并由受控人员核对', async
     await expect(page.getByText('旧页面操作结果可能未知，请不要刷新或重新提交，请联系维护人员核对。')).toBeVisible()
     expect(envelopes[3]).toEqual(original)
     expect(identityChecks).toBe(0)
-    const currentDenied = await newWorker.request('/api/adventure/tasks/create', { method: 'POST', headers: { Authorization: authorization, 'Content-Type': 'application/json', 'X-Adventure-Client-Version': 'adventure-actions-1' }, body: '{}' }, env)
+    const currentDenied = await newWorker.request('/api/adventure/tasks/create', { method: 'POST', headers: { ...testAccessHeaders(owner), 'X-Adventure-Client-Version': 'adventure-actions-1' }, body: '{}' }, { ...env, AUTH_KV: authEnv({}, []).AUTH_KV })
     expect(currentDenied.status).toBe(403)
     expect(identityChecks).toBe(1)
     denyIdentity = false

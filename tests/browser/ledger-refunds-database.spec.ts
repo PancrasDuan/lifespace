@@ -14,8 +14,13 @@ test.describe('退款正式财务页 → Worker → PostgreSQL（受控身份）
     owner = crypto.randomUUID()
     await ledgerTestAccount(owner)
     loseNextSave = false; requestIds = []
+    await context.route('**/api/auth/me', async route => {
+      const response = await ledgerRequest(owner, '/api/auth/me')
+      await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
+    })
     await context.route('**/api/ledger/**', async route => {
       const req = route.request(), url = new URL(req.url())
+      expect(route.request().headers()['x-lifespace-owner']).toBe(owner)
       const response = await ledgerRequest(owner, url.pathname + url.search, req.method() === 'GET' ? undefined : req.postDataJSON(), req.method())
       if (req.method() === 'POST') {
         requestIds.push(req.postDataJSON().requestId)

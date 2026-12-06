@@ -1,18 +1,17 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import app from '../../worker/index'
 import { syntheticDecisionBasis } from '../support/adventure-decision-fixtures'
-import { authEnv } from '../support/auth-kv'
+import { authEnv, testAccessHeaders, testJwks } from '../support/auth-kv'
 
 const owner = '00000000-0000-4000-8000-000000000054'
-const env = authEnv('planning@example.com', { SUPABASE_URL: 'https://planning-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_planning-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_planning-test-only' })
-const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
-const headers = { Authorization: `Bearer ${encode({ alg: 'HS256' })}.${encode({ sub: owner, session_id: owner, exp: 4102444800 })}.signature`, 'Content-Type': 'application/json' }
+const env = authEnv({ SUPABASE_URL: 'https://planning-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_planning-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_planning-test-only' }, [owner])
+const headers = { ...testAccessHeaders(owner), 'Content-Type': 'application/json' }
 afterEach(() => vi.unstubAllGlobals())
 
 it('旧客户端不能执行仍合法的写入，新客户端可以发送同一封套', async () => {
   let writes = 0
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
-    if (new URL(input instanceof Request ? input.url : input).pathname === '/auth/v1/user') return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (new URL(input instanceof Request ? input.url : input).pathname === '/cdn-cgi/access/certs') return testJwks()
     if (String(input).endsWith('adventure_task_decision_basis')) return Response.json(syntheticDecisionBasis('task',{type:'createTask',destination:''},0,'2026-11-12'))
     writes++
     return Response.json({ version: 1, result: { entityId: owner, message: '已创建' } })

@@ -4,15 +4,14 @@ import app from '../../worker/index'
 import { planningApi, sendPendingPlanningOperation } from '../../src/adventure/planning-api'
 import { authorizedFetch, authorizedMutation } from '../../src/auth/request'
 import { adventureClientVersion, recurringAdventureClientVersion } from '../../src/shared/adventure-client-version'
-import { authEnv } from '../support/auth-kv'
+import { authEnv, testAccessHeaders, testJwks } from '../support/auth-kv'
 
 // Exercise the activated production write gate; the recovery protocol stays frozen.
 vi.mock('../../src/auth/request', () => ({ authorizedFetch: vi.fn(), authorizedMutation: vi.fn() }))
 
 const owner = '00000000-0000-4000-8000-000000000054'
-const env = authEnv('planning@example.com', { SUPABASE_URL: 'https://planning-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_planning-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_planning-test-only' })
-const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
-const headers = { Authorization: `Bearer ${encode({ alg: 'HS256' })}.${encode({ sub: owner, session_id: owner, exp: 4102444800 })}.signature`, 'Content-Type': 'application/json' }
+const env = authEnv({ SUPABASE_URL: 'https://planning-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_planning-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_planning-test-only' }, [owner])
+const headers = { ...testAccessHeaders(owner), 'Content-Type': 'application/json' }
 const receipt = { version: 3, result: { entityId: owner, message: '已保存' } }
 const pending = { requestId: 'legacy-receipt-upgrade-01', expectedVersion: 2, command: { type: 'createGoal' as const, title: '旧目标', standards: ['标准'], destination: '' } }
 const rpcCalls: { path: string; body: unknown }[] = []
@@ -38,7 +37,7 @@ beforeEach(() => {
   rpcError = undefined
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
     const path = new URL(input instanceof Request ? input.url : input).pathname
-    if (path === '/auth/v1/user') return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (path === '/cdn-cgi/access/certs') return testJwks()
     rpcCalls.push({ path, body: JSON.parse(String(init.body)) })
     return rpcError ? Response.json({ message: rpcError }, { status: 400 }) : Response.json(receipt)
   })

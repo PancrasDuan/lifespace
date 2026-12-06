@@ -1,142 +1,66 @@
-import { authClient, currentSession, temporarilyUnavailable } from './client'
 import { z } from 'zod'
+
 const failureSchema = z.object({ error: z.object({ code: z.string() }) })
-const failureCode = async (response: Response) => {
-  const parsed = failureSchema.safeParse(
-    await response
-      .clone()
-      .json()
-      .catch(() => null),
-  )
-  return parsed.success ? parsed.data.error.code : undefined
-}
-const unavailable = () => {
-  window.dispatchEvent(
-    new CustomEvent('lifespace-auth-rejected', { detail: 503 }),
-  )
-  return Response.json(
-    {
-      error: {
-        code: 'AUTH_UNAVAILABLE',
-        message: '认证服务暂时不可用，请稍后重试',
-      },
-    },
-    { status: 503 },
-  )
+let verifiedOwner: { id: string; signal: AbortSignal } | undefined
+// Only the gate can set the last remotely verified business owner. It isn't a credential.
+export function setVerifiedOwner(owner: { id: string; signal: AbortSignal } | undefined) { verifiedOwner = owner }
+
+export function accessFetch(path: string, init: RequestInit = {}) {
+  const url = new URL(path, window.location.origin)
+  if (url.origin !== window.location.origin) throw new Error('仅允许同源业务请求')
+  const headers = new Headers(init.headers)
+  headers.set('X-Requested-With', 'XMLHttpRequest')
+  return fetch(path, { ...init, headers, credentials: 'same-origin', mode: 'same-origin', redirect: 'manual', cache: 'no-store' })
 }
 
-const changedIdentity = () => {
+function reject(status: 401 | 403 | 503, code: string, message: string) {
+  window.dispatchEvent(new CustomEvent('lifespace-auth-rejected', { detail: status }))
+  return Response.json({ error: { code, message } }, { status })
+}
+function changedIdentity() {
   window.dispatchEvent(new Event('lifespace-auth-session-changed'))
-  return Response.json(
-    {
-      error: {
-        code: 'AUTH_IDENTITY_CHANGED',
-        message: '账户已变化，请等待重新验证后重新操作',
-      },
-    },
-    { status: 401 },
-  )
+  return Response.json({ error: { code: 'AUTH_IDENTITY_CHANGED', message: '账户已变化，请等待重新验证后重新操作' } }, { status: 401 })
 }
-
-// 业务读取在这里取最新 SDK 会话。只对明确过期的 GET 重试一次。
-export async function authorizedFetch(
-  path: string,
-  signal: AbortSignal,
-  expectedOwner?: string,
-): Promise<Response> {
-  const client = await authClient()
-  const { data, error } = await currentSession()
+async function readResponse(response: Response, signal: AbortSignal) {
   signal.throwIfAborted()
-  if (temporarilyUnavailable(error)) return unavailable()
-  if (error || !data.session) {
-    window.dispatchEvent(
-      new CustomEvent('lifespace-auth-rejected', { detail: 401 }),
-    )
-    return Response.json(
-      { error: { code: 'AUTH_REQUIRED', message: '请先登录' } },
-      { status: 401 },
-    )
+  if (response.redirected || response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+    return reject(401, 'AUTH_REQUIRED', '请先登录')
   }
-  if (expectedOwner && data.session.user.id !== expectedOwner)
-    return changedIdentity()
-  const send = (token: string) =>
-    fetch(path, { headers: { Authorization: `Bearer ${token}` }, signal })
-  let response = await send(data.session.access_token)
-  if (response.status === 401) {
-    if ((await failureCode(response)) === 'AUTH_EXPIRED') {
-      const latest = await currentSession()
-      const refreshed =
-        latest.data.session?.access_token !== data.session.access_token &&
-        latest.data.session
-          ? latest
-          : await client.auth.refreshSession()
-      // 迟到的刷新结果可能被 SDK 丢弃，重新读取已经提交的共享会话。
-      const current = refreshed.data.session
-        ? refreshed
-        : await currentSession()
-      signal.throwIfAborted()
-      if (
-        temporarilyUnavailable(current.error) ||
-        (temporarilyUnavailable(refreshed.error) && !current.data.session)
-      )
-        return unavailable()
-      if (!current.error && current.data.session && !signal.aborted) {
-        if (expectedOwner && current.data.session.user.id !== expectedOwner)
-          return changedIdentity()
-        response = await send(current.data.session.access_token)
-      }
-    }
+  const json = response.headers.get('Content-Type')?.toLowerCase().includes('application/json')
+  if (!json) {
+    if (response.status === 401) return reject(401, 'AUTH_REQUIRED', '请先登录')
+    if (response.status === 403) return reject(403, 'AUTH_DENIED', '此账户暂未获准访问')
+    return reject(503, 'AUTH_UNAVAILABLE', '认证服务暂时不可用，请稍后重试')
   }
   if ([401, 403, 503].includes(response.status)) {
+    const parsed = failureSchema.safeParse(await response.clone().json().catch(() => null))
     signal.throwIfAborted()
-    if ((await failureCode(response))?.startsWith('AUTH_'))
-      window.dispatchEvent(
-        new CustomEvent('lifespace-auth-rejected', { detail: response.status }),
-      )
+    if (parsed.success && parsed.data.error.code === 'AUTH_IDENTITY_CHANGED') return changedIdentity()
+    if (response.status === 401 || response.status === 403 || (parsed.success && parsed.data.error.code.startsWith('AUTH_')))
+      window.dispatchEvent(new CustomEvent('lifespace-auth-rejected', { detail: response.status }))
   }
   return response
 }
 
-// 写入只发送一次；网络结果未知时由业务保留相同 requestId 后显式重试。
-export async function authorizedMutation(
-  path: string,
-  body: string,
-  signal: AbortSignal,
-  expectedOwner: string,
-  method: 'POST' | 'PATCH' = 'POST',
-  extraHeaders: Record<string, string> = {},
-): Promise<Response> {
-  const { data, error } = await currentSession()
+async function sendAuthorized(path: string, signal: AbortSignal, expectedOwner: string | undefined, init: RequestInit) {
   signal.throwIfAborted()
-  if (temporarilyUnavailable(error)) return unavailable()
-  if (error || !data.session) {
-    window.dispatchEvent(
-      new CustomEvent('lifespace-auth-rejected', { detail: 401 }),
-    )
-    return Response.json(
-      { error: { code: 'AUTH_REQUIRED', message: '请先登录' } },
-      { status: 401 },
-    )
-  }
-  if (data.session.user.id !== expectedOwner) return changedIdentity()
-  const response = await fetch(path, {
-    method,
-    headers: {
-      ...extraHeaders,
-      Authorization: `Bearer ${data.session.access_token}`,
-      'Content-Type': 'application/json',
-    },
-    body,
-    signal,
-  })
-  if (
-    [401, 403, 503].includes(response.status) &&
-    (await failureCode(response))?.startsWith('AUTH_')
-  ) {
-    signal.throwIfAborted()
-    window.dispatchEvent(
-      new CustomEvent('lifespace-auth-rejected', { detail: response.status }),
-    )
-  }
-  return response
+  const current = verifiedOwner
+  if (!current || (expectedOwner !== undefined && current.id !== expectedOwner)) return changedIdentity()
+  const requestSignal = AbortSignal.any([signal, current.signal])
+  requestSignal.throwIfAborted()
+  const headers = new Headers(init.headers)
+  headers.set('X-LifeSpace-Owner', current.id)
+  const response = await accessFetch(path, { ...init, headers, signal: requestSignal })
+  return readResponse(response, requestSignal)
+}
+
+export function authorizedFetch(path: string, signal: AbortSignal, expectedOwner?: string): Promise<Response> {
+  return sendAuthorized(path, signal, expectedOwner, {})
+}
+
+// One send only. The browser never retries a write after a redirect or auth error.
+// The Worker compares the page owner with the verified assertion atomically.
+export function authorizedMutation(path: string, body: string, signal: AbortSignal, expectedOwner: string,
+  method: 'POST' | 'PATCH' = 'POST', extraHeaders: Record<string, string> = {}): Promise<Response> {
+  return sendAuthorized(path, signal, expectedOwner ?? '', { method, headers: { ...extraHeaders, 'Content-Type': 'application/json' }, body })
 }

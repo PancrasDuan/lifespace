@@ -6,12 +6,12 @@
 
 ## 项目背景
 
-LifeSpace 是个人使用的日常信息工作台，不是面向多租户或大规模并发的 SaaS。当前包含首页、新闻、人生冒险、个人账单和 Token 看板；访问采用 Supabase Auth 与邮箱白名单，业务数据按访问账户隔离。
+LifeSpace 是个人使用的日常信息工作台，不是面向多租户或大规模并发的 SaaS。当前包含首页、新闻、人生冒险、个人账单和 Token 看板；访问采用单一 Cloudflare Access 邮箱白名单（#261 候选；生产切换前仍为旧认证），业务数据按访问账户隔离。
 
 运行形态：
 
 - 前端为 React/Vite，后端为 Cloudflare Worker，静态资源由 Worker 的 `ASSETS` 绑定提供。
-- 持久化主要使用 Supabase Postgres；鉴权使用 Supabase Auth；白名单、星座缓存和 OAuth 状态使用 Cloudflare KV。
+- 持久化主要使用 Supabase Postgres；#261 候选由 Access 认证、Worker 验证身份并读取 KV 映射；星座缓存仍使用独立 Cloudflare KV。
 - LifeSpace 生产使用一个 Worker 和一条自定义域名路由，`main` 合并后由 Cloudflare Workers Builds 自动构建和部署。
 - 没有常设 staging。高风险变更按需申请隔离 Supabase 项目或独立 Worker，普通改动使用本地预览、CI 和隔离测试。
 - 数据库迁移不在自动部署中执行，必须单独操作；迁移历史、对象权限和现网版本需要在上线前核对。

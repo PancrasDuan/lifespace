@@ -15,9 +15,14 @@ test.describe('北京时间筛选 → 正式 Worker → 隔离数据库', () => 
     await ledgerTestAccount(owner)
     holdDate = undefined; releaseRead = undefined; failReads = false
     await page.clock.setFixedTime(new Date('2026-10-01T16:00:01Z'))
+    await context.route('**/api/auth/me', async route => {
+      const response = await ledgerRequest(owner, '/api/auth/me')
+      await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
+    })
     await context.route('**/api/ledger/**', async route => {
       const req = route.request(), url = new URL(req.url())
       if (failReads && req.method() === 'GET') { await route.fulfill({ status: 503, json: { error: { code: 'LEDGER_UNAVAILABLE', message: '暂时无法读取账单' } } }); return }
+      expect(route.request().headers()['x-lifespace-owner']).toBe(owner)
       const response = await ledgerRequest(owner, url.pathname + url.search, req.method() === 'GET' ? undefined : req.postDataJSON(), req.method())
       if (holdDate && url.searchParams.get('startDate') === holdDate) {
         holdDate = undefined

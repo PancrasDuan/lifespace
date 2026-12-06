@@ -7,8 +7,13 @@ test.describe('账户筛选页面与真实数据库', () => {
   test.skip(!ledgerRpc, '须显式启动隔离数据库，跳过不计通过')
   test.beforeEach(async ({ context }) => {
     restore = installLedgerDatabase(); owner = crypto.randomUUID()
+    await context.route('**/api/auth/me', async route => {
+      const response = await ledgerRequest(owner, '/api/auth/me')
+      await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
+    })
     await context.route('**/api/ledger/**', async route => {
       const request = route.request(), url = new URL(request.url())
+      expect(route.request().headers()['x-lifespace-owner']).toBe(owner)
       const response = await ledgerRequest(owner, url.pathname + url.search, request.method() === 'GET' ? undefined : request.postDataJSON(), request.method())
       await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
     })

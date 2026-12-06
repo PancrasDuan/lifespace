@@ -22,12 +22,12 @@ export async function withTokenBrowser(workerUrl: string, accessToken: string, o
     }
     browser = await chromium.launch({ env: { ...process.env, ...(process.env.TOKEN_BROWSER_TMPDIR ? { TMPDIR: process.env.TOKEN_BROWSER_TMPDIR } : {}) }, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) })
     const context = await browser.newContext({ baseURL: origin, viewport: { width: 1440, height: 1000 }, timezoneId: 'Asia/Shanghai' })
-    await context.addInitScript(({ accessToken, owner }) => {
-      localStorage.setItem('sb-127-auth-token', JSON.stringify({ access_token: accessToken, refresh_token: 'isolated-browser-refresh', token_type: 'bearer', expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: owner, email: 'collector@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} } }))
-    }, { accessToken, owner })
     await context.route('**/api/**', async route => {
       const request = route.request(), url = new URL(request.url())
-      const response = await fetch(workerUrl + url.pathname + url.search, { method: request.method(), headers: request.headers(), ...(request.method() !== 'GET' ? { body: request.postData() } : {}) })
+      const headers: Record<string, string> = { ...request.headers(), 'cf-access-jwt-assertion': accessToken }
+      if (url.pathname !== '/api/auth/me' && headers['x-lifespace-owner'] !== owner) throw new Error('浏览器 owner 与隔离身份不一致')
+      if (headers.origin) { if (headers.origin !== origin) throw new Error('浏览器来源不匹配'); headers.origin = workerUrl }
+      const response = await fetch(workerUrl + url.pathname + url.search, { method: request.method(), headers, ...(request.method() !== 'GET' ? { body: request.postData() } : {}) })
       await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
     })
     const page = await context.newPage()

@@ -5,26 +5,25 @@ import { planningApi, PlanningError, sendPendingPlanningOperation } from '../../
 import { authorizedFetch, authorizedMutation } from '../../src/auth/request'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
 import { canRetryPlanningEnvelope, storedPlanningEnvelopeSchema } from '../../src/shared/adventure-recovery'
-import { authEnv } from '../support/auth-kv'
+import { authEnv, testAccessHeaders, testJwks } from '../support/auth-kv'
 
 vi.mock('../../src/auth/request', () => ({ authorizedFetch: vi.fn(), authorizedMutation: vi.fn() }))
 const owner = '00000000-0000-4000-8000-000000000224'
-const env = authEnv('planning@example.com', { SUPABASE_URL: 'https://planning-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_planning-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_planning-test-only' })
-const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
-const headers = { Authorization: `Bearer ${encode({ alg: 'HS256' })}.${encode({ sub: owner, session_id: owner, exp: 4102444800 })}.signature`, 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion }
+const env = authEnv({ SUPABASE_URL: 'https://planning-test.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_planning-test-only', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_planning-test-only' }, [owner])
+const headers = { ...testAccessHeaders(owner), 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion }
 const envelope = { requestId: 'original-recovery-224', expectedVersion: 2, command: { type: 'createGoal' as const, title: '原目标', standards: ['标准'] } }
 const legacy = { ...envelope, command: { ...envelope.command, destination: '' } }
 const receipt = { version: 3, result: { entityId: owner, message: '已保存' } }
 const calls: { path: string; body: unknown }[] = []
 let rpcResult: unknown, rpcError: string | undefined, authDenied: boolean
-const request = (path: string, body?: unknown) => app.request(path, { method: body ? 'POST' : 'GET', headers, ...(body ? { body: JSON.stringify(body) } : {}) }, env)
+const request = (path: string, body?: unknown) => app.request(path, { method: body ? 'POST' : 'GET', headers: authDenied ? {} : headers, ...(body ? { body: JSON.stringify(body) } : {}) }, env)
 const retry = () => sendPendingPlanningOperation(owner, envelope, new AbortController().signal)
 const lookup = () => planningApi.lookupReceipt(owner, legacy, new AbortController().signal)
 beforeEach(() => {
   calls.length = 0; rpcResult = receipt; rpcError = undefined; authDenied = false
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
     const path = new URL(input instanceof Request ? input.url : input).pathname
-    if (path === '/auth/v1/user') return authDenied ? Response.json({}, { status: 401 }) : Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (path === '/cdn-cgi/access/certs') return testJwks()
     calls.push({ path, body: JSON.parse(String(init.body)) })
     return rpcError ? Response.json({ message: rpcError }, { status: 400 }) : Response.json(rpcResult)
   })

@@ -23,9 +23,14 @@ test.describe('正式页面账户流水 → Worker → 隔离数据库', () => {
     // 此业务回归需要读取余额；默认隐藏及偏好持久化由独立用例覆盖。
     await context.addInitScript(() => localStorage.setItem('lifespace.ledger.balance-visible.v1', 'true'))
     restore = installLedgerDatabase(); owner = crypto.randomUUID(); writes = []
+    await context.route('**/api/auth/me', async route => {
+      const response = await ledgerRequest(owner, '/api/auth/me')
+      await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
+    })
     await context.route('**/api/ledger/**', async route => {
       const req = route.request(), url = new URL(req.url()), body = req.method() === 'GET' ? undefined : req.postDataJSON()
       if (body) writes.push(body)
+      expect(route.request().headers()['x-lifespace-owner']).toBe(owner)
       const response = await ledgerRequest(owner, url.pathname + url.search, body, req.method())
       await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
     })

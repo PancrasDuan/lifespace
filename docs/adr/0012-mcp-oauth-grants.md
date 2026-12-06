@@ -1,5 +1,7 @@
 # MCP 使用独立 OAuth 授权，网页登录继续由 Supabase 管理
 
+> #261 新候选：[ADR 0027](0027-cloudflare-access-auth.md) 替代本文的认证运行时决策；本文留存历史和旧版本回退依据。实际生产切换仍待授权。
+
 > #204 后续决定：[ADR 0015](0015-retire-legacy-mcp.md) 替代本文保留旧兼容通道的部分；其余 OAuth 决定继续有效。
 
 Issue [#193](https://github.com/PancrasDuan/lifespace/issues/193) 已获方案实施授权。标准 `/api/agent/mcp` 改用 Cloudflare 官方 `@cloudflare/workers-oauth-provider@1.2.4` 的授权码 + PKCE S256，签发仅面向该 MCP resource 的不透明令牌。授权服务器与现有 Hono API 在同一 Worker，使用库的 `OAuthAuthorizationServer` 与 token/consent helpers，复用原账单服务；固定 issuer 来自服务端配置，不能由请求 Host 或客户端参数决定。

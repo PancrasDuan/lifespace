@@ -7,16 +7,15 @@ import { isAdventureWrite } from '../support/adventure-actions'
 const rpcUrl = process.env.ADVENTURE_LOCAL_RPC_URL
 const ownerId = '00000000-0000-4000-8000-000000000008'
 const dialog = (page: Page) => page.getByRole('dialog', { name: '编辑目标' }).or(page.getByRole('dialog', { name: '编辑任务' }))
-const scopes = ['adventure:read', 'adventure:planning:write', 'adventure:completion:write']
 
 test.describe('真实 MCP 修改与浏览器旧编辑草稿并发', () => {
-  test.skip(!rpcUrl, '需要同一隔离 PostgreSQL/PostgREST 的 Adventure 与 OAuth schema')
+  test.skip(!rpcUrl, '需要同一隔离 PostgreSQL/PostgREST 的 Adventure schema')
   test.describe.configure({ timeout: 60_000 })
   for (const width of [1440, 390]) test(`${width}px：同目标/一次性/周期父、其他实体并发，旧草稿保留而不能覆盖`, async ({ page, context }) => {
     const local = new URL(rpcUrl!)
     expect(local.hostname).toBe('127.0.0.1')
     expect(local.protocol).toBe('http:')
-    // Production OAuth library with the same WorkerEntrypoint stand-in as the
+    // Production Worker with the same runtime stand-in as the
     // Vitest fixture; Node's browser-test host has no cloudflare:workers module.
     const hooks = registerHooks({ resolve(specifier, context, nextResolve) {
       if (specifier === 'cloudflare:workers') return { url: 'data:text/javascript,export class WorkerEntrypoint {}', shortCircuit: true }
@@ -24,14 +23,14 @@ test.describe('真实 MCP 修改与浏览器旧编辑草稿并发', () => {
     } })
     const globals = new Map<string, PropertyDescriptor | undefined>()
     try {
-      const { createOAuthFixture } = await import('../support/mcp-oauth-fixture')
-      const f = createOAuthFixture(rpcUrl, (name, value) => {
+      const { createAccessFixture } = await import('../support/mcp-access-fixture')
+      const f = createAccessFixture(rpcUrl, (name, value) => {
         globals.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
         Reflect.set(globalThis, name, value)
       })
-      const token = (await f.issue((await f.client()).clientId, scopes, ownerId)).access_token
-      const rest = (path: string, input?: unknown, clientVersion = adventureClientVersion) => f.request(path, { method: input === undefined ? 'GET' : 'POST', headers: {
-        Authorization: `Bearer ${f.browserToken(ownerId)}`, 'Content-Type': 'application/json', [adventureClientVersionHeader]: clientVersion,
+      const token = f.token(ownerId)
+      const rest = (path: string, input?: unknown, clientVersion = adventureClientVersion, expectedOwner = ownerId) => f.request(path, { method: input === undefined ? 'GET' : 'POST', headers: {
+        ...f.headers(ownerId), 'X-LifeSpace-Owner': expectedOwner, 'Content-Type': 'application/json', [adventureClientVersionHeader]: clientVersion,
       }, ...(input === undefined ? {} : { body: JSON.stringify(input) }) })
       const snapshot = async () => { const response = await rest('/api/adventure'); expect(response.status).toBe(200); return planningPageSchema.parse(await response.json()) }
       const today = (await snapshot()).today
@@ -51,15 +50,12 @@ test.describe('真实 MCP 修改与浏览器旧编辑草稿并发', () => {
       const recurringId = (await mcp('create_adventure_recurring_task', { title: recurringTitle, description: '旧周期说明', requiredCount: 5, periodType: 'week', startOn: today, destination: goalId, today })).result.entityId
       await context.route(/\/api\/(?!auth\/)/, route => route.fulfill({ status: 503, json: { error: { code: 'SOURCE_UNAVAILABLE', message: '未配置此合成数据源' } } }))
       const user = { id: ownerId, email: 'oauth@example.invalid', aud: 'authenticated', role: 'authenticated', email_confirmed_at: '2026-10-11', app_metadata: {}, user_metadata: {}, created_at: '2026-10-11' }
-      await context.addInitScript(({ user }) => localStorage.setItem('sb-auth-test-auth-token', JSON.stringify({ access_token: 'test-access-token', refresh_token: 'test-refresh-token', token_type: 'bearer', expires_at: 4102444800, user })), { user })
-      await context.route('**/api/auth/config', route => route.fulfill({ json: { url: 'https://auth-test.supabase.co', publishableKey: 'sb_publishable_test-only' } }))
       await context.route('**/api/auth/me', route => route.fulfill({ json: { user: { id: user.id, email: user.email } } }))
-      await context.route('https://auth-test.supabase.co/**', route => route.fulfill({ status: 400, json: {} }))
       const webWrites: { status: number; body: unknown }[] = []
       await context.route('**/api/adventure**', async route => {
         const request = route.request(), url = new URL(request.url())
         const body = request.method() === 'POST' ? request.postDataJSON() : undefined
-        const response = await rest(url.pathname + url.search, body, request.headers()[adventureClientVersionHeader.toLowerCase()] ?? '')
+        const response = await rest(url.pathname + url.search, body, request.headers()[adventureClientVersionHeader.toLowerCase()] ?? '', request.headers()['x-lifespace-owner'] ?? '')
         if (isAdventureWrite(url.pathname)) webWrites.push({ status: response.status, body })
         await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() })
       })

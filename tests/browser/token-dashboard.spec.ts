@@ -480,13 +480,13 @@ test('anonymous and unapproved accounts cannot query Token routes; safe code con
   await context.route('**/api/auth/me', route => route.fulfill({ status: 403, json: { error: { code: 'AUTH_DENIED', message: '' } } }))
   const denied = await context.newPage()
   await denied.goto('/token/devices/confirm?code=ABCDEFGH')
-  await expect(denied.getByText('此账户暂未获准访问 LifeSpace。')).toBeVisible()
+  await expect(denied.getByText('此账户尚未获准访问 LifeSpace，请联系维护者。')).toBeVisible()
   expect(tokenCalls).toBe(0)
   await denied.close()
-  await context.addInitScript(() => localStorage.removeItem('sb-auth-test-auth-token'))
+  await context.route('**/api/auth/me', route => route.fulfill({ status: 401, json: { error: { code: 'AUTH_REQUIRED' } } }))
   const anonymous = await context.newPage()
   await anonymous.goto('/token/devices/confirm?code=ABCDEFGH')
-  await expect(anonymous.getByRole('button', { name: '登录 LifeSpace', exact: true })).toBeVisible()
+  await expect(anonymous.getByRole('button', { name: '继续登录', exact: true })).toBeVisible()
   await expect(anonymous).toHaveURL(/code=ABCDEFGH$/)
   expect(tokenCalls).toBe(0)
   await anonymous.close()
@@ -517,26 +517,16 @@ test('mounted Beijing new-year rollover keeps a keyboard calendar entry', async 
   await expect(page.getByRole('tooltip')).toContainText('2027/01/01')
 })
 
-test('email auth callback restores only the safe device context, including a new tab', async ({ page, context }) => {
+test('Access reauthentication returns to the original device confirmation URL', async ({ page, context }) => {
   await page.goto('/token/devices/confirm?code=ABCDEFGH')
-  await page.goto('/auth/callback')
+  await expect(page.getByLabel('设备码（8 位字母或数字）')).toHaveValue('ABCDEFGH')
+  await page.reload()
   await expect(page).toHaveURL('/token/devices/confirm?code=ABCDEFGH')
   await expect(page.getByLabel('设备码（8 位字母或数字）')).toHaveValue('ABCDEFGH')
   const second = await context.newPage()
-  await second.goto('/auth/callback?deviceCode=ABCDEFGH')
-  await expect(second).toHaveURL('/token/devices/confirm?code=ABCDEFGH')
-  await expect(second.getByRole('heading', { name: '确认采集设备', exact: true })).toBeVisible()
+  await second.goto('/token/devices/confirm?code=ABCDEFGH')
+  await expect(second.getByLabel('设备码（8 位字母或数字）')).toHaveValue('ABCDEFGH')
   await second.close()
-  await page.evaluate(() => sessionStorage.clear())
-  await page.goto('/auth/callback?deviceCode=https%3A%2F%2Fevil.invalid&returnTo=https%3A%2F%2Fevil.invalid')
-  await expect(page).toHaveURL('/')
-})
-
-test('expired browser return context is discarded', async ({ page }) => {
-  await page.goto('/token/devices/confirm?code=ABCDEFGH')
-  await page.clock.setFixedTime(new Date('2026-11-15T06:43:00Z'))
-  await page.goto('/auth/callback')
-  await expect(page).toHaveURL('/')
 })
 
 test('design contracts are unavailable as static development assets', async ({ request }) => {

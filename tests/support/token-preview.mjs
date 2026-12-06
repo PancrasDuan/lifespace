@@ -14,6 +14,7 @@ import { createServer as viteServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { Agent, buildConnector, getGlobalDispatcher, setGlobalDispatcher } from 'undici'
 import pg from 'pg'
+import { authEnv, testAccessHeaders, testJwks, isTestJwks } from './auth-kv.ts'
 
 const port = Number(process.env.TOKEN_PREVIEW_PORT || 5220)
 const origin = `http://127.0.0.1:${port}`
@@ -45,12 +46,12 @@ const jwt = claims => {
   return head + '.' + createHmac('sha256', signing).update(head).digest('base64url')
 }
 const expires = Math.floor(Date.now() / 1000) + 86400
-const browserToken = jwt({ sub: owner, session_id: '00000000-0000-4000-8000-000000000001', exp: expires })
-const user = { id: owner, email, aud: 'authenticated', role: 'authenticated', email_confirmed_at: '2026-11-16', is_anonymous: false, app_metadata: {}, user_metadata: {} }
-const authKv = { get: async key => key === 'AUTH_ALLOWED_EMAILS' ? email : null }
-const bindings = { SUPABASE_URL: 'https://127.0.0.1', SUPABASE_PUBLISHABLE_KEY: publishableKey, SUPABASE_SECRET_KEY: serviceKey, AUTH_KV: authKv }
+const bindings = authEnv({ SUPABASE_URL: 'https://127.0.0.1', SUPABASE_PUBLISHABLE_KEY: publishableKey, SUPABASE_SECRET_KEY: serviceKey }, [{ email, ownerId: owner }], origin)
+const nativeFetch = globalThis.fetch
+globalThis.fetch = async (input, init) => isTestJwks(input) ? testJwks() : nativeFetch(input, init)
 const reply = (res, status, value) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)) }
 const cleanup = async () => {
+  globalThis.fetch = nativeFetch
   await close(web); await modules?.close(); await close(gateway)
   setGlobalDispatcher(previous); await dispatcher?.close()
   for (const s of stores.values()) s.store.close()
@@ -73,7 +74,6 @@ try {
   await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2', '-subj', '/CN=token219-local-only', '-addext', 'subjectAltName=IP:127.0.0.1'])
   gateway = httpsServer({ key: await readFile(key), cert: await readFile(cert) }, async (req, res) => {
     try {
-      if (req.url === '/auth/v1/user') { reply(res, req.headers.authorization === 'Bearer ' + browserToken ? 200 : 401, req.headers.authorization === 'Bearer ' + browserToken ? user : {}); return }
       if (![publishableKey, serviceKey].includes(req.headers.apikey)) { reply(res, 401, {}); return }
       const chunks = []; for await (const c of req) chunks.push(c)
       const headers = { 'Content-Type': 'application/json' }
@@ -106,7 +106,7 @@ try {
     store.set('config', { deviceId: `synthetic-token219-${kind}`, server: origin + '/', sourceHome: home, hours: 3, loopback: true, agents: ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'], agentsMode: 'all' })
     stores.set(kind, { store, state })
   }
-  const workerRequest = (path, body) => app.request(origin + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + browserToken }, ...(body ? { body: JSON.stringify(body) } : {}) }, bindings)
+  const workerRequest = (path, body) => app.request(origin + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...testAccessHeaders(owner, email, origin) }, ...(body ? { body: JSON.stringify(body) } : {}) }, bindings)
   const { sensitiveFileDeny } = await modules.ssrLoadModule('/build-plugins/sensitive-file-deny.ts')
   const { tokenCollectorBoundary } = await modules.ssrLoadModule('/build-plugins/token-collector-boundary.ts')
   let frontend
@@ -114,11 +114,7 @@ try {
   web = httpServer(async (req, res) => {
     if (req.headers.host !== `127.0.0.1:${port}` || (req.headers.origin && req.headers.origin !== origin)) { reply(res, 403, {}); return }
     try {
-      if (req.url === '/__token219/session' && req.method === 'GET') {
-        const session = { access_token: browserToken, refresh_token: 'local-synthetic-only', token_type: 'bearer', expires_at: expires, user }
-        res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' })
-        res.end('<!doctype html><meta charset="utf-8"><title>Token219 隔离认证</title><script>localStorage.setItem("sb-127-auth-token",' + JSON.stringify(JSON.stringify(session)) + ');location.replace("/token")</script>'); return
-      }
+      if (req.url === '/__token219/session' && req.method === 'GET') { res.writeHead(302, { Location: '/token' }); res.end(); return }
       const match = /^\/__token219\/(start|claim|sync)\/(linux|macos)$/.exec(req.url)
       if (match && req.method === 'POST') {
         const entry = stores.get(match[2]); let result
@@ -129,7 +125,7 @@ try {
       }
       if (req.url.startsWith('/api/')) {
         const chunks = []; for await (const c of req) chunks.push(c)
-        const response = await app.request(origin + req.url, { method: req.method, headers: req.headers, ...(req.method !== 'GET' ? { body: Buffer.concat(chunks) } : {}) }, bindings)
+        const response = await app.request(origin + req.url, { method: req.method, headers: { ...req.headers, 'Cf-Access-Jwt-Assertion': testAccessHeaders(owner, email, origin)['Cf-Access-Jwt-Assertion'] }, ...(req.method !== 'GET' ? { body: Buffer.concat(chunks) } : {}) }, bindings)
         res.writeHead(response.status, Object.fromEntries(response.headers)); res.end(Buffer.from(await response.arrayBuffer())); return
       }
       frontend.middlewares(req, res)
@@ -147,7 +143,7 @@ try {
     await scan(entry.store, entry.state, { offline: true })
     if ((await uploadPending(entry.store, `synthetic-${kind}-state`)).pending) throw Error('Synthetic upload failed')
   }
-  await writeFile(resolve('test-results/token219/preview.json'), JSON.stringify({ origin, pid: process.pid, work, data: 'two independent synthetic collector states on Linux; 30 source days each', authentication: 'loopback-only synthetic Auth, real product AuthGate/allowlist/Worker', bootstrap: origin + '/__token219/session' }, null, 2))
+  await writeFile(resolve('test-results/token219/preview.json'), JSON.stringify({ origin, pid: process.pid, work, data: 'two independent synthetic collector states on Linux; 30 source days each', authentication: 'loopback-only synthetic Auth, real product AuthGate/Access assertion/Worker', bootstrap: origin + '/__token219/session' }, null, 2))
   console.log(`Token219 isolated preview ${origin}/__token219/session (synthetic authentication and sources; real Worker, PostgreSQL, PostgREST, SQLite, Tokscale)`)
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, async () => { await cleanup(); process.exit(0) })
 } catch (error) { console.error('Local preview failed:', error.message); await cleanup(); process.exitCode = 1 }

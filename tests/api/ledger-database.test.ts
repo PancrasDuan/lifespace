@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createHmac } from 'node:crypto'
 import { ledgerPageSchema, ledgerReceiptSchema, ledgerDetailSchema } from '../../src/shared/ledger'
 import { installLedgerDatabase, ledgerAuthKv, ledgerEnv, ledgerRequest, ledgerRpc, ledgerTestAccount, ordinaryEntry } from '../support/ledger-database'
+import { testAccessHeaders } from '../support/auth-kv'
 import app from '../../worker/index'
 
 describe.skipIf(!ledgerRpc)('账单正式 HTTP 与隔离 PostgreSQL/PostgREST 边界补充', () => {
@@ -180,7 +181,7 @@ describe.skipIf(!ledgerRpc)('账单正式 HTTP 与隔离 PostgreSQL/PostgREST �
     const detail = ledgerDetailSchema.parse(await (await ledgerRequest(owner, `/api/ledger/entries/${receipt.entryId}`)).json())
     expect(detail.entry).toMatchObject({ accountName: 'rev', note: 'v' })
   })
-  it('每个请求重新鉴权与白名单、本人列表详情隔离，未交付命令和直接编辑拒绝', async () => {
+  it('每个请求重新鉴权与身份映射、本人列表详情隔离，未交付命令和直接编辑拒绝', async () => {
     const owner = crypto.randomUUID(), other = crypto.randomUUID()
     const receipt = await write(owner)
     expect(await read(other)).toMatchObject({ total: 0, version: 0 })
@@ -190,9 +191,12 @@ describe.skipIf(!ledgerRpc)('账单正式 HTTP 与隔离 PostgreSQL/PostgREST �
     expect((await ledgerRequest(owner, `/api/ledger/entries/${receipt.entryId}/delete`, {})).status).toBe(400)
     const unauthenticated = await app.request('/api/ledger/entries', {}, ledgerEnv)
     expect(unauthenticated.status).toBe(401)
-    const oldAllowed = ledgerAuthKv.value
-    ledgerAuthKv.value = 'removed@example.invalid'
-    try { expect((await ledgerRequest(owner)).status).toBe(403) } finally { ledgerAuthKv.value = oldAllowed }
+    const original = ledgerAuthKv.value
+    ledgerAuthKv.value = '[]'
+    try {
+      // Bypass the fixture helper, which would add the removed mapping again.
+      expect((await app.request('/api/ledger/entries', { headers: testAccessHeaders(owner) }, ledgerEnv)).status).toBe(403)
+    } finally { ledgerAuthKv.value = original }
     for (const query of ['?ownerId=' + other, '?page=0', '?page=1.2', '?pageSize=100']) expect((await ledgerRequest(owner, '/api/ledger/entries' + query)).status).toBe(400)
     expect(await read(owner)).toMatchObject({ total: 1, version: 2 })
   })

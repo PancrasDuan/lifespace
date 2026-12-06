@@ -3,18 +3,16 @@ import app from '../../worker/index'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
 import { goalRewardSchema, planningCommandSchema } from '../../src/shared/adventure-planning'
 import { syntheticDecisionBasis } from '../support/adventure-decision-fixtures'
-import { authEnv } from '../support/auth-kv'
+import { authEnv, testAccessHeaders, testJwks } from '../support/auth-kv'
 import { actionRequest } from '../support/adventure-actions'
 
 const owner = '00000000-0000-4000-8000-000000000054'
-const env = authEnv('planning@example.com', {
+const env = authEnv({
   SUPABASE_URL: 'https://planning-test.supabase.co',
   SUPABASE_SECRET_KEY: 'sb_secret_planning-test-only',
   SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_planning-test-only',
-})
-const encode = (value: unknown) => btoa(JSON.stringify(value)).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
-const token = `${encode({ alg: 'HS256' })}.${encode({ sub: owner, session_id: owner, exp: 4102444800 })}.test-signature`
-const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion }
+}, [owner])
+const headers = { ...testAccessHeaders(owner), 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion }
 const postAction = (envelope: unknown) => {
   const { path, body } = actionRequest(envelope)
   return app.request(path, { method: 'POST', headers, body: JSON.stringify(body) }, env)
@@ -26,7 +24,7 @@ it('页面查询通过账户隔离 RPC 返回空规划，不调用旧单表或�
   const calls: { path: string; body: unknown }[] = []
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : input)
-    if (url.pathname === '/auth/v1/user') return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (url.pathname === '/cdn-cgi/access/certs') return testJwks()
     calls.push({ path: url.pathname, body: JSON.parse(String(init.body)) })
     return Response.json({
       version: 0, today: '2026-10-20', mainlines: [], goals: [], destinations: [],
@@ -47,7 +45,7 @@ it('命令只返回稳定回执；分页页面通过下一次查询读取', asyn
   const calls: { path: string; body: unknown }[] = []
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : input)
-    if (url.pathname === '/auth/v1/user') return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (url.pathname === '/cdn-cgi/access/certs') return testJwks()
     calls.push({ path: url.pathname, body: JSON.parse(String(init.body)) })
     return Response.json({ version: 1, result: { entityId: owner, message: '已创建' } })
   })
@@ -61,7 +59,7 @@ it('命令只返回稳定回执；分页页面通过下一次查询读取', asyn
 })
 
 it('严格拒绝客户端身份、日期、经验、额外字段和本票未交付命令', async () => {
-  const upstream = vi.fn(async () => Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false }))
+  const upstream = vi.fn(async () => testJwks())
   vi.stubGlobal('fetch', upstream)
   const base = { requestId: 'invalid-create-1', expectedVersion: 0, command: { type: 'createGoal', title: '健康', standards: ['标准'] } }
   for (const payload of [
@@ -81,8 +79,8 @@ it('严格拒绝客户端身份、日期、经验、额外字段和本票未交�
 it('创建目标允许标签留空并过滤空白标准；空标准与超过 50 项被拒绝', async () => {
   const calls: { body: Record<string, any> }[] = []
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
-    if (new URL(input instanceof Request ? input.url : input).pathname === '/auth/v1/user')
-      return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (new URL(input instanceof Request ? input.url : input).pathname === '/cdn-cgi/access/certs')
+      return testJwks()
     calls.push({ body: JSON.parse(String(init.body)) })
     return Response.json({ version: 1, result: { entityId: owner, message: '已创建' } })
   })
@@ -100,7 +98,7 @@ it('预览使用独立 RPC，传递版本但不创建成功请求回执', async 
   const calls: unknown[] = []
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(input instanceof Request ? input.url : input)
-    if (url.pathname === '/auth/v1/user') return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (url.pathname === '/cdn-cgi/access/certs') return testJwks()
     calls.push({ path: url.pathname, body: JSON.parse(String(init.body)) })
     return Response.json({ version: 0, today: '2026-10-20', allowed: true, requiresConfirmation: false, message: '保存后更新规划' })
   })
@@ -113,8 +111,8 @@ it('预览使用独立 RPC，传递版本但不创建成功请求回执', async 
 it('数据库业务错误映射为稳定错误，内部详情与密钥不出现在响应中', async () => {
   let message = 'VERSION_CONFLICT'
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
-    if (new URL(input instanceof Request ? input.url : input).pathname === '/auth/v1/user')
-      return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (new URL(input instanceof Request ? input.url : input).pathname === '/cdn-cgi/access/certs')
+      return testJwks()
     return Response.json({ message, details: 'private database context', hint: env.SUPABASE_SECRET_KEY }, { status: 400 })
   })
   for (const [code, status] of [['VERSION_CONFLICT', 409], ['REQUEST_ID_REUSED', 409], ['NOT_FOUND', 404], ['MAINLINE_LIMIT', 503], ['private exception', 503]] as const) {
@@ -126,7 +124,7 @@ it('数据库业务错误映射为稳定错误，内部详情与密钥不出现�
 })
 
 it('限制分页、请求体和内容类型，拒绝未登录请求', async () => {
-  vi.stubGlobal('fetch', async () => Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false }))
+  vi.stubGlobal('fetch', async () => testJwks())
   for (const query of ['page=0', 'pageSize=51', 'page=1.5', 'owner=x', 'taskRange=all', 'taskPage=0', 'taskPage=1.5', 'goalId=x', 'goalTaskPage=0', 'goalTaskPage=1.5', 'taskScope=x', 'search=' + '字'.repeat(101)])
     expect((await app.request(`/api/adventure?${query}`, { headers }, env)).status).toBe(400)
   expect((await app.request('/api/adventure', {}, env)).status).toBe(401)
@@ -137,8 +135,8 @@ it('限制分页、请求体和内容类型，拒绝未登录请求', async () =
 it('一次性任务命令传递明确归属和执行日，取消命令定位具体完成记录', async () => {
   const calls: unknown[] = []
   vi.stubGlobal('fetch', async (input: string | URL | Request, init: RequestInit = {}) => {
-    if (new URL(input instanceof Request ? input.url : input).pathname === '/auth/v1/user')
-      return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (new URL(input instanceof Request ? input.url : input).pathname === '/cdn-cgi/access/certs')
+      return testJwks()
     calls.push(JSON.parse(String(init.body)))
     if (String(input).endsWith('adventure_task_decision_basis')) return Response.json(syntheticDecisionBasis('task', JSON.parse(String(init.body)).p_command, 0, '2026-10-21'))
     return Response.json({ version: 1, result: { entityId: owner, message: '已保存任务' } })
@@ -166,8 +164,8 @@ it('Worker 原样传递事件冻结的历史奖励和取消变化，不按当前
   const receipt = { version: 3, result: { entityId: owner, message: '已取消完成', completionId: owner, reward,
     growthChange: { xpDelta: -3000000000, before: { ...growth, totalXp: 3000000000, actions: 1 }, after: growth, unlocked: [], lost: ['迈出第一步'] } } }
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
-    if (new URL(input instanceof Request ? input.url : input).pathname === '/auth/v1/user')
-      return Response.json({ id: owner, email: 'planning@example.com', email_confirmed_at: '2026-10-20', is_anonymous: false })
+    if (new URL(input instanceof Request ? input.url : input).pathname === '/cdn-cgi/access/certs')
+      return testJwks()
     expect(String(input)).toMatch(/adventure_task_decision_basis$/)
     return Response.json({ receipt })
   })
@@ -198,7 +196,7 @@ it('达成契约默认评价与感想，拒绝伪造计奖事实和非法评价'
 it('历史部分编辑封套仅能查回执，当前预览仍要求完整字段',async()=>{
   vi.stubGlobal('fetch',async(input:string|URL|Request,init:RequestInit={})=>{
     const path=new URL(input instanceof Request?input.url:input).pathname
-    if(path==='/auth/v1/user')return Response.json({id:owner,email:'planning@example.com',email_confirmed_at:'2026-10-20',is_anonymous:false})
+    if(path==='/cdn-cgi/access/certs')return testJwks()
     expect(path).toBe('/rest/v1/rpc/adventure_task_decision_basis')
     return Response.json(syntheticDecisionBasis('task',{type:'editTask',id:owner},0,'2026-10-21'))
   })

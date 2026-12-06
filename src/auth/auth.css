@@ -10,3 +10,18 @@
   .auth-link{min-height:44px;min-width:44px}
   .auth-account .auth-avatar{min-width:44px;min-height:44px}
 }
+
+/* The page, body portals and native dialog/popover top layer share the auth gate.
+   During revalidation no private content or controls may remain visible. */
+html[data-lifespace-auth-rechecking] body * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+html[data-lifespace-auth-rechecking] body *::backdrop {
+  visibility: hidden !important;
+  background: transparent !important;
+}
+html[data-lifespace-auth-rechecking] #lifespace-auth-status,
+html[data-lifespace-auth-rechecking] #lifespace-auth-status * {
+  visibility: visible !important;
+}

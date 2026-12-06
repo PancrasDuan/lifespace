@@ -1,5 +1,7 @@
 # #193 OAuth 验证记录
 
+> #261 新认证候选见 [单一 Access 方案](architecture/261-access-design.md) 和 [发布门禁](architecture/261-access-release-plan.md)。本文中旧登录、OAuth grant、scope、配置与历史验收仅用于旧版追溯／受控回退，不适用于新运行时。业务工具或资料的非认证内容仍有效。
+
 当前状态：标准 OAuth 已在生产启用；#204 的旧通道退役、旧配置/数据清理及空绑定表/RPC 删除已完成，最终版本见 [退役验证](qa-mcp-legacy-retirement.md#生产发布与验收)。2026-11-16 用户确认真实客户端已验证。以下保留 #193 初次上线与 DCR 修复发布前的历史证据，其中“待验收/待发布”反映当时阶段；不再作为当前待办，也不将用户反馈扩展为全部客户端子流程或异地传播验收。
 
 工作区 `/home/lighthouse/orca/workspaces/lifespace/193-mcp-oauth`，分支 `codex/193-mcp-oauth`，基线 `e235846dc3be0aaef5fb308bc89a82a58e2a6d6e`。2026-11-14 已重新成功 fetch，origin/main 仍为该提交。交付分级为需确认的变更；用户已确认授权页和管理页，并明确授权本次 PR 及所需 KV、授权存储迁移、Access 路径切换和发布。真实客户端仍按其安排稍后验收。

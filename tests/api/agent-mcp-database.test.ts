@@ -1,20 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { oauthFixture, oauthOther, oauthOwner } from '../support/mcp-oauth'
+import { accessFixture, accessOther, accessOwner } from '../support/mcp-access'
 import { installLedgerDatabase, ledgerTestAccount, ledgerRequest, ordinaryEntry } from '../support/ledger-database'
-import { mcpScopes } from '../../worker/mcp-oauth-config'
 import { ledgerAccountsSchema, ledgerDeletePreviewSchema, ledgerDetailSchema, ledgerErrors, ledgerLimits, ledgerPageSchema, ledgerReceiptSchema, ledgerTransferReceiptSchema } from '../../src/shared/ledger'
 
 const rpcUrl = process.env.LEDGER_LOCAL_RPC_URL
-// Separate owners keep the OAuth database suite's balances and versions isolated.
+// Separate owners keep the MCP database suite's balances and versions isolated.
 const owner = '00000000-0000-4000-8000-000000000001'
 const other = '00000000-0000-4000-8000-000000000002'
-let fixture: ReturnType<typeof oauthFixture>
+let fixture: ReturnType<typeof accessFixture>
 let accessToken: string
 let restore: () => void
 
 async function call(name: string, args: object) {
   const response = await fixture.request('/api/agent/mcp', {
-    method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': accessToken, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
   })
   expect(response.status).toBe(200)
@@ -70,9 +69,9 @@ describe.skipIf(!rpcUrl)('Agent 通过真实隔离账单数据库操作', () => 
     const target = new URL(rpcUrl!)
     if (target.hostname !== '127.0.0.1' || target.protocol !== 'http:') throw new Error('仅允许本机隔离数据库')
     restore = installLedgerDatabase()
-    fixture = oauthFixture(rpcUrl)
-    fixture.users.set(owner, { ...fixture.users.get(oauthOwner)!, id: owner })
-    accessToken = (await fixture.issue((await fixture.client()).clientId, mcpScopes, owner)).access_token
+    fixture = accessFixture(rpcUrl)
+
+    accessToken = fixture.token(owner)
   })
   afterAll(() => { vi.unstubAllGlobals(); restore?.() })
 
@@ -362,9 +361,9 @@ describe.skipIf(!rpcUrl)('Agent 通过真实隔离账单数据库操作', () => 
     expect((await call('get_ledger_entry', { id: crypto.randomUUID() })).result).toMatchObject({ structuredContent: { error: { code: 'NOT_FOUND' } } })
     expect((await call('get_ledger_entry', { id: original.entryId, refundPage: 0 })).result).toMatchObject({ structuredContent: { error: { code: 'INVALID_QUERY' } } })
 
-    const otherToken = (await fixture.issue((await fixture.client()).clientId, mcpScopes, oauthOther)).access_token
+    const otherToken = fixture.token(accessOther)
     const foreign = await fixture.request('/api/agent/mcp', {
-      method: 'POST', headers: { Authorization: `Bearer ${otherToken}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': otherToken, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_ledger_entry', arguments: { id: original.entryId } } }),
     })
     expect(await foreign.json()).toMatchObject({ result: { isError: true, structuredContent: { error: { code: 'NOT_FOUND' } } } })

@@ -10,20 +10,7 @@ const user = {
   user_metadata: {},
   created_at: '2026-10-11',
 }
-export const test = base.extend({
-  context: async ({ context }, use) => {
-    // 未被业务测试明确覆盖的请求保持模拟不可用，不穿透到无配置的本地 Worker。
-    await context.route(/\/api\/(?!auth\/)/, (route) =>
-      route.fulfill({
-        status: 503,
-        json: {
-          error: {
-            code: 'SOURCE_UNAVAILABLE',
-            message: '测试中未配置此数据源',
-          },
-        },
-      }),
-    )
+export async function installLegacyBrowserAuth(context: import('@playwright/test').BrowserContext) {
     await context.addInitScript(
       ({ user }) => {
         const owner = localStorage.getItem('test-auth-owner') ?? user.id
@@ -48,14 +35,29 @@ export const test = base.extend({
         },
       }),
     )
-    await context.route('**/api/auth/me', (route) =>
-      route.fulfill({ json: { user: { id: user.id, email: user.email } } }),
-    )
     await context.route('https://auth-test.supabase.co/**', (route) =>
       route.fulfill({
         status: 400,
         json: { error_code: 'invalid_credentials', msg: 'Test auth response' },
       }),
+    )
+}
+export const test = base.extend({
+  context: async ({ context }, use) => {
+    // 未被业务测试明确覆盖的请求保持模拟不可用，不穿透到无配置的本地 Worker。
+    await context.route(/\/api\/(?!auth\/)/, (route) =>
+      route.fulfill({
+        status: 503,
+        json: {
+          error: {
+            code: 'SOURCE_UNAVAILABLE',
+            message: '测试中未配置此数据源',
+          },
+        },
+      }),
+    )
+    await context.route('**/api/auth/me', (route) =>
+      route.fulfill({ json: { user: { id: user.id, email: user.email } } }),
     )
     await use(context)
   },

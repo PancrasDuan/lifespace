@@ -3,7 +3,7 @@ import { z } from 'zod'
 import app from '../../worker/index'
 import { planningPageSchema, planningReceiptSchema, type PlanningCommand } from '../../src/shared/adventure-planning'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
-import { authEnv } from './auth-kv'
+import { authEnv, testAccessHeaders, testJwks, isTestJwks } from './auth-kv'
 import { actionRequest } from './adventure-actions'
 
 export const liveEnabled = process.env.ADVENTURE_LIVE_TEST === '1'
@@ -15,6 +15,7 @@ export async function livePlanning() {
   const publishable = process.env.ADVENTURE_TEST_PUBLISHABLE!
   if (!url || !secret || !publishable) throw new Error('需要显式提供隔离验收配置')
   const headers = { apikey: secret, ...(secret.startsWith('eyJ') ? { Authorization: `Bearer ${secret}` } : {}), 'Content-Type': 'application/json' }
+  const nativeFetch = globalThis.fetch
   const ids: string[] = []
   const users: User[] = []
   const auth = async (path: string, init: RequestInit) => {
@@ -28,6 +29,7 @@ export async function livePlanning() {
     let previous: string[] = []
     try { previous = JSON.parse(readFileSync('.cache/adventure54-probe-owners.json', 'utf8')) } catch {}
     writeFileSync('.cache/adventure54-probe-owners.json', JSON.stringify([...new Set([...previous, ...ids])]))
+    globalThis.fetch = nativeFetch
     for (const id of ids) await auth(`admin/users/${id}`, { method: 'DELETE' })
   }
   try {
@@ -45,10 +47,11 @@ export async function livePlanning() {
       users.push({ id: user.id, email, token: session.access_token, session })
     }
   } catch (error) { await cleanup(); throw error }
-  const env = authEnv(users.map(user => user.email), { SUPABASE_URL: url, SUPABASE_SECRET_KEY: secret, SUPABASE_PUBLISHABLE_KEY: publishable })
+  const env = authEnv({ SUPABASE_URL: url, SUPABASE_SECRET_KEY: secret, SUPABASE_PUBLISHABLE_KEY: publishable }, users.map(user => ({ email: user.email, ownerId: user.id })))
+  globalThis.fetch = async (input, init) => isTestJwks(input) ? testJwks() : nativeFetch(input, init)
   const request = (index = 0, path = '/api/adventure', body?: unknown) => app.request(path, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: { Authorization: `Bearer ${users[index].token}`, 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion },
+    headers: { ...testAccessHeaders(users[index].id, users[index].email), [adventureClientVersionHeader]: adventureClientVersion },
     body: body === undefined ? undefined : JSON.stringify(body),
   }, env)
   const read = async (index = 0, page = 1, pageSize = 20) => {

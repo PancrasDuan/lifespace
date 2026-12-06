@@ -78,6 +78,11 @@ test.describe('周期集成：真实浏览器 → Node app.request Worker → HT
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       await page.getByRole('button', { name: '新建行动', exact: true }).focus(); await page.keyboard.press('Enter')
       for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); expect(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement?.closest('dialog'))).toBe(true) }
+      // A native Tab cycle may leave and reenter the page, starting Access
+      // revalidation. Assert Escape's normal behavior after identity is ready.
+      if (!await page.evaluate(() => document.hasFocus())) await page.keyboard.press('Tab')
+      await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true)
+      await expect(dialog(page)).toBeVisible()
       await page.keyboard.press('Escape'); await expect(page.getByRole('button', { name: '新建行动', exact: true })).toBeFocused()
     })
 

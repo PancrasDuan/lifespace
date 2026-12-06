@@ -1,96 +1,106 @@
+import { createRemoteJWKSet, customFetch, errors, jwtVerify } from 'jose'
 import { z } from 'zod'
 import { ApiError } from './upstream'
-import { Webhook } from 'standardwebhooks'
-import { BodyLimitError, readBoundedBody } from './read-body'
-import { traceIdentity, traceUpstreamFailure, traceUpstreamStatus, upstreamFailureType } from './trace'
+import { traceUpstreamFailure, traceUpstreamStatus, upstreamFailureType } from './trace'
 
 export type AuthEnv = Partial<CloudflareEnv>
-export type Identity = { id: string; email: string; mcpScopes?: string[] }
+export type Identity = { id: string; email: string }
+export const ownerHeader = 'X-LifeSpace-Owner'
+export const ownerMappingsKey = 'ACCESS_EMAIL_OWNER_MAPPINGS'
 const unavailable = () => new ApiError('AUTH_UNAVAILABLE', '认证服务暂时不可用，请稍后重试', 503)
 const invalid = () => new ApiError('AUTH_INVALID', '登录已失效，请重新登录', 401)
-const email = z.email()
-const allowedEmailsKey = 'AUTH_ALLOWED_EMAILS'
-// Always read the current KV value; admission results must not be cached in-process.
-export async function allowedEmails(env: AuthEnv): Promise<Set<string>> {
-  const kv = env.AUTH_KV
-  if (!kv) throw unavailable()
-  let value: string | null
-  try { value = await kv.get(allowedEmailsKey) }
-  catch { throw unavailable() }
-  if (value == null || value === '') throw unavailable()
-  const values = value.split(',').map(item => item.trim().toLowerCase())
-  if (values.some(item => !email.safeParse(item).success)) throw unavailable()
-  return new Set(values)
+const denied = () => new ApiError('AUTH_DENIED', '此账户暂未获准访问', 403)
+const uuid = z.uuid().refine(value => value === value.toLowerCase())
+const issuerSchema = z.string().regex(/^https:\/\/[a-z0-9][a-z0-9-]*\.cloudflareaccess\.com$/)
+const mappingSchema = z.array(z.strictObject({ email: z.email().refine(value => value === value.toLowerCase()), ownerId: uuid }))
+const claimsSchema = z.object({
+  iss: issuerSchema, aud: z.tuple([z.string()]), type: z.literal('app'), sub: uuid, email: z.email(),
+  iat: z.number().int().nonnegative(), exp: z.number().int().positive(), nbf: z.number().int().nonnegative().optional(),
+  common_name: z.never().optional(),
+})
+
+function accessConfig(env: AuthEnv) {
+  const issuer = issuerSchema.safeParse(env.ACCESS_ISSUER)
+  const audience = env.ACCESS_AUD
+  if (!issuer.success || !audience || !/^[0-9a-f]{64}$/.test(audience)) throw unavailable()
+  return { issuer: issuer.data, audience }
 }
-export function publicConfig(env: AuthEnv) {
-  const url = env.SUPABASE_URL
-  const key = env.SUPABASE_PUBLISHABLE_KEY
-  if (!url || !key?.startsWith('sb_publishable_')) throw unavailable()
+
+async function ownerFor(env: AuthEnv, email: string): Promise<string> {
+  if (!env.AUTH_KV) throw unavailable()
+  let mappings: z.infer<typeof mappingSchema>
   try {
-    const parsed = new URL(url)
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== '/' || parsed.port) throw unavailable()
+    const raw = await env.AUTH_KV.get(ownerMappingsKey)
+    if (raw === null) throw unavailable()
+    mappings = mappingSchema.parse(JSON.parse(raw))
+    // Only administrator-provisioned email bindings; never look up an owner from Auth or create a binding on login.
+    if (new Set(mappings.map(entry => entry.email)).size !== mappings.length ||
+      new Set(mappings.map(entry => entry.ownerId)).size !== mappings.length) throw unavailable()
   } catch { throw unavailable() }
-  return { url, publishableKey: key }
+  const entry = mappings.find(mapping => mapping.email === email)
+  if (!entry) throw denied()
+  return entry.ownerId
 }
 
-export async function registrationHook(env: AuthEnv, request: Request) {
-  const denied = { error: { http_code: 403, message: '此邮箱暂未获准注册' } }
-  if (!env.AUTH_HOOK_SECRET) throw unavailable()
-  if (!request.body) return { body: denied, status: 403 as const }
-  let raw: string
-  try { raw = await readBoundedBody(request.body, 65536, 5000) }
-  catch (error) { if (error instanceof BodyLimitError) return { body: denied, status: 403 as const }; throw unavailable() }
+export async function verifyIdentity(env: AuthEnv, assertion: string | undefined): Promise<Identity> {
+  if (!assertion) throw new ApiError('AUTH_REQUIRED', '请先登录', 401)
+  if (assertion.length > 16384 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(assertion)) throw invalid()
+  const { issuer, audience } = accessConfig(env)
+  // Fetch from the configured team only, never a URL supplied by the token.
+  // A request-local resolver avoids sharing a Worker fetch across request contexts.
+  const keys = createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`), { timeoutDuration: 5000, [customFetch]: async (url, init) => {
+    try {
+      const response = await fetch(url, init)
+      if (!response.ok) traceUpstreamStatus(response.status)
+      return response
+    } catch (error) { traceUpstreamFailure(upstreamFailureType(error)); throw error }
+  } })
   let payload: unknown
-  let webhook: Webhook
-  try { webhook = new Webhook(env.AUTH_HOOK_SECRET.replace(/^v1,/, '')) } catch { throw unavailable() }
-  try { payload = webhook.verify(raw, Object.fromEntries(request.headers)) }
-  catch { return { body: denied, status: 403 as const } }
-  const result = z.object({ user: z.object({ email: z.email(), is_anonymous: z.boolean().optional() }) }).safeParse(payload)
-  if (!result.success || result.data.user.is_anonymous) return { body: denied, status: 403 as const }
-  const allowed = await allowedEmails(env)
-  if (!allowed.has(result.data.user.email.trim().toLowerCase())) return { body: denied, status: 403 as const }
-  return { body: {}, status: 200 as const }
-}
-
-const claimsSchema = z.object({ sub: z.uuid(), session_id: z.uuid(), exp: z.number().int() })
-const userSchema = z.object({ id: z.uuid(), email: z.email(), email_confirmed_at: z.string().min(1), is_anonymous: z.literal(false) })
-
-export async function verifyIdentity(env: AuthEnv, authorization?: string, route?: string): Promise<Identity> {
-  if (!authorization) throw new ApiError('AUTH_REQUIRED', '请先登录', 401)
-  const match = /^Bearer ([\w.-]+)$/.exec(authorization)
-  if (!match || match[1].length > 16384) throw invalid()
-  const token = match[1]
-  // 此处仅检查格式。签名、过期与会话存在性由 Auth 的在线 /user 检查确认。
-  let claims: z.infer<typeof claimsSchema>
   try {
-    const parts = token.split('.')
-    if (parts.length !== 3) throw invalid()
-    claims = claimsSchema.parse(JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'))))
-  } catch { throw invalid() }
-  const allowed = await allowedEmails(env)
-  const config = publicConfig(env)
-  let response: Response | undefined
-  try {
-    response = await fetch(`${config.url.replace(/\/$/, '')}/auth/v1/user`, {
-      headers: { apikey: config.publishableKey, Authorization: authorization },
-      signal: AbortSignal.timeout(5000), redirect: 'manual',
-    })
-    if (response.status === 401 || response.status === 403) {
-      if (claims.exp <= Date.now() / 1000) throw new ApiError('AUTH_EXPIRED', '登录凭据已过期', 401)
-      throw invalid()
-    }
-    if (!response.ok) { traceUpstreamStatus(response.status); throw unavailable() }
-    if (!response.body) { traceUpstreamFailure('invalid-response'); throw unavailable() }
-    const parsed = userSchema.safeParse(JSON.parse(await readBoundedBody(response.body, 65536, 5000)))
-    if (!parsed.success || parsed.data.id !== claims.sub || claims.exp <= Date.now() / 1000) throw invalid()
-    const normalized = parsed.data.email.trim().toLowerCase()
-    if (!allowed.has(normalized)) throw new ApiError('AUTH_DENIED', '此账户暂未获准访问', 403)
-    traceIdentity(parsed.data.id, claims.session_id, route)
-    return { id: parsed.data.id, email: normalized }
+    const verified = await jwtVerify(assertion, keys, { issuer, audience, algorithms: ['RS256'], requiredClaims: ['iat', 'exp', 'sub'] })
+    // RFC 7519 §5.1 defines typ as optional. If present it must be JWT;
+    // the signed Access payload type=app remains mandatory below.
+    if (!verified.protectedHeader.kid || (verified.protectedHeader.typ !== undefined && verified.protectedHeader.typ !== 'JWT')) throw invalid()
+    payload = verified.payload
   } catch (error) {
     if (error instanceof ApiError) throw error
-    if (response && !response.ok) traceUpstreamStatus(response.status)
-    else traceUpstreamFailure(upstreamFailureType(error))
+    if (error instanceof errors.JWTClaimValidationFailed || error instanceof errors.JWTExpired ||
+      error instanceof errors.JWTInvalid || error instanceof errors.JWSInvalid || error instanceof errors.JWSSignatureVerificationFailed ||
+      error instanceof errors.JOSEAlgNotAllowed || error instanceof errors.JWKSNoMatchingKey) throw invalid()
+    if (error instanceof errors.JWKSTimeout) traceUpstreamFailure('timeout')
+    else if (error instanceof errors.JWKSInvalid || error instanceof SyntaxError || (error instanceof errors.JOSEError && error.cause instanceof SyntaxError)) traceUpstreamFailure('invalid-response')
     throw unavailable()
+  }
+  const parsed = claimsSchema.safeParse(payload)
+  const now = Math.floor(Date.now() / 1000)
+  if (!parsed.success || parsed.data.aud[0] !== audience || parsed.data.iat > now ||
+    parsed.data.exp <= parsed.data.iat || (parsed.data.nbf !== undefined && parsed.data.nbf >= parsed.data.exp)) throw invalid()
+  const email = parsed.data.email.toLowerCase()
+  return { id: await ownerFor(env, email), email }
+}
+
+export function verifyTargetOrigin(env: AuthEnv, request: Request): string {
+  const configured = env.ACCESS_APP_ORIGIN
+  let origin: URL
+  try {
+    origin = new URL(configured ?? '')
+    if (origin.origin !== configured || (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname)))) throw unavailable()
+  } catch { throw unavailable() }
+  if (new URL(request.url).origin !== origin.origin) throw denied()
+  return origin.origin
+}
+
+// Cookie-authenticated browser requests must remain same-origin. MCP clients
+// are not browsers and may omit Origin; browser-originated MCP is still checked.
+export function verifyRequestBoundary(env: AuthEnv, request: Request, identity: Identity, mcp: boolean, me: boolean) {
+  const origin = verifyTargetOrigin(env, request)
+  const suppliedOrigin = request.headers.get('Origin')
+  const site = request.headers.get('Sec-Fetch-Site')
+  if ((suppliedOrigin !== null && suppliedOrigin !== origin) || (site !== null && site !== 'same-origin')) throw denied()
+  const write = !['GET', 'HEAD'].includes(request.method)
+  if (!mcp && write && suppliedOrigin !== origin) throw denied()
+  // Existing route parsers still require JSON and preserve their business-specific errors.
+  if (!me && !mcp && request.headers.get(ownerHeader) !== identity.id) {
+    throw new ApiError('AUTH_IDENTITY_CHANGED', '账户已变化，请重新验证后重新操作', 401)
   }
 }

@@ -24,8 +24,13 @@ test.describe('正式财务页账户 → Worker → 隔离数据库', () => {
     owner = crypto.randomUUID()
     loseNextSave = false; writes = []; pageErrors = []
     page.on('pageerror', error => pageErrors.push(error.message))
+    await context.route('**/api/auth/me', async route => {
+      const response = await ledgerRequest(owner, '/api/auth/me')
+      await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
+    })
     await context.route('**/api/ledger/**', async route => {
       const req = route.request(), url = new URL(req.url())
+      expect(route.request().headers()['x-lifespace-owner']).toBe(owner)
       const response = await ledgerRequest(owner, url.pathname + url.search, req.method() === 'GET' ? undefined : req.postDataJSON(), req.method())
       if (req.method() === 'POST' || req.method() === 'PATCH') {
         writes.push({ method: req.method(), body: req.postDataJSON() })

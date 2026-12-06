@@ -67,9 +67,9 @@ export function routePath(route: string | undefined): string | undefined {
   return path
 }
 
-export function traceIdentity(userId: string, sessionId: string, route?: string) {
-  if (!uuid.test(userId) || !uuid.test(sessionId)) return
-  annotate({ 'user.id': userId, 'session.id': sessionId, 'http.route': routePath(route) })
+export function traceIdentity(userId: string, route?: string) {
+  if (!uuid.test(userId)) return
+  annotate({ 'user.id': userId, 'http.route': routePath(route) })
 }
 
 export function traceErrorCode(code: string, route?: string, request?: object) {

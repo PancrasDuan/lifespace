@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { oauthFixture, oauthOther, oauthOwner } from '../support/mcp-oauth'
+import { accessFixture, accessOther, accessOwner } from '../support/mcp-access'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
 import { planningPageSchema, planningReceiptSchema } from '../../src/shared/adventure-planning'
 import { recurringParentDetailSchema, dateTaskListSchema, recurringListSchema } from '../../src/shared/adventure-recurring'
 import { Temporal } from '@js-temporal/polyfill'
 
 const rpcUrl = process.env.ADVENTURE_LOCAL_RPC_URL
-const scopes = ['adventure:read', 'adventure:planning:write', 'adventure:completion:write']
 afterEach(() => vi.unstubAllGlobals())
 async function mcpResult(response: Response) {
   expect(response.status).toBe(200)
@@ -15,20 +14,18 @@ async function mcpResult(response: Response) {
   return result
 }
 
-describe.skipIf(!rpcUrl)('真实 OAuth grant / MCP 与 Web REST 共用隔离 Adventure 数据库', () => {
+describe.skipIf(!rpcUrl)('真实 Worker Access assertion / MCP 与 Web REST 共用隔离 Adventure 数据库', () => {
   test('全部 13 tools、两种入口互读、原封套重放、并发、XP/周期及 owner 隔离', async () => {
     const url = new URL(rpcUrl!)
     expect(url.origin.startsWith('http://127.0.0.1:')).toBe(true)
-    const f = oauthFixture(rpcUrl)
-    const client = await f.client()
-    const auth = await f.issue(client.clientId, scopes), other = await f.issue(client.clientId, scopes, oauthOther)
-    const old = await f.issue(client.clientId, ['ledger:accounts:read', 'ledger:entries:create', 'ledger:entries:read', 'ledger:refunds:create'])
-    const mcp = (name: string, args?: object, token = auth.access_token) => f.mcp(token, name, args)
+    const f = accessFixture(rpcUrl)
+    const auth = f.token(), other = f.token(accessOther)
+    const mcp = (name: string, args?: object, token = auth) => f.mcp(token, name, args)
     const structured = async (name: string, args?: object) => {
       const value = await mcpResult(await mcp(name, args)); expect(value.isError).toBeUndefined(); return value.structuredContent
     }
     const rest = (path: string, body?: object) => f.request('/api/adventure' + path, { method: body ? 'POST' : 'GET', headers: {
-      Authorization: `Bearer ${f.browserToken(oauthOwner)}`, 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion,
+      ...f.headers(accessOwner), 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion,
     }, ...(body ? { body: JSON.stringify(body) } : {}) })
     const read = async (query = '') => { const response = await rest(query); expect(response.status).toBe(200); return planningPageSchema.parse(await response.json()) }
     let version = (await read()).version
@@ -42,7 +39,7 @@ describe.skipIf(!rpcUrl)('真实 OAuth grant / MCP 与 Web REST 共用隔离 Adv
     }
     const fault = async (name: string, input: object, code: string, token?: string) => expect(await mcpResult(await mcp(name, input, token))).toMatchObject({ isError: true, structuredContent: { error: { code } } })
     const basis = () => ({ expectedVersion: version, today })
-    for (const name of ['list_adventure_goals', 'create_adventure_goal', 'complete_adventure_task']) expect((await mcp(name, {}, old.access_token)).status).toBe(403)
+
     const goals = await structured('list_adventure_goals')
     expect(goals).toMatchObject({ version, today, goals: initial.goals, totalGoals: initial.totalGoals })
     expect(await read()).toEqual(initial)
@@ -99,12 +96,12 @@ describe.skipIf(!rpcUrl)('真实 OAuth grant / MCP 与 Web REST 共用隔离 Adv
     expect(before.growth).toMatchObject({ totalXp: initial.growth.totalXp + 2, actions: initial.growth.actions + 2 })
     expect(before.goals.find(goal => goal.id === goalId)).toMatchObject({ taskCount: 1 })
     // Owner B cannot read or mutate owner A's objects, even with all Adventure scopes.
-    const otherList = await mcpResult(await mcp('list_adventure_goals', {}, other.access_token))
+    const otherList = await mcpResult(await mcp('list_adventure_goals', {}, other))
     const otherVersion = (otherList.structuredContent as { version: number }).version
-    await fault('get_adventure_goal', { goalId }, 'NOT_FOUND', other.access_token)
-    await fault('get_adventure_recurring_task', { expectedVersion: otherVersion, today, id: parentId }, 'NOT_FOUND', other.access_token)
-    await fault('edit_adventure_goal', { requestId: crypto.randomUUID(), expectedVersion: otherVersion, id: goalId, title: '跨账户', standards: ['标准'] }, 'NOT_FOUND', other.access_token)
-    await fault('complete_adventure_task', { requestId: crypto.randomUUID(), expectedVersion: otherVersion, id: taskId }, 'NOT_FOUND', other.access_token)
+    await fault('get_adventure_goal', { goalId }, 'NOT_FOUND', other)
+    await fault('get_adventure_recurring_task', { expectedVersion: otherVersion, today, id: parentId }, 'NOT_FOUND', other)
+    await fault('edit_adventure_goal', { requestId: crypto.randomUUID(), expectedVersion: otherVersion, id: goalId, title: '跨账户', standards: ['标准'] }, 'NOT_FOUND', other)
+    await fault('complete_adventure_task', { requestId: crypto.randomUUID(), expectedVersion: otherVersion, id: taskId }, 'NOT_FOUND', other)
     expect(await read()).toEqual(before)
     // Simultaneous Web and MCP edits using one version; only one commits.
     const [m, w] = await Promise.all([mcp('edit_adventure_goal', envelope({ id: goalId, title: '并发 MCP', standards: ['标准'] })), rest('/goals/edit', envelope({ id: goalId, title: '并发 Web', standards: ['标准'] }))])
@@ -113,9 +110,7 @@ describe.skipIf(!rpcUrl)('真实 OAuth grant / MCP 与 Web REST 共用隔离 Adv
     if (outcome.isError) expect(outcome.structuredContent).toMatchObject({ error: { code: 'VERSION_CONFLICT' } })
     else expect(w.status).toBe(409)
     expect((await read()).version).toBe(version + 1)
-    const { grants } = await (await f.browser('/api/oauth/grants')).json() as { grants: { id: string; scopes: string[] }[] }
-    const grant = grants.find(g => g.scopes.includes('adventure:completion:write'))!
-    expect((await f.browser('/api/oauth/grants/revoke', { id: grant.id })).status).toBe(200)
-    expect((await mcp('list_adventure_goals')).status).toBe(401)
+    f.authKv.value = '[]'
+    expect((await mcp('list_adventure_goals')).status).toBe(403)
   }, 60_000)
 })

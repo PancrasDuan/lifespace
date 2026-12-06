@@ -139,7 +139,7 @@ test('恢复已获成功回执后读取也受 10 秒总预算约束，只允许�
 })
 
 for (const scenario of ['submit', 'retry', 'lookup'] as const) {
-  test(`${scenario} 等待会话读取也受超时约束，迟到会话不补发请求`, async ({ page, context }) => {
+  test(`${scenario} Access 请求发送等待受超时约束，迟到任务不补发请求`, async ({ page, context }) => {
     await context.addInitScript(() => {
       const original = AbortSignal.timeout.bind(AbortSignal)
       AbortSignal.timeout = ms => original(ms === 10_000 ? 300 : ms)
@@ -155,25 +155,26 @@ for (const scenario of ['submit', 'retry', 'lookup'] as const) {
     await page.goto('/adventure?view=planning')
     if (scenario === 'submit') {
       await page.getByRole('button', { name: '新建目标', exact: true }).click()
-      await page.getByLabel('目标名称').fill('会话等待超时')
+      await page.getByLabel('目标名称').fill('请求等待超时')
       await page.getByLabel('完成标准 1', { exact: true }).fill('保留原操作')
     } else {
       await putPending(page, owner, scenario === 'lookup' ? legacyEnvelope : currentEnvelope)
       await page.reload()
     }
-    await page.evaluate(async () => {
-      const modulePath = '/src/auth/client.ts'
-      const { authClient } = await import(modulePath)
-      const client = await authClient()
-      const original = client.auth.getSession.bind(client.auth)
+    await page.evaluate(() => {
+      const original = window.fetch.bind(window)
       const state = window as Window & { releaseSession?: () => void; sessionSettled?: boolean }
       let waiting = true
       const gate = new Promise<void>(resolve => { state.releaseSession = () => { waiting = false; resolve() } })
-      client.auth.getSession = async () => {
-        if (waiting) await gate
-        const result = await original()
-        state.sessionSettled = true
-        return result
+      window.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input), location.origin)
+        if (waiting && url.pathname.startsWith('/api/adventure/')) {
+          await gate
+          state.sessionSettled = true
+        }
+        // Native fetch receives the original AbortSignal. A delayed invocation
+        // after the operation's budget expires cannot issue a new request.
+        return original(input, init)
       }
     })
     try {

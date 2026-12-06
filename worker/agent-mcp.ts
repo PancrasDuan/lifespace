@@ -95,9 +95,8 @@ export async function handleAgentMcp(request: Request, operations: {
   getEntry: (input: unknown) => Promise<object>
   createEntry: (input: unknown) => Promise<object>
   refundEntry: (id: unknown, input: unknown) => Promise<object>
-}, authorization: { authorizeTool: (name: AgentToolName) => void }): Promise<Response> {
-  // Legacy callers retain their non-browser policy. OAuth callers have already
-  // checked the exact Origin before validating the token or entering this parser.
+}): Promise<Response> {
+  // The shared Access identity and request boundary has already been checked.
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } })
   const accepted = (request.headers.get('Accept') ?? '').split(',').map(part => {
     const [media, ...parameters] = part.trim().toLowerCase().split(';').map(item => item.trim())
@@ -125,9 +124,7 @@ export async function handleAgentMcp(request: Request, operations: {
   if (message.jsonrpc === '2.0' && message.method === 'tools/list' && message.id !== undefined) return Response.json({ jsonrpc: '2.0', id: message.id, result: { tools } })
   if (message.jsonrpc === '2.0' && message.method === 'ping' && message.id !== undefined) return Response.json({ jsonrpc: '2.0', id: message.id, result: {} })
   if (message.jsonrpc === '2.0' && message.method === 'tools/call' && message.id !== undefined && tools.some(tool => tool.name === message.params?.name)) {
-    // Authorization failures must remain HTTP 403, outside the business-error envelope.
     const name = message.params!.name as AgentToolName
-    authorization.authorizeTool(name)
     const args = Object.hasOwn(message.params ?? {}, 'arguments') ? message.params!.arguments : {}
     if (typeof args !== 'object' || args === null || Array.isArray(args)) {
       return Response.json({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'Invalid tool arguments' } })

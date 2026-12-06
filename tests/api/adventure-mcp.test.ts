@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { rawGoal,rawTask,rawParent,rawChild,syntheticDecisionBasis } from '../support/adventure-decision-fixtures'
-import { oauthFixture, oauthOther, oauthOwner } from '../support/mcp-oauth'
-import { mcpScopes } from '../../src/shared/mcp-oauth'
+import { accessFixture, accessOther, accessOwner } from '../support/mcp-access'
 import { adventureClientVersion, adventureClientVersionHeader } from '../../src/shared/adventure-client-version'
 import { workspace, parent, children, uuid, today } from '../browser/adventure-recurring-fixture'
 
@@ -51,12 +50,12 @@ const cases = [
   ['edit_adventure_recurring_task', 'adventure:planning:write', 'adventure_edit_recurring_task', { ...meta, today, id: parent.id, title: '编辑周期', description: '', requiredCount: 4 }, '/api/adventure/recurring/edit', ['requestId', 'expectedVersion', 'today', 'id', 'title', 'description', 'requiredCount']],
   ['record_adventure_recurring_completion', 'adventure:completion:write', 'adventure_record_recurring_completion', { ...meta, today, id: parent.id }, '/api/adventure/recurring/record-completion', ['requestId', 'expectedVersion', 'today', 'id']],
 ] as const
-let fixture: ReturnType<typeof oauthFixture>, token: string
+let fixture: ReturnType<typeof accessFixture>, token: string
 let calls: { name: string; input: Record<string, unknown> }[]
 let upstreamFault: (() => Response) | undefined
 beforeEach(async () => {
-  fixture = oauthFixture()
-  token = (await fixture.issue((await fixture.client()).clientId)).access_token
+  fixture = accessFixture()
+  token = fixture.token()
   const original = globalThis.fetch
   calls = []; upstreamFault = undefined
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -111,7 +110,7 @@ test.each(cases)('%s：同 REST 的固定 RPC、规范化内容和 owner', async
   const mcp = await result(await fixture.mcp(token, name, args))
   expect(mcp.isError).toBeUndefined()
   const response = await fixture.request(path, { method: path.includes('/api/adventure/') ? 'POST' : 'GET', headers: {
-    Authorization: `Bearer ${fixture.browserToken()}`, 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion,
+    ...fixture.headers(), 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion,
   }, ...(path.includes('/api/adventure/') ? { body: JSON.stringify(args) } : {}) })
   expect(response.status).toBe(200)
   const rest = await response.json()
@@ -119,8 +118,8 @@ test.each(cases)('%s：同 REST 的固定 RPC、规范化内容和 owner', async
   const count = growthWrite ? 2 : 1
   expect(calls).toHaveLength(count * 2)
   expect(calls.slice(0, count)).toEqual(calls.slice(count))
-  expect(calls[count - 1]).toMatchObject({ name: rpc, input: { p_owner: oauthOwner } })
-  if (growthWrite) expect(calls[0]).toMatchObject({ name: rpc.includes('recurring') ? 'adventure_recurring_decision_basis' : rpc==='adventure_edit_goal'?'adventure_goal_decision_basis':'adventure_task_decision_basis', input: { p_owner: oauthOwner, p_expected_version: meta.expectedVersion } })
+  expect(calls[count - 1]).toMatchObject({ name: rpc, input: { p_owner: accessOwner } })
+  if (growthWrite) expect(calls[0]).toMatchObject({ name: rpc.includes('recurring') ? 'adventure_recurring_decision_basis' : rpc==='adventure_edit_goal'?'adventure_goal_decision_basis':'adventure_task_decision_basis', input: { p_owner: accessOwner, p_expected_version: meta.expectedVersion } })
   if (name === 'list_adventure_goals') {
     expect(rest).toMatchObject({ goals: expectedGoals })
     expect(mcp.structuredContent).toEqual({ version: workspace.version, today, timeZone: 'Asia/Shanghai', page: 1, pageSize: 20, includeTerminal: false, totalGoals: workspace.totalGoals, goals: expectedGoals })
@@ -143,23 +142,13 @@ test.each(cases)('%s：逐工具严格校验，不能选择 owner、RPC、type �
   expect(calls).toHaveLength(0)
 })
 
-test('三个新增权限独立；旧四项授权及新 scope 不隐式互相增权', async () => {
-  const client = await fixture.client()
-  for (const allowed of [mcpScopes.slice(0, 4), ['adventure:read'], ['adventure:planning:write'], ['adventure:completion:write']] as const) {
-    const access = (await fixture.issue(client.clientId, allowed)).access_token
-    for (const [name, required, , args] of cases) {
-      const res = await fixture.mcp(access, name, args)
-      if ((allowed as readonly string[]).includes(required)) expect((await result(res)).isError).toBeUndefined()
-      else {
-        expect(res.status).toBe(403)
-        expect(res.headers.get('WWW-Authenticate')).toContain(`error="insufficient_scope", scope="${required}"`)
-      }
-    }
-  }
-  const other = await fixture.issue(client.clientId, ['adventure:read'], oauthOther)
-  await fixture.mcp(other.access_token, 'list_adventure_goals')
-  expect(calls.at(-1)?.input.p_owner).toBe(oauthOther)
-  expect((await fixture.request('/api/adventure', { headers: { Authorization: `Bearer ${token}` } })).status).toBe(401)
+test('same Access admission covers all tools, identity stays isolated', async () => {
+  expect((await fixture.mcp(token)).status).toBe(200)
+  const other = fixture.token(accessOther)
+  await fixture.mcp(other, 'list_adventure_goals')
+  expect(calls.at(-1)?.input.p_owner).toBe(accessOther)
+  fixture.authKv.value = '[]'
+  expect((await fixture.mcp(token)).status).toBe(403)
 })
 
 test('保留错误体/业务 code；写未知结果提示不得换号', async () => {
@@ -173,7 +162,7 @@ test('完整 MCP 封套 16 KiB 上限，不改变 32 KiB REST 写限制', async 
   const input = { ...meta, title: '大目标', standards: Array.from({ length: 5 }, () => 'a'.repeat(4000)) }
   expect((await fixture.mcp(token, 'create_adventure_goal', input)).status).toBe(400)
   expect(calls).toHaveLength(0)
-  const response = await fixture.request('/api/adventure/goals/create', { method: 'POST', headers: { Authorization: `Bearer ${fixture.browserToken()}`, 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion }, body: JSON.stringify(input) })
+  const response = await fixture.request('/api/adventure/goals/create', { method: 'POST', headers: { ...fixture.headers(), 'Content-Type': 'application/json', [adventureClientVersionHeader]: adventureClientVersion }, body: JSON.stringify(input) })
   expect(response.status).toBe(200)
   expect(calls).toHaveLength(1)
   expect((await fixture.mcp(token, 'create_adventure_goal', { ...input, standards: ['界'.repeat(4000)] })).status).toBe(200)
@@ -201,7 +190,7 @@ test('目标读不做 REST query 字符串强制转换，写版本、日期、�
 test('MCP 请求封套精确字节边界：16384 接收，16385 拒绝且不调用 RPC', async () => {
   const body = JSON.stringify({ jsonrpc: '2.0', id: 'limit', method: 'tools/call', params: { name: 'create_adventure_goal', arguments: { ...meta, title: '目标', standards: ['界'.repeat(4000)] } } })
   const padded = body + ' '.repeat(16384 - new TextEncoder().encode(body).length)
-  const send = (raw: string) => fixture.request('/api/agent/mcp', { method: 'POST', body: raw, headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' } })
+  const send = (raw: string) => fixture.request('/api/agent/mcp', { method: 'POST', body: raw, headers: { 'Cf-Access-Jwt-Assertion': token, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' } })
   expect((await result(await send(padded))).isError).toBeUndefined()
   expect((await send(padded + ' ')).status).toBe(400)
   expect(calls).toHaveLength(1)
