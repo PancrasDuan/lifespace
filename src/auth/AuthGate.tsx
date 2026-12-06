@@ -22,8 +22,20 @@ export function AuthGate({ children }: { children: ReactNode }) {
   // Hide all private rendering before paint without closing the user's draft.
   useLayoutEffect(() => {
     const root = document.documentElement
-    root.toggleAttribute('data-lifespace-auth-rechecking', state.kind === 'allowed' && rechecking)
-    return () => { root.removeAttribute('data-lifespace-auth-rechecking') }
+    if (state.kind !== 'allowed' || !rechecking) return
+    root.setAttribute('data-lifespace-auth-rechecking', '')
+    // Inert/visibility do not suspend document-level dismissal listeners or
+    // the native dialog's cancel action. Preserve drafts until verification.
+    const suspend = (event: Event) => {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+    const interactions = ['keydown', 'keyup', 'pointerdown', 'pointerup', 'click', 'cancel', 'submit', 'beforeinput']
+    for (const type of interactions) window.addEventListener(type, suspend, true)
+    return () => {
+      root.removeAttribute('data-lifespace-auth-rechecking')
+      for (const type of interactions) window.removeEventListener(type, suspend, true)
+    }
   }, [state.kind, rechecking])
   useEffect(() => {
     let disposed = false

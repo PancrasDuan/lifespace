@@ -83,7 +83,39 @@ test('revalidation hides a native modal portal and its backdrop while preserving
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(dialog).toBeHidden()
     await expect.poll(() => dialog.evaluate(element => getComputedStyle(element, '::backdrop').visibility)).toBe('hidden')
+    await page.keyboard.press('Escape')
+    const cancelled = await dialog.evaluate(element => !element.dispatchEvent(new Event('cancel', { cancelable: true })))
+    expect(cancelled).toBe(true)
+    await expect(dialog).toHaveAttribute('open', '')
   } finally { release() }
   await expect(dialog).toBeVisible()
   await expect(field).toHaveValue('合成私有草稿')
+})
+
+test('revalidation suspends global modal dismissal without discarding an edit draft', async ({ page, context }) => {
+  const { recurringFixture } = await import('./adventure-recurring-fixture')
+  const fixture = await recurringFixture(context)
+  await page.goto('/adventure')
+  await page.locator('.today-task-record').filter({ hasText: '出门散步三十分钟' }).getByRole('button', { name: '编辑任务' }).click()
+  const dialog = page.locator('.adventure-overlay .adventure-dialog')
+  const field = dialog.getByLabel('任务名称', { exact: true })
+  await field.fill('合成编辑草稿')
+  let release = () => {}
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await context.route('**/api/auth/me', async route => {
+    await pending
+    await route.fulfill({ json: { user: { id: '00000000-0000-4000-8000-000000000001', email: 'demo@example.com' } } })
+  })
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(dialog).toBeHidden()
+    await page.keyboard.press('Escape')
+    await page.mouse.click(20, 20)
+    await expect(dialog).toHaveCount(1)
+  } finally { release() }
+  await expect(dialog).toBeVisible()
+  await expect(field).toHaveValue('合成编辑草稿')
+  expect(fixture.envelopes).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
 })
