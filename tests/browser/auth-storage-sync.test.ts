@@ -40,3 +40,50 @@ test('old private view is hidden during a delayed recheck, without remounting th
   await expect(page.locator('.finance-page')).toBeVisible()
   await expect(page.locator('.finance-page')).toHaveAttribute('data-recheck-fixture', 'mounted')
 })
+
+test('a newer focus supersedes a delayed identity check; stale result cannot re-allow the old owner', async ({ page, context }) => {
+  await page.goto('/finance')
+  let checks = 0, release = () => {}
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await context.route('**/api/auth/me', async route => {
+    const first = ++checks === 1
+    if (first) await pending
+    await route.fulfill({ json: { user: first ? { id: '00000000-0000-4000-8000-000000000001', email: 'demo@example.com' } : { id: '00000000-0000-4000-8000-000000000002', email: 'second@example.com' } } }).catch(() => {})
+  })
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(() => checks).toBe(1)
+    await expect(page.locator('.finance-page')).toBeHidden()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(() => checks).toBeGreaterThanOrEqual(2)
+    await expect(page.locator('.finance-page')).toBeVisible()
+    release()
+    await page.getByRole('button', { name: '账户菜单' }).click()
+    await expect(page.getByRole('menu')).toContainText('second@example.com')
+    await expect(page.getByRole('menu')).not.toContainText('demo@example.com')
+  } finally { release() }
+})
+
+test('revalidation hides a native modal portal and its backdrop while preserving the same-owner draft', async ({ page, context }) => {
+  const { recurringFixture } = await import('./adventure-recurring-fixture')
+  await recurringFixture(context)
+  await page.goto('/adventure')
+  await page.getByRole('button', { name: '新建行动', exact: true }).click()
+  const dialog = page.locator('dialog.recurring-dialog')
+  await expect(dialog).toBeVisible()
+  const field = dialog.getByLabel('任务名称')
+  await field.fill('合成私有草稿')
+  let release = () => {}
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await context.route('**/api/auth/me', async route => {
+    await pending
+    await route.fulfill({ json: { user: { id: '00000000-0000-4000-8000-000000000001', email: 'demo@example.com' } } })
+  })
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(dialog).toBeHidden()
+    await expect.poll(() => dialog.evaluate(element => getComputedStyle(element, '::backdrop').visibility)).toBe('hidden')
+  } finally { release() }
+  await expect(dialog).toBeVisible()
+  await expect(field).toHaveValue('合成私有草稿')
+})

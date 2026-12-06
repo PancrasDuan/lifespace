@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Clock, Sun, Leaf } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -18,6 +18,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [rechecking, setRechecking] = useState(false)
   const queries = useQueryClient()
   const verified = useRef<{ ownerId: string; controller: AbortController } | undefined>(undefined)
+  // Dialogs and toasts can live in body portals or the native top layer.
+  // Hide all private rendering before paint without closing the user's draft.
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    root.toggleAttribute('data-lifespace-auth-rechecking', state.kind === 'allowed' && rechecking)
+    return () => { root.removeAttribute('data-lifespace-auth-rechecking') }
+  }, [state.kind, rechecking])
   useEffect(() => {
     let disposed = false
     let generation = 0
@@ -59,8 +66,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
       }
     }
     const cancel = () => { generation++; request?.abort(); request = undefined }
-    const recheck = () => { if (document.visibilityState === 'visible') void check()
-      else if (verified.current) setRechecking(true)
+    const recheck = () => {
+      if (document.visibilityState === 'visible') {
+        // A later focus can follow another account's session change. A prior
+        // in-flight check must not authorize the visible page on its result.
+        if (request && verified.current) cancel()
+        void check()
+      } else {
+        cancel()
+        if (verified.current) setRechecking(true)
+      }
     }
     const changed = () => { cancel(); clear(); setState({ kind: 'checking' }); void check() }
     const rejected = (event: Event) => {
@@ -96,7 +111,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     <div hidden={rechecking} inert={rechecking} style={{ display: rechecking ? 'none' : 'contents' }}>
       <Fragment key={state.id}>{children}</Fragment>
     </div>
-    {rechecking && <div className="auth-screen auth-center" role="status">正在确认访问资格，请稍候。</div>}
+    {rechecking && <div id="lifespace-auth-status" className="auth-screen auth-center" role="status">正在确认访问资格，请稍候。</div>}
   </VerifiedIdentityContext>
   return <>
     <AuthLayout title={state.kind === 'denied' ? '访问受限' : state.kind === 'login' ? '重新登录' : '连接暂不可用'}>
