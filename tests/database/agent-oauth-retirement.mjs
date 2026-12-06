@@ -4,7 +4,7 @@ import pg from 'pg'
 
 // Run after the old OAuth migration/regression chain, against the disposable DB.
 export async function verifyAgentOAuthRetirement(client, migration) {
-  await client.query("set time zone 'UTC'")
+  await client.query("set time zone 'UTC'; set search_path=pg_catalog,public")
   const owner = crypto.randomUUID()
   const grant = crypto.randomUUID()
   await client.query('insert into auth.users(id) values ($1)', [owner])
@@ -19,17 +19,25 @@ export async function verifyAgentOAuthRetirement(client, migration) {
   const before = await snapshot()
   const digest = (await client.query(`select encode(sha256(convert_to(coalesce(jsonb_agg(to_jsonb(g) order by id),'[]'::jsonb)::text,'UTF8')),'hex') digest
     from public.agent_oauth_grants g`)).rows[0].digest
-  const guarded = value => migration.replace('begin;', `begin;\nset local lifespace.retired_oauth_backup_sha256 = '${value}';`)
+  // Compute the same canonical catalog snapshot used by the production guard.
+  const catalogQuery = migration.split('-- archived catalog snapshot (also used by the isolated regression)')[1]
+    .split('-- end archived catalog snapshot')[0]
+  const catalogDigest = (await client.query(`select encode(sha256(convert_to(catalog::text,'UTF8')),'hex') digest from (${catalogQuery}) s`)).rows[0].digest
+  const guarded = (value, catalog = catalogDigest) => migration.replace('begin;', `begin;\nset local lifespace.retired_oauth_backup_sha256 = '${value}';\nset local lifespace.retired_oauth_catalog_sha256 = '${catalog}';`)
   const reject = async (sql, expected) => {
     await assert.rejects(client.query(sql), expected)
     await client.query('rollback')
     assert.deepEqual(await snapshot(), before, 'failed retirement must preserve grants, functions and users')
   }
   await reject(guarded('0'.repeat(64)), /RETIRED_OAUTH_BACKUP_DRIFT/)
+  await reject(guarded(digest, '0'.repeat(64)), /RETIRED_OAUTH_CATALOG_DRIFT/)
+  await client.query("comment on function public.agent_oauth_grants_list(uuid,timestamptz,uuid) is 'synthetic catalog drift'")
+  await reject(guarded(digest), /RETIRED_OAUTH_CATALOG_DRIFT/)
+  await client.query('comment on function public.agent_oauth_grants_list(uuid,timestamptz,uuid) is null')
   // Only the local runner is allowed to call this helper. A competing reader
   // prevents the exclusive lock and the entire migration must roll back.
   assert(client.host === '127.0.0.1' || client.host.startsWith('/tmp/'))
-  const locker = new pg.Client({ host: client.host, port: client.port, user: 'postgres', database: client.database, ssl: false })
+  const locker = new pg.Client({ host: client.host, port: client.port, user: 'postgres', database: client.database, password: '', ssl: false })
   await locker.connect()
   try {
     await locker.query('begin; lock table public.agent_oauth_grants in access share mode')
@@ -39,6 +47,10 @@ export async function verifyAgentOAuthRetirement(client, migration) {
   await reject(guarded(digest), /RETIRED_OAUTH_UNEXPECTED_TABLE/)
   assert.equal((await client.query('select count(*)::int n from public.retirement_fk_probe')).rows[0].n, 0)
   await client.query('drop table public.retirement_fk_probe')
+  await client.query('create sequence public.retirement_owned_probe owned by public.agent_oauth_grants.id')
+  await reject(guarded(digest), /RETIRED_OAUTH_UNEXPECTED_OWNED_OBJECTS/)
+  assert((await client.query("select to_regclass('public.retirement_owned_probe') relation")).rows[0].relation)
+  await client.query('drop sequence public.retirement_owned_probe')
   await client.query('create function public.retirement_probe() returns bigint language sql as $$ select count(*) from public.AGENT_OAUTH_GRANTS $$')
   await reject(guarded(digest), /RETIRED_OAUTH_STILL_REFERENCED/)
   await client.query('drop function public.retirement_probe()')

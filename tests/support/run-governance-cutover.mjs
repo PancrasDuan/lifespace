@@ -53,9 +53,9 @@ const inventory = async client => (await client.query(`select
     where c.relkind='r' and (n.nspname='token_private' or (n.nspname='public' and c.relname ~ '^(ledger_|adventure_|agent_oauth_)'))) tables,
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid=p.pronamespace
     where n.nspname in ('token_private','adventure_private') or (n.nspname='public' and p.proname ~ '^(ledger_|adventure_|agent_oauth_|token_)')) functions`)).rows[0]
-const facts = async client => {
+const facts = async (client, selected = tables) => {
   const result = {}
-  for (const table of tables) {
+  for (const table of selected) {
     const { rows } = await client.query(`select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text), '[]'::jsonb) facts from ${table} t`)
     result[table] = rows[0].facts
   }
@@ -74,6 +74,12 @@ const tokenCatalog = async client => (await client.query(`select jsonb_build_obj
   'functions',(select jsonb_agg(jsonb_build_array(p.oid::regprocedure::text,pg_get_functiondef(p.oid),coalesce(p.proacl,acldefault('f',p.proowner))::text,p.proowner::regrole::text) order by p.oid::regprocedure::text)
     from pg_proc p where p.pronamespace='token_private'::regnamespace or (p.pronamespace='public'::regnamespace and p.proname like 'token\\_%' escape '\\'))
 ) catalog`)).rows[0].catalog
+const remainingRoutines = async client => (await client.query(`select n.nspname, p.oid::regprocedure::text signature,
+  pg_get_functiondef(p.oid) definition, p.proowner::regrole::text owner, p.proacl::text acl
+  from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+  where n.nspname in ('public','adventure_private','token_private') and p.prokind in ('f','p','w')
+    and not (n.nspname='public' and p.proname like 'agent_oauth_%')
+  order by n.nspname, signature`)).rows
 const apply = async (client, path) => client.query(await readFile(join(root, 'db', path), 'utf8'))
 let db, restored, running = false
 try {
@@ -127,15 +133,15 @@ try {
   assert(retiredGrants.length > 0)
   for (const client of [db, restored]) {
     const users = (await client.query('select jsonb_agg(to_jsonb(u) order by id) value from auth.users u')).rows[0].value
+    const routines = await remainingRoutines(client)
     await apply(client, 'agent/migrations/20261206000000_retire_agent_oauth_grants.sql')
-    const after = {}
-    for (const table of Object.keys(preserved)) after[table] = (await client.query(`select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text), '[]'::jsonb) facts from ${table} t`)).rows[0].facts
-    assert.deepEqual(after, preserved)
+    assert.deepEqual(await facts(client, Object.keys(preserved)), preserved)
+    assert.deepEqual(await remainingRoutines(client), routines)
     assert.deepEqual(await tokenCatalog(client), tokenBefore)
     assert.deepEqual((await client.query('select jsonb_agg(to_jsonb(u) order by id) value from auth.users u')).rows[0].value, users)
     assert.deepEqual(await inventory(client), { tables: finalInventory.tables.filter(t => t !== 'public.agent_oauth_grants'), functions: finalInventory.functions - 5 })
   }
-  console.log('PASS: #263 final schema removed only old OAuth objects; all other facts, Auth UUIDs and Token contract preserved')
+  console.log('PASS: #263 final schema removed only old OAuth objects; all other facts, Auth UUIDs, RPC definitions/ACLs and Token contract preserved')
   console.log('PASS: all five governance migrations, in order, on one PG17 baseline and its restored backup; 15 tables preserved, Token catalog unchanged')
   console.log('Current repository PG function signatures:', beforeInventory.functions, '->', finalInventory.functions)
 } finally {

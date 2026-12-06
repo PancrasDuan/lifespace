@@ -1,6 +1,6 @@
 # MCP 使用独立 OAuth 授权，网页登录继续由 Supabase 管理
 
-> #261 新候选：[ADR 0027](0027-cloudflare-access-auth.md) 替代本文的认证运行时决策；本文留存历史和旧版本回退依据。实际生产切换仍待授权。
+> #261 已上线：[ADR 0027](0027-cloudflare-access-auth.md) 替代本文的认证运行时决策；#263 [ADR 0028](0028-retire-supabase-auth-and-oauth-grants.md) 永久退役旧认证，本文仅留存历史依据，不用于恢复旧认证。
 
 > #204 后续决定：[ADR 0015](0015-retire-legacy-mcp.md) 替代本文保留旧兼容通道的部分；其余 OAuth 决定继续有效。
 
