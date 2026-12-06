@@ -41,6 +41,19 @@ test('JWT verification fails closed for signature and unknown key', async () => 
   expect((await me(assertion.slice(0, assertion.lastIndexOf('.') + 1) + 'invalid')).status).toBe(401)
   expect((await me(testAssertion(testOwner, 'demo@example.com', {}, { kid: 'retired-key' }))).status).toBe(401)
 })
+test('optional JOSE typ is not the signed Access application identity discriminator', async () => {
+  vi.stubGlobal('fetch', async () => testJwks())
+  const withoutTyp = testAssertion(testOwner, 'demo@example.com', {}, { typ: undefined })
+  expect((await me(withoutTyp)).status).toBe(200)
+  for (const typ of ['at+jwt', 'JOSE', '', null]) {
+    expect((await me(testAssertion(testOwner, 'demo@example.com', {}, { typ }))).status).toBe(401)
+  }
+  for (const claims of [{ type: 'org' }, { sub: '' }, { aud: ['b'.repeat(64)] }, { exp: 2 }]) {
+    expect((await me(testAssertion(testOwner, 'demo@example.com', claims, { typ: undefined }))).status).toBe(401)
+  }
+  expect((await me(withoutTyp.slice(0, withoutTyp.lastIndexOf('.') + 1) + 'invalid')).status).toBe(401)
+  expect((await me(testAssertion(testOwner, 'demo@example.com', {}, { typ: undefined, kid: undefined }))).status).toBe(401)
+})
 test('invalid configuration, unavailable JWKS and mapping failures deny access', async () => {
   vi.stubGlobal('fetch', async () => testJwks())
   expect((await me(testAssertion(), { ...env, ACCESS_AUD: '' })).status).toBe(503)

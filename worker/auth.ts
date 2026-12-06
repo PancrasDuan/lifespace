@@ -57,8 +57,10 @@ export async function verifyIdentity(env: AuthEnv, assertion: string | undefined
   } })
   let payload: unknown
   try {
-    const verified = await jwtVerify(assertion, keys, { issuer, audience, algorithms: ['RS256'], typ: 'JWT', requiredClaims: ['iat', 'exp', 'sub'] })
-    if (!verified.protectedHeader.kid || verified.protectedHeader.typ !== 'JWT') throw invalid()
+    const verified = await jwtVerify(assertion, keys, { issuer, audience, algorithms: ['RS256'], requiredClaims: ['iat', 'exp', 'sub'] })
+    // RFC 7519 §5.1 defines typ as optional. If present it must be JWT;
+    // the signed Access payload type=app remains mandatory below.
+    if (!verified.protectedHeader.kid || (verified.protectedHeader.typ !== undefined && verified.protectedHeader.typ !== 'JWT')) throw invalid()
     payload = verified.payload
   } catch (error) {
     if (error instanceof ApiError) throw error
