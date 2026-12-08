@@ -195,7 +195,7 @@
       ]
     },
     "closeout": {
-      "stage": 4,
+      "stage": 6,
       "name": "安全收尾与交接记录",
       "executor": "agent",
       "actions": [

@@ -16,7 +16,7 @@ description: LifeSpace 开发、评审、发布与收尾精简流程（1 人开�
 - `src/shared/**` 写契约与常量（`ledger`、`adventure-*`、`token-*-contract`、`contracts`）；
 - `src/auth/**` 及前端写提交/金额/设备审批协调器（`src/ledger/{useLedgerSubmission,useAccountSubmission,api,Accounts,RefundForm,TransferForm,Finance,LedgerModal}`、`src/adventure/{pending-command,planning-api,usePlanning,PlanningWorkspace,RecurringDialog,RecurringTaskForm}`、`src/token/{api,DeviceConfirmation,TokenDevices}`）；
 - `tools/token-collector/**`（直连 Supabase 受限 RPC 与本地事实）；
-- 安全、配置、构建与治理：`wrangler.jsonc`、`public/_headers`、`vite.config.ts`、`build-plugins/**`、`scripts/{check-*,strip-worker-dev-vars.mjs,render-ledger-backfill.mjs,configure-*.sh,token-*.*}`、`.githooks/**`、`.gitleaks.toml`、`.github/workflows/**`、`.node-version`、`package.json`/`package-lock.json`（生产/安全依赖）、`AGENTS.md`、`.agents/skills/**`、`docs/agents/**`。
+- 安全、配置、构建与治理：`wrangler.jsonc`、`public/_headers`、`vite.config.ts`、`build-plugins/**`、`scripts/{check-*,strip-worker-dev-vars.mjs,render-ledger-backfill.mjs,configure-*.sh,token-*.*}`、`.githooks/**`、`.gitleaks.toml`、`.github/workflows/**`、`.node-version`、`package.json`/`package-lock.json`（生产/安全依赖及构建部署脚本）、`AGENTS.md`、`.agents/skills/**`、`docs/agents/**`。
 - 任何未明确归类的路径出现写入、契约或安全疑点时，保守按红灯处理。
 
 ### 绿灯（`green`）— 在已有持续授权范围内全自动直通
@@ -29,7 +29,7 @@ description: LifeSpace 开发、评审、发布与收尾精简流程（1 人开�
 4. 仅当任务存在**用户已确认原型**时，保留可追溯的合成/脱敏原型参考与桌面(1440)/手机(390)关键状态基准，并在 Issue 写明**允许修改区**与**禁改外围区（如共享导航）**（缺原型先取回，不凭字段清单猜测）；普通 UI 改动直接跑现有 Playwright 桌面/手机视口检查，严禁顺手改写未授权外围或放宽断言掩盖走样。
 
 ## 3. 开发、分层验证与评审
-1. **必跑安全门禁与分层验证**：每次提交前均须启用/核对 `.githooks/pre-commit` 并执行 `npm run check:secrets`（不得按影响跳过）；按影响跑 `npm run build`（含 `typecheck`）、受影响 `test:api` / `test:security:portable` / `test:browser`；任何**涉及实际数据库写入域**的改动（含纯前端写提交协调器）必跑对应隔离 **PG17 + PostgREST** 写回归（纯文档/CI/headers 等红灯不强跑本地 DB）。需出沙箱跑 loopback 测试时按授权执行，不跳过失败。
+1. **必跑安全门禁与分层验证**：每次提交前均须启用/核对 `.githooks/pre-commit` 并执行 `npm run check:secrets`（不得按影响跳过）；按影响跑 `npm run build`（含 `typecheck`）、受影响 `test:secrets` / `test:api` / `test:security:portable` / `test:browser` / `test:collector-*`；任何**涉及实际数据库写入域**的改动（含纯前端写提交协调器）必跑对应隔离 **PG17 + PostgREST** 写回归（纯文档/CI/headers 等红灯不强跑本地 DB）。需出沙箱跑 loopback 测试时按授权执行，不跳过失败。
 2. **防漂移**：绿灯若在实现或修复中改到了红灯语义/路径，**保留原 worktree 与提交**，通道单调升红，回补红灯契约并重跑对应隔离写回归。
 3. **评审闭环**：极小绿灯（纯文档/文案/局部 CSS）作者单轮自审即可；功能性绿灯、带原型对照的 UI 及全部红灯做固定提交（`base/merge-base/HEAD`）独立双轴 `code-review`（遵守 §0 反过度设计铁律，聚焦真实数据、安全、范围与已确认契约问题，不为非阻塞风格偏好反复返工）。针对实际未收敛阻塞自动修复并更新 HEAD 重验，超过 **3 轮**仍未收敛时停止并找用户决策。
 4. 有代码变更的 PR 关联 Issue（不用 `Closes #...` 自动关闭），合并前必须保证分支包含最新 `main`、最终待合并 `HEAD` 的 `.github/workflows/ci.yml` `validate` 全绿且适用评审与授权覆盖该 `HEAD`（不得绕过门禁）。
