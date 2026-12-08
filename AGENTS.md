@@ -1,28 +1,15 @@
-## Agent skills
+# LifeSpace Agent 规范
 
-### 必读：踩坑与防范
+## 项目真实规模与反过度设计铁律（实现与评审均须遵守）
+- **开发规模**：1 人开发（作者 + AI 助手，串行推进发布，一次只发一个 PR，不存在多团队并发抢发）。
+- **使用规模**：2 人偶尔使用（作者与 1 位朋友，完全接受 5–10 分钟计划停机）。
+- **禁止过度复杂与过度防御**：设计、实现、测试、流程及 `code-review` 必须以此真实规模为尺度；能用停机、重跑、回退上一版或简单清单解决的问题，绝不引入兼容层、双写、复杂状态机、分布式锁或额外工具框架。
 
-每次开始任务时，先阅读 `docs/agents/lessons-learned.md`；拆分任务、交接、实现、评审和验收时按其中适用要求执行。
+## 唯一不降级底线
+- **数据与写入安全**：真实持久化数据完整（原位/破坏性迁移前停写 + 可恢复备份 + 单事务）、写入与幂等逻辑正确、Cloudflare Access 鉴权与账户隔离；提交前启用并核对 `.githooks/pre-commit` 与密钥扫描（`npm run check:secrets`），不泄露凭据或白名单。
+- **Supabase 硬规定**：生产/外部 Supabase 数据查询、迁移与备份严禁私自改用 REST API，也不要求本地 DB CLI；统一且仅通过受控 **Supabase MCP**（或经用户批准的平台快照/恢复点）执行。本地 PG17 CLI 仅用于隔离测试。
+- **分级授权与门禁**：绿灯变更在用户已有持续授权范围内自动合并、部署与只读核验；红灯变更（动数据、写语义、鉴权、公开接口契约、安全/CI/规范自身或影响无法核实）及超出已有授权的生产操作须获用户明确批准。有代码 PR 须最终 `HEAD` 的 CI `validate` 全绿且包含最新 `main`；Issue 授权不等于当前会话已拥有外部平台工具权限。
 
-### 任务跟踪
-
-规格和任务使用 GitHub Issues，见 `docs/agents/issue-tracker.md`。
-
-### 任务标签
-
-使用五个默认分类标签，见 `docs/agents/triage-labels.md`。
-
-### 领域文档
-
-使用根目录 `CONTEXT.md` 和 `docs/adr/`，见 `docs/agents/domain.md`。
-
-### 开发与交付
-
-开始开发、创建或切换分支、交接任务、并行开发、评审、提交、创建或合并 PR、部署验收及清理工作区前，先读 `docs/agents/git-workflow.md`。
-
-### 方案设计与上线标准
-
-- 方案设计、技术取舍、契约边界、数据迁移和 ADR 触发条件，见 `docs/agents/solution-design.md`。
-- 合并、生产发布、数据库迁移、停机停流、回滚和生产验收，见 `docs/agents/release-standards.md`。
-- 本项目是个人项目：能用停机、停流、回滚上一版或关闭入口解决的问题，不写过度防御代码；安全、隐私、账户隔离和不可逆数据保护不因此降级。
-- 优先复用成熟模块，不重复实现通用能力；固定版本并核对许可证、维护状态、失败边界和替换方式。
+## 业务真相与开发流程
+- 领域术语：[CONTEXT.md](CONTEXT.md)；Token 界面专用契约（不推广全站）：[DESIGN.md](DESIGN.md)；重大决策：[docs/adr/](docs/adr/)；任务跟踪：`PancrasDuan/lifespace` GitHub Issues（沿用既有 5 标签：`needs-triage` / `needs-info` / `ready-for-agent` / `ready-for-human` / `wontfix`）。
+- **开发与交付流程**：加载项目级 Skill `.agents/skills/lifespace-workflow/SKILL.md`；若当前宿主未自动发现，直接按相对路径读取该文件，涉及红灯发布或迁移时同时读取 `.agents/skills/lifespace-workflow/release-6-stages.json`。
