@@ -73,7 +73,7 @@ DNSHE 成功结果在边缘缓存 5 分钟；手动刷新可能复用缓存，�
 
 ## 验证与发布
 
-方案设计、技术取舍和契约边界见 [方案设计规范](docs/agents/solution-design.md)；合并、生产发布、迁移、停机停流、回滚和生产验收门禁见 [上线与发布门禁标准](docs/agents/release-standards.md)。
+开发规模铁律与总入口见 [AGENTS.md](AGENTS.md)；日常开发、评审与发布流程见 [lifespace-workflow](.agents/skills/lifespace-workflow/SKILL.md) 与 [六阶段发布图](.agents/skills/lifespace-workflow/release-6-stages.json)。
 
 ```bash
 npm run types
@@ -95,7 +95,7 @@ npm run test:browser
 | 部署命令 | `npm run deploy` |
 | Node.js | `.node-version` 固定为 `24.18.0` |
 
-推送到 `main` 后，Cloudflare 安装锁文件中的依赖，执行接口测试、安全检查和构建，再发布 `dist/lifespace/wrangler.json` 指定的 Worker 与 `dist/client` 静态资源。非生产分支预览关闭。日常开发通过功能分支和 PR，main 合并门禁与交付流程见 [开发与交付](docs/agents/git-workflow.md)。
+推送到 `main` 后，Cloudflare 安装锁文件中的依赖，执行接口测试、安全检查和构建，再发布 `dist/lifespace/wrangler.json` 指定的 Worker 与 `dist/client` 静态资源。非生产分支预览关闭。日常开发通过功能分支和 PR，main 合并门禁与交付流程见 [lifespace-workflow](.agents/skills/lifespace-workflow/SKILL.md)。
 
 部署身份由 Workers Builds 的部署 token 提供；`SUPABASE_SECRET_KEY`、`DNSHE_API_KEY`、`DNSHE_API_SECRET` 保存于 Worker 的运行时 secrets，不加入 Git 或构建环境变量。发布会保留已配置的运行时 secrets。
 

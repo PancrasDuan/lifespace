@@ -1,0 +1,215 @@
+{
+  "name": "LifeSpace 发布流程（精简六阶段）",
+  "version": 2,
+  "reference": ".agents/skills/lifespace-workflow/SKILL.md",
+  "start": "prepare",
+  "rules": [
+    "1人开发/2人使用：一次只发一个 PR，涉及改库或写入兼容风险优先计划停机 5-10 分钟，不写双写兼容层。",
+    "所有外部/生产 Supabase 数据查询、迁移与备份严禁走 REST API，统一走受控 Supabase MCP（或获批平台恢复点补足）。",
+    "仅 kind='success' 转移要求满足本节点 completion；failure/decision/cancel 转移优先触发且不以 completion 为前提。",
+    "发布记录追踪：traffic_stopped（存在或可能存在停流措施；尝试停流前即置 true，全部恢复并验证后才置 false）、逐项实际停流措施、已生效步骤与回执（重入绝不重复已提交迁移或已合并 PR）。",
+    "仍处于停流/部分停流、步骤结果未知或回退未核验时，严禁进入普通 closeout 释放工作区，严禁为赶 5-10 分钟窗口带病恢复。"
+  ],
+  "nodes": {
+    "prepare": {
+      "stage": 1,
+      "name": "发布准备与门禁核对",
+      "executor": "agent",
+      "actions": [
+        "核对最新 origin/main、现网版本、候选 PR 最终 HEAD（分支须包含最新 main 且适用 CI validate 全绿）与双轴评审闭环；无代码 PR 的 deploy: N/A 仅跳过不适用 PR/CI/部署，仍核对外部配置/DB diff 与适用方案评审/验证。",
+        "涉 DB 变更核定迁移分类（无法证纯新增按原位/破坏性）；核实当前发布会话 Supabase MCP 通道能力、大 SQL 隔离单事务实测、以及原位/破坏性可恢复备份/平台恢复点方式。",
+        "核对停流入口（含 Token 直连 RPC）、免停机写风险的可执行紧急停写手段、不开放普通用户的受控生产核验方法、平台实际权限及回退方式，写入上线声明/决策卡。"
+      ],
+      "completion": [
+        "候选基线、MCP/备份/停流/核验方案及权限均已核实可执行",
+        "上线决策卡或停机声明已提交用户"
+      ],
+      "transitions": [
+        { "kind": "failure", "when": "需改代码/SQL 或缺少工具权限/可恢复路径", "next": "wait_decision" },
+        { "kind": "cancel", "when": "用户未动生产前取消本次发布", "next": "closeout" },
+        { "kind": "success", "when": "准备完备并已呈报决策卡", "next": "authorize" }
+      ]
+    },
+    "authorize": {
+      "stage": 1,
+      "name": "用户一次确认（上线决策/停机声明）",
+      "executor": "agent + user",
+      "actions": [
+        "等待用户明确批准本次发布范围、停机与否（免停机涉写风险须含可执行紧急停写授权，否则改计划停机）、可恢复备份途径及生产核验计划；若等待期间 main、候选 HEAD 或 SQL 变更则回退重核。"
+      ],
+      "completion": [
+        "用户已明确批准本次发布及停机声明（如适用），且批准时基线未变"
+      ],
+      "transitions": [
+        { "kind": "failure", "when": "等待期间 main、候选 HEAD 或 SQL 发生变化", "next": "prepare" },
+        { "kind": "cancel", "when": "用户暂缓或取消且未动生产", "next": "closeout" },
+        { "kind": "success", "when": "已批准且计划停机", "next": "stop_traffic" },
+        { "kind": "success", "when": "已批准且免停机", "next": "execute_changes" }
+      ]
+    },
+    "stop_traffic": {
+      "stage": 2,
+      "name": "停机停流与停写后备份",
+      "executor": "agent",
+      "actions": [
+        "尝试停流前先记 traffic_stopped=true（含部分/未确认停流），再逐项暂停声明覆盖的业务入口与直连写通道、记录实际措施并排空在途请求。",
+        "原位/破坏性迁移在停写后通过 MCP 取得全量数据+完整对象定义并验证可还原（或核对停写后平台恢复点）存于非 .cache 受控目录；纯新增/纯代码记基线。"
+      ],
+      "completion": [
+        "写入口全部停止且适用停写后可恢复备份/基线已就绪"
+      ],
+      "transitions": [
+        { "kind": "failure", "when": "停流失败、部分停流或备份不完整/不可恢复", "next": "handle_failure" },
+        { "kind": "success", "when": "停流与停写后备份均完成", "next": "execute_changes" }
+      ]
+    },
+    "execute_changes": {
+      "stage": 3,
+      "name": "按批准顺序推进迁移与部署/配置",
+      "executor": "agent",
+      "actions": [
+        "核对已批准步骤的完成回执，选择尚未完成且未核验的下一步（重入绝不重复已生效迁移或合并）。"
+      ],
+      "completion": [
+        "已确定下一步安全动作或确认全部适用步骤均已完成核验"
+      ],
+      "transitions": [
+        { "kind": "failure", "when": "发现外部 main 漂移或时序前置失效", "next": "handle_failure" },
+        { "kind": "success", "when": "下一步为未完成的数据库迁移", "next": "migrate_db" },
+        { "kind": "success", "when": "下一步为未完成的代码合并部署或外部配置", "next": "deploy_or_config" },
+        { "kind": "success", "when": "全部适用迁移、部署与外部配置均已完成", "next": "verify_prod" }
+      ]
+    },
+    "migrate_db": {
+      "stage": 3,
+      "name": "Supabase MCP 单事务迁移",
+      "executor": "agent",
+      "actions": [
+        "先记意图再经受控 Supabase MCP 执行批准的单事务 SQL 迁移及同事务断言（若系超时后重入已生效仅补核对，不重复提交）。",
+        "提交后核对平台迁移历史、对象、函数签名与权限/RLS 一致性并记录回执。"
+      ],
+      "completion": [
+        "迁移已提交、同事务断言及平台迁移历史核验全通过"
+      ],
+      "transitions": [
+        { "kind": "failure", "when": "迁移失败、断言不通过或事务状态未知", "next": "handle_failure" },
+        { "kind": "success", "when": "迁移与断言通过", "next": "execute_changes" }
+      ]
+    },
+    "deploy_or_config": {
+      "stage": 4,
+      "name": "代码合并部署或外部配置读回核验",
+      "executor": "agent",
+      "actions": [
+        "有代码 PR（非 deploy: N/A）：复核分支含最新 main 且最终 HEAD 的 validate 全绿；若尚未合并则 squash merge 并删远端分支，已合并重入仅补 Cloudflare 部署与 SHA 核验。",
+        "含或仅外部配置变更：按批准 diff 执行操作并读回线上配置核对一致。"
+      ],
+      "completion": [
+        "适用部署 SHA 与配置读回均已核验匹配"
+      ],
+      "transitions": [
+        { "kind": "failure", "when": "合并受阻、部署失败、SHA 不符或外部配置读回不符", "next": "handle_failure" },
+        { "kind": "success", "when": "部署或配置均已核验通过", "next": "execute_changes" }
+      ]
+    },
+    "verify_prod": {
+      "stage": 5,
+      "name": "受控生产验证",
+      "executor": "agent",
+      "actions": [
+        "在受控范围（已停机时不开放普通流量）检查生产版本、页面、接口、Access 鉴权、账户隔离与密钥边界。",
+        "按批准方案执行合成写入与精确清理（或核对只读/配置探针并标明未覆盖项），确认全部恢复条件。"
+      ],
+      "completion": [
+        "全部规定生产核验项与恢复条件通过"
+      ],
+      "transitions": [
+        { "kind": "failure", "when": "生产核验失败或发现异常", "next": "handle_failure" },
+        { "kind": "success", "when": "核验通过且当前处于停机（traffic_stopped=true）", "next": "restore_service" },
+        { "kind": "success", "when": "核验通过且全程未停机（traffic_stopped=false）", "next": "closeout" }
+      ]
+    },
+    "restore_service": {
+      "stage": 6,
+      "name": "恢复使用与观察",
+      "executor": "agent",
+      "actions": [
+        "按计划撤销临时停流措施并恢复采集/后台入口，记录恢复时间。",
+        "观察恢复后访问、错误率与关键业务写入正常后再更新 traffic_stopped=false。"
+      ],
+      "completion": [
+        "服务恢复正常且观察期核验通过（traffic_stopped=false）"
+      ],
+      "transitions": [
+        { "kind": "failure", "when": "恢复失败或恢复后发现数据/链路异常", "next": "handle_failure" },
+        { "kind": "success", "when": "恢复与观察核验全通过", "next": "closeout" }
+      ]
+    },
+    "handle_failure": {
+      "stage": 3,
+      "name": "故障止损、状态核查与受控回退执行",
+      "executor": "agent",
+      "actions": [
+        "已停机保持停机绝不为赶窗口带病恢复；未停机出现数据风险或恢复后异常时，按本次预授权先记 traffic_stopped=true 再立即停止受影响入口（无授权立刻停手升级）。",
+        "核查平台真实回执与是否已产生新真实业务事实（严禁对未知状态盲目重试，严禁用旧备份覆盖新事实）。",
+        "仅在未覆盖新事实且属原授权/用户明确指令内执行安全续跑（已生效步骤仅补核验，不重复已生效操作）或实际回退动作（含已获批准的绿灯 Worker 回退）。"
+      ],
+      "completion": [
+        "已完成止损与真实状态核查，确定安全续跑或已实际执行回退操作"
+      ],
+      "transitions": [
+        { "kind": "decision", "when": "超出授权、状态仍未知、无止损权限，或已产生新事实且尚未确定经授权且不覆盖新事实的处置方案", "next": "wait_decision" },
+        { "kind": "success", "when": "已确认安全续跑（不重复已生效副作用）", "next": "failed_node" },
+        { "kind": "success", "when": "已按授权实际执行完确切回退操作", "next": "verify_rollback" }
+      ]
+    },
+    "verify_rollback": {
+      "stage": 3,
+      "name": "验证已执行的回退结果",
+      "executor": "agent",
+      "actions": [
+        "核对回退版本、数据库兼容性、既有真实业务事实完整及受影响链路健康，记录发布未成功。"
+      ],
+      "completion": [
+        "回退已验证且满足恢复条件"
+      ],
+      "transitions": [
+        { "kind": "failure", "when": "回退验证失败", "next": "handle_failure" },
+        { "kind": "success", "when": "回退验证通过且当前仍停机（traffic_stopped=true）", "next": "restore_service" },
+        { "kind": "success", "when": "回退验证通过且未停机（traffic_stopped=false）", "next": "closeout" }
+      ]
+    },
+    "wait_decision": {
+      "stage": "escalation",
+      "name": "等待用户决策",
+      "executor": "user + agent",
+      "actions": [
+        "说明阻塞/失败节点、当前停机/步骤状态、影响与 1-2 个可选方案，严格暂停等待用户决定。"
+      ],
+      "completion": [
+        "已获得用户明确决策并核对目标前提"
+      ],
+      "transitions": [
+        { "kind": "decision", "when": "用户决定按指定节点恢复处理或批准执行回退", "next": "resume_target" },
+        { "kind": "cancel", "when": "用户决定放弃/暂缓，且确认无残留停流/未知状态/未核验回退（或转为明确保留工作区的交接）", "next": "closeout" }
+      ]
+    },
+    "closeout": {
+      "stage": 6,
+      "name": "安全收尾与交接记录",
+      "executor": "agent",
+      "actions": [
+        "仅在确认无残留停流（traffic_stopped=false）、无未知状态及无未核验回退后：补全 PR 记录，成功发布关闭 Issue，尝试非阻塞 fast-forward 同步主目录 main，确认工作区无未保存内容/活跃服务且不删用户未跟踪文件后安全清理 worktree，发 3-5 行简报。",
+        "若因故以未完成交接退出：保持 Issue 开放、保留工作区与备份，明示接续状态。"
+      ],
+      "completion": [
+        "发布结论、工作区处置及简报均已完成"
+      ],
+      "transitions": []
+    }
+  },
+  "dynamic_targets": {
+    "failed_node": "handle_failure 记录的待安全续跑节点（stop_traffic / execute_changes / migrate_db / deploy_or_config / verify_prod / restore_service / verify_rollback）；仅确认未生效或仅补核验时重入。",
+    "resume_target": "wait_decision 根据用户指令恢复的安全节点（prepare / authorize / handle_failure）。"
+  }
+}

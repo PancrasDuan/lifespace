@@ -1,8 +1,3 @@
-# 领域文档约定
+# 领域文档约定（兼容跳转）
 
-使用单一上下文布局：根目录 `CONTEXT.md` 保存领域术语，`docs/adr/` 保存技术决策。
-
-- 开始分析或实现前，读取 `CONTEXT.md` 和与当前任务相关的 ADR。
-- 文件尚未建立时直接继续，由 `domain-modeling` 随实际术语和决策生成。
-- 文档、Issue 和代码讨论使用词汇表中的统一术语。
-- 新方案与已有 ADR 冲突时，明确指出冲突并重新讨论决策。
+领域术语见 [CONTEXT.md](../../CONTEXT.md)，技术决策见 [docs/adr/](../adr/)；流程规范见 [AGENTS.md](../../AGENTS.md) 与 [lifespace-workflow](../../.agents/skills/lifespace-workflow/SKILL.md)。

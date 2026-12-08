@@ -1,11 +1,3 @@
-# 任务标签
+# 任务标签（兼容跳转）
 
-规范角色与 GitHub 标签同名。
-
-| 标签 | 含义 |
-|---|---|
-| needs-triage | 等待评估 |
-| needs-info | 等待补充信息 |
-| ready-for-agent | 可以交给 AI 实现 |
-| ready-for-human | 需要人工处理 |
-| wontfix | 已决定不处理 |
+沿用五个默认标签：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`；完整流程见 [AGENTS.md](../../AGENTS.md) 与 [lifespace-workflow](../../.agents/skills/lifespace-workflow/SKILL.md)。
