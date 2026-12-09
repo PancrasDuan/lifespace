@@ -26,4 +26,4 @@ web
 
 ## Evidence on Hand
 
-现有网页实现、`CONTEXT.md`、需求草案与 `docs/adr/0003-ledger-refund-entries.md`。账单原型采用虚构数据，评审选择与当前交互约定记录于 [账单原型历史设计](docs/ledger/prototype-design.md)。
+现有网页实现、`CONTEXT.md`、需求草案与 `docs/adr/0003-ledger-refund-entries.md`。账单原型采用虚构数据，评审选择与当时确认的交互设计记录于 [账单原型历史设计](docs/ledger/prototype-design.md)。
