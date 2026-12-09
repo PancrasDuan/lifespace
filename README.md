@@ -73,6 +73,8 @@ DNSHE 成功结果在边缘缓存 5 分钟；手动刷新可能复用缓存，�
 
 ## 验证与发布
 
+临时交互原型只在功能 worktree 中使用；正式交付时清理可运行原型，保留已确认的截图、设计说明及固定 Git 提交历史。不另设长期原型构建配置。
+
 开发规模铁律与总入口见 [AGENTS.md](AGENTS.md)；日常开发、评审与发布流程见 [lifespace-workflow](.agents/skills/lifespace-workflow/SKILL.md) 与 [六阶段发布图](.agents/skills/lifespace-workflow/release-6-stages.json)。
 
 ```bash

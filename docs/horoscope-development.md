@@ -12,25 +12,19 @@
 - 缓存读取失败不回源；写入失败保留本次内容并进入 60 秒退避。实例内有限等待后复用已完成的普通数据，首请求未完成则返回忙碌状态，不共享在途 I/O Promise；回源间隔至少 1.1 秒；一般上游失败退避 10 秒，日额度耗尽保守退避至下一个北京日期。不承诺跨实例严格限流或仅回源一次。
 - 正常卡片没有刷新按钮，失败状态可以“重新读取”；关闭恢复入口焦点，手机文字滚动，减少动态效果模式关闭旋转。
 
-## 本地预览
+## 历史本地预览
 
-在功能工作树运行：
-
-```sh
-npx vite --config vite.horoscope-preview.config.ts
-```
-
-打开 `http://127.0.0.1:5176/`，点击天秤座，再操作“查看详情”“返回”和 Esc。页面底部明确标注受控测试数据。预览使用正常页面与 Worker 路由，仅在外部 Auth、ALAPI、KV 边界提供替身；其他卡片显示未配置。
-
-预览配置独立于默认构建配置，正式 Worker 不导入测试服务，没有测试专用认证入口或示例回退。预览测试日期按启动时的北京日期生成，测试值不表示真实运势。
+#271 已退役独立星座 Vite 预览（沿用已退役的 Supabase 前端会话初始化），原[预览配置](https://github.com/PancrasDuan/lifespace/blob/f43758aae3493611d6e348b4819929d4a3a0019c/vite.horoscope-preview.config.ts)保留在固定提交 `f43758aae3493611d6e348b4819929d4a3a0019c`。原预览截图见 `docs/evidence/horoscope-dev/`，其数据为受控替身，不代表真实运势或现行认证。现行核验使用下列 API 与浏览器测试，保留 `tests/fixtures/horoscope-worker.ts` 中的真实 Worker 路由与受控外部依赖夹具。
 
 ## 核验方法
 
 - 接口：`npx vitest run tests/api/horoscope.test.ts`；通过真实应用路由与鉴权，外部 Auth、ALAPI 和 KV 使用替身。
-- 浏览器：`npx playwright test tests/browser/horoscope.test.ts`；包含浏览器→本地 HTTP→真实 Worker 应用路由及鉴权→受控 ALAPI/KV 的链路，重载后核对第二次 KV 读取、第二次鉴权与一次上游调用。
+- 浏览器：`npm run test:browser -- tests/browser/horoscope.test.ts`；包含浏览器→本地 HTTP→真实 Worker 应用路由及鉴权→受控 ALAPI/KV 的链路，重载后核对第二次 KV 读取、第二次鉴权与一次上游调用。
 - 整体检查使用项目既有密钥扫描、API、安全、类型、构建及浏览器回归。截图见 `docs/evidence/horoscope-dev/`，仅为开发预览。
 
-## 核验结果
+## 核验结果（历史）
+
+以下结果、认证描述与交付状态为 #69–#73 当时的记录，不替代当前 Access 认证或本次发布验收。
 
 2026-10-23，在 `codex/70-horoscope` 下完成：
 

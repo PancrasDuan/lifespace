@@ -74,6 +74,8 @@
 
 ## 执行方式与证据范围
 
+以下为当时的执行命令，并非现行运行清单。#271 已退役独立历史回归及配置；其最后保留版本见[历史测试](https://github.com/PancrasDuan/lifespace/tree/f43758aae3493611d6e348b4819929d4a3a0019c/tests/legacy/adventure)与[配置](https://github.com/PancrasDuan/lifespace/blob/f43758aae3493611d6e348b4819929d4a3a0019c/vitest.legacy.config.ts)（固定提交 `f43758aae3493611d6e348b4819929d4a3a0019c`），结果仍保留在下表。
+
 ```sh
 npm run check:secrets
 POSTGRES_BIN=<本机临时PostgreSQL的bin> POSTGREST_BIN=<本机PostgREST> POSTGRES_LIB=<动态库目录> npm run test:database -- --browser
@@ -82,7 +84,6 @@ npm run test:security:portable
 npm run test:secrets
 npm run build
 npm run test:browser
-npx vitest run --config vitest.legacy.config.ts
 git diff --check
 ```
 
@@ -118,6 +119,6 @@ git diff --check
 
 本地验收可使用“验收-第20点经验”验证 19→20→19→20；“验收-漏做改期”用于过去→今天→完成→迁移→原目标达成；“验收-未来误建”用于改期前后删除资格对比。页面与 DB 预期见上表；服务保持运行，不改动旧预览数据。
 
-- 当前应用仅导入新版投影契约；旧页面、旧 Worker HTTP 写入口及浏览器次日结算调用已移除。历史引擎与存储测试归入 `tests/legacy/adventure`，通过独立配置复跑；旧表、旧初始化 SQL 和数据保留。
+- 当前应用仅导入新版投影契约；旧页面、旧 Worker HTTP 写入口及浏览器次日结算调用已移除。当时历史引擎与存储测试归入独立目录并复跑成功；其源码与配置已按上节固定提交追溯，不再提供现行独立回归命令。旧表、旧初始化 SQL 和数据为当时的保留状态。
 - 真实 Supabase 未同步；真实用户 JWT、人工最终验收、线上网络和 Cloudflare 运行环境均未冒称通过。预览使用受控身份与新的临时数据。
 - 用户验收后仍须取得具体 PR 的合并授权；本轮只本地提交，不推送、不合并、不部署、不关闭 Issue。

@@ -35,6 +35,6 @@
 [49 条故事对照](qa-integration.md)列出当前测试和逐票证据。正式业务边界为浏览器 → Worker → PostgREST → PostgreSQL RPC；事务、账户锁、版本、幂等和奖励由 PostgreSQL 统一维护。测试使用受控身份与临时隔离数据库，提交后刷新回读并执行全库审计；故障注入只改变网络响应，不模拟业务提交。
 
 - 分票验收：[规划](qa-planning.md)、[行动](qa-actions.md)、[聚焦进度](qa-focus.md)、[达成](qa-goals.md)、[迁移](qa-migrations.md)、[生命周期](qa-lifecycle.md)、[改期](qa-reschedule.md)、[成长](qa-growth.md)。
-- 历史单表与周期验证：[领域记录](domain-validation.md)、[后端记录](qa-backend.md)、[前端记录](qa-frontend.md)、[旧评审](review.md)。其源代码和测试已移入 `tests/legacy/adventure`，独立配置复跑，不参与新版通过统计；旧数据库及数据未修改。
+- 历史单表与周期验证：[领域记录](domain-validation.md)、[后端记录](qa-backend.md)、[前端记录](qa-frontend.md)、[旧评审](review.md)。其源码和测试曾移入独立历史目录；#271 已退役该目录及独立配置，[历史源码与测试](https://github.com/PancrasDuan/lifespace/tree/f43758aae3493611d6e348b4819929d4a3a0019c/tests/legacy/adventure)、[配置](https://github.com/PancrasDuan/lifespace/blob/f43758aae3493611d6e348b4819929d4a3a0019c/vitest.legacy.config.ts)保留在固定提交 `f43758aae3493611d6e348b4819929d4a3a0019c`，不参与现行通过统计。此次清理不改数据库、数据或在用旧数据迁移测试。
 - 父规格发布正文 `issue-spec.md`、`published.json` 保留发布证据；实现口径以当前 `spec.md`、契约和本期报告为准。本轮不修改或关闭父 Issue。
 - 用户本地验收、具体 PR 合并确认、上线前数据库同步及部署 SHA／生产隔离核验分别完成；本票不推送、不合并、不部署、不关闭 Issue。

@@ -15,7 +15,6 @@
     "test:collector-evidence": "npm run build:collector && node --test tests/security/token-local-evidence.test.mjs",
     "pretest:token-database": "npm run build:collector",
     "dev": "WRANGLER_LOG_PATH=./.cache/wrangler.log CLOUDFLARE_DEV_REGISTRY_PATH=./.cache/registry vite --host 127.0.0.1 --port 5174 --strictPort",
-    "prototype:ledger": "vite --config vite.ledger-prototype.config.ts",
     "types": "WRANGLER_LOG_PATH=./.cache/wrangler.log wrangler types --env-interface CloudflareEnv --include-runtime false --strict-vars false",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && WRANGLER_LOG_PATH=./.cache/wrangler.log vite build",
@@ -40,7 +39,6 @@
     "test:adventure-task-database": "node tests/support/run-planning-database.mjs --goal-model && node tests/support/run-planning-database.mjs --legacy-model",
     "test:goal-migration-baseline": "node --test tests/database/goal-migration-reconcile.test.mjs && node tests/support/run-goal-migration-baseline.mjs",
     "test:ledger-cleanup": "node tests/support/run-ledger-account-name-cleanup.mjs",
-    "prototype:adventure-today": "vite --config vite.adventure-today-prototype.config.ts",
     "preview:token": "node tests/support/token-preview.mjs"
   },
   "dependencies": {
