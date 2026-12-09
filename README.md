@@ -2,7 +2,7 @@
 
 个人日常工作台，包含首页、新闻、人生冒险与个人账单。首页提供：Google 搜索、本地与海外时间、Open-Meteo 天气与预报、本地黄历、DNSHE 域名信息及服务状态。采用浅色布局；首页卡片与详情只读，人生冒险提供个人规划与成长记录，财务页管理本人收支。
 
-#261 已将网页和 MCP 统一为 Cloudflare Access 邮箱验证码及 Managed OAuth。Worker 校验同一可信 assertion，并经 `AUTH_KV` 映射原业务 owner；旧 MCP 凭据需重新授权。设备登记和领取仍使用独立机器协议。详见 [认证接入及切换门禁](docs/architecture/261-access-design.md)、[ADR 0027](docs/adr/0027-cloudflare-access-auth.md)；旧认证永久退役见 [#263 发布方案](docs/architecture/263-auth-retirement-release-plan.md) 与 [ADR 0028](docs/adr/0028-retire-supabase-auth-and-oauth-grants.md)。
+#261 已将网页和 MCP 统一为 Cloudflare Access 邮箱验证码及 Managed OAuth。Worker 校验同一可信 assertion，并经 `AUTH_KV` 映射原业务 owner；旧 MCP 凭据需重新授权。设备登记和领取仍使用独立机器协议。现行会话时长及核验见 [Cloudflare Access 会话配置](docs/auth-setup.md#现行-cloudflare-access-会话配置)。详见 [认证接入及切换门禁](docs/architecture/261-access-design.md)、[ADR 0027](docs/adr/0027-cloudflare-access-auth.md)；旧认证永久退役见 [#263 发布方案](docs/architecture/263-auth-retirement-release-plan.md) 与 [ADR 0028](docs/adr/0028-retire-supabase-auth-and-oauth-grants.md)。
 
 线上地址：[LifeSpace](https://lifespace.onepeace.cc.cd/)。
 
