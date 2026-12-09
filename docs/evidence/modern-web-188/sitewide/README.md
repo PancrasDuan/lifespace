@@ -21,7 +21,7 @@
 
 ## 设计依据与前后对照
 
-沿用正式页面的薄荷白／深绿风格及组件结构。人生冒险以 [目标原型决策](../../../adventure/goal-prototype-decision.md)、[目标 C 基准及截图摘要](../../../adventure/goal-prototype-baseline.md)和既有今日聚焦 A 实现为依据；财务沿用 [流水原型 A](../../../../src/ledger/prototype/README.md)及[账户原型](../../../../src/ledger/accounts-prototype/README.md)。没有把原型演示页头、示例数据或外围背景当作重新设计授权。目标栏／关系卡及共享页头布局保持原有层级；触摸区增长会使手机部分工具栏、表单和弹窗增高。
+沿用正式页面的薄荷白／深绿风格及组件结构。人生冒险以 [目标原型决策](../../../adventure/goal-prototype-decision.md)、[目标 C 基准及截图摘要](../../../adventure/goal-prototype-baseline.md)和既有今日聚焦 A 实现为依据；财务沿用 [流水原型 A](../../../ledger/prototype-design.md)及[账户原型](../../../../src/ledger/accounts-prototype/README.md)。没有把原型演示页头、示例数据或外围背景当作重新设计授权。目标栏／关系卡及共享页头布局保持原有层级；触摸区增长会使手机部分工具栏、表单和弹窗增高。
 
 截图为 Chromium 实际渲染，视口 1440×844／390×844；手机启用 `isMobile` 和 `hasTouch`。使用仓库测试身份、虚构数据与不可用数据源响应，不包含真实账户。`page.clock` 初始时间为 `2026-11-14T04:30:00Z`、时区 Asia/Shanghai，后续会推进，时间字段可能相差数秒。视口截图通过 CDP 且关闭 `captureBeyondViewport`，避免截图过程重置粗指针。截图用于区域和样式对照，不宣称逐像素相同；固定背景的可见位置也会随页面／弹窗滚动状态变化。
 

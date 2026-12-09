@@ -26,6 +26,6 @@
 | [requirements-draft.md](requirements-draft.md) | 规格发布前的需求确认稿 |
 | [technical-design-draft.md](technical-design-draft.md)、[database-design.md](database-design.md) | 实施前的技术与两表设计，实际接口和 SQL 查上表 |
 | [ticket-drafts](ticket-drafts/README.md) | #91–#94 发布时的任务正文、依赖及覆盖拆分 |
-| [UI 原型说明](../../src/ledger/prototype/README.md)、[previews](previews/) | 独立内存原型与设计检查，使用模拟数据 |
+| [UI 原型说明](prototype-design.md)、[previews](previews/) | 已退役内存原型的设计与模拟数据检查记录；源码见固定 Git 提交 |
 
 历史材料中的“当前／尚未实施／尚未建表”均指相应阶段；保留原始决策与检查结果，正式实现从上方接口、代码和 SQL 入口查找。历史规格中的旧 SQL 业务校验职责与安装链是当时的记录；#255/#258 本地候选的现行设计与未发布状态以四层治理文档及接口为准。

@@ -4,7 +4,7 @@
 
 原型主来源：`codex/adventure-ui-once-prototype@ce22564`，说明位于该提交的 `src/adventure/prototype-once/PROTOTYPE.md`，A 图为 `src/adventure/prototype-once/previews/A.jpg`，手机图为 `src/adventure/prototype-once/previews/mobile.jpg`。原型中的模拟业务计算、样例数据及展示假设不直接成为正式实现；正式页面不保留 B／C 切换器或原型工具。
 
-本轮今日聚焦对照原型保存在 `src/adventure/today-prototype/`，运行 `npm run prototype:adventure-today` 后使用 `?variant=A`；正式入口仍是 `/adventure`，原型只使用示例数据。
+本轮今日聚焦 A 对照原型只使用示例数据；#271 已退役独立入口与启动命令，源码及配置保留在固定提交 `f43758aae3493611d6e348b4819929d4a3a0019c`（[原型](https://github.com/PancrasDuan/lifespace/tree/f43758aae3493611d6e348b4819929d4a3a0019c/src/adventure/today-prototype)、[配置](https://github.com/PancrasDuan/lifespace/blob/f43758aae3493611d6e348b4819929d4a3a0019c/vite.adventure-today-prototype.config.ts)）。正式入口仍是 `/adventure`，当时的截图对照及验收反馈见 [今日聚焦验收](qa-today.md)。
 
 ## A 方案与页面
 
