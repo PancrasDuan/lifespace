@@ -27,6 +27,8 @@
 
 ## 生产候选及不变量
 
+> 以下会话时长为 #265 当时的切换基线，2026-12-09 已独立调整；当前配置与核验见 [现行 Cloudflare Access 会话配置](../auth-setup.md#现行-cloudflare-access-会话配置)。
+
 生产仅现有单一 self-hosted app 及包含原两个完整邮箱的单一 policy；主域名、固定 issuer/AUD、现有 owner 映射、OTP、Managed OAuth 15m/336h 与浏览器 24h、两个精确设备路径、正常业务接口、生产 Worker/静态制品、数据库及直连设备上传/心跳不变。不要在 Workers 界面另启一个 Access app。更具体的 hostname/path Access 优先，新增域名需核对覆盖层级，但不会自动放宽 Worker 的固定业务 origin。此候选只修改 Access 外部配置，文档 PR 与实际平台切换分别记录。隔离阶段 #263 尚未闭环，当时不与其并行变更生产；正式切换前已按门禁确认 #263 完成。方案评审时已同步 `530f95c`（#263/#266 已合并），运行时源码/配置不变，仅开发工具链升级；实际生产部署 `ed34102a-d6be-4df0-a0d1-cba2f4f9b4d6` 的 Worker 版本 `64e369e6-0561-477d-b3e1-b2e206ec1e9b` 主模块 SHA-256 仍与隔离相同，生产 app 仍原 hostname/单一 policy/原两邮箱、唯一域名且备用入口禁用。此预检仅只读，正式切换前重新核对。
 
 ## 阶段门禁（生产执行证据另见下文）
