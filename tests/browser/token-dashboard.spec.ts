@@ -3,7 +3,6 @@ import { fixtureDevices, selectRows, summarize, fixedToday, fixtureRows } from '
 import type { BrowserContext } from '@playwright/test'
 import { sumTokenCosts } from '../../src/shared/token-usage-contract'
 import { tokenDashboardSummarySchema, type TokenDashboardPage } from '../../src/shared/token-backend-contract'
-import { mkdir } from 'node:fs/promises'
 import { captureTokenPage, captureTokenViewport, tokenScreenshotPath } from '../support/capture-token-page'
 
 test.beforeEach(async ({ page, context }) => {
@@ -162,11 +161,10 @@ for (const count of [0, 4, 5, 6, 14]) {
     await page.keyboard.press('Escape')
     const last = expected.at(-1)!
     await expect(dropdown.locator('option', { hasText: last.modelId })).toHaveCount(1)
-    await mkdir('.cache/issue238', { recursive: true })
     for (const width of [1440, 1024, 768, 390, 320]) {
       await page.setViewportSize({ width, height: width <= 390 ? 520 : 1000 })
       await opener.scrollIntoViewIfNeeded()
-      await captureTokenPage(page, `.cache/issue238/model-preview-${width}.png`)
+      await captureTokenPage(page, tokenScreenshotPath(`issue238/model-preview-${width}.png`))
       await opener.click()
       await expect(dialog.locator('.model-row')).toHaveCount(count)
       await expect(close).toBeInViewport()
@@ -177,13 +175,13 @@ for (const count of [0, 4, 5, 6, 14]) {
       expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height)
       const list = dialog.locator('.model-dialog-list')
       expect(await list.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true)
-      await captureTokenViewport(page, `.cache/issue238/model-dialog-${width}.png`)
+      await captureTokenViewport(page, tokenScreenshotPath(`issue238/model-dialog-${width}.png`))
       const lastButton = dialog.getByRole('button', { name: `筛选${last.modelId}`, exact: true })
       await lastButton.scrollIntoViewIfNeeded()
       await expect(lastButton).toBeInViewport()
       expect(await lastButton.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       await expect(close).toBeInViewport()
-      await captureTokenViewport(page, `.cache/issue238/model-dialog-last-${width}.png`)
+      await captureTokenViewport(page, tokenScreenshotPath(`issue238/model-dialog-last-${width}.png`))
       await page.keyboard.press('Escape')
       await expect(opener).toBeFocused()
     }
@@ -610,8 +608,7 @@ test('daily bars use main totals and show date-specific top five plus exact othe
   await expect(modelNames).toHaveText(['A', 'B', 'C', 'D', 'E', '其他'])
   await expect(amounts).toHaveText(['9,000', '8,000', '7,000', '6,000', '5,000', '7,000'])
   await expect(page.locator(`[data-date="${fixedToday}"]`)).toHaveAttribute('aria-pressed', 'true')
-  await mkdir('.cache/issue241/floating', { recursive: true })
-  await captureTokenViewport(page, '.cache/issue241/floating/desktop-token-hint.png')
+  await captureTokenViewport(page, tokenScreenshotPath('issue241/floating/desktop-token-hint.png'))
   await hint.hover()
   await expect(modelNames).toHaveText(['A', 'B', 'C', 'D', 'E', '其他'])
   const detailBox = (await hint.boundingBox())!, chartBox = (await plot.boundingBox())!
@@ -638,7 +635,7 @@ test('daily bars use main totals and show date-specific top five plus exact othe
   await expect(amounts).toHaveText(['$10.00', '$7.00', '$6.00', '$5.00', '$4.00', '$5.00 · 可计价部分'])
   await expect(hint.locator('.trend-hint-heading strong')).toHaveText('$37.00 · 可计价部分')
   expect((await trend.boundingBox())!.height).toBeCloseTo(costPanelHeight, 1)
-  await captureTokenViewport(page, '.cache/issue241/floating/desktop-cost-hint.png')
+  await captureTokenViewport(page, tokenScreenshotPath('issue241/floating/desktop-cost-hint.png'))
   await page.keyboard.press('Escape')
   await expect(hint).toBeHidden()
   await plot.focus()
@@ -726,7 +723,7 @@ test.describe('trend touch', () => {
     expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(520)
     expect((await trend.boundingBox())!.height).toBeCloseTo(panelHeight, 1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await captureTokenViewport(page, '.cache/issue241/floating/touch-320-hint.png')
+    await captureTokenViewport(page, tokenScreenshotPath('issue241/floating/touch-320-hint.png'))
     await bar.tap()
     await expect(hint.locator('dt')).toHaveText(['A', 'B', 'C', 'D', 'E', '其他'])
     expect((await trend.boundingBox())!.height).toBeCloseTo(panelHeight, 1)

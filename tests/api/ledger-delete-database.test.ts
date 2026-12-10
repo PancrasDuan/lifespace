@@ -49,7 +49,9 @@ describe.skipIf(!ledgerRpc)('删除正式 HTTP 与隔离 PostgreSQL/PostgREST �
       for (const suffix of ['', '/delete-preview']) expect((await ledgerRequest(owner, base(id) + suffix)).status).toBe(404)
       expect((await ledgerRequest(owner, base(id) + '/refunds', refundInput())).status).toBe(404)
     }
-    expect((await ledgerRequest(owner, base(parent.entryId) + '/refunds', { ...childInput, note: '不同内容' })).status).toBe(409)
+    const reused = await ledgerRequest(owner, base(parent.entryId) + '/refunds', { ...childInput, note: '不同内容' })
+    expect(reused.status).toBe(409)
+    expect(await reused.json()).toMatchObject({ error: { code: 'REQUEST_ID_REUSED' } })
     expect(await list(owner)).toMatchObject({ total: 0, version: 4 })
   })
   it('单删退款不改变其他原始事实，恢复父状态且释放可退额度', async () => {
