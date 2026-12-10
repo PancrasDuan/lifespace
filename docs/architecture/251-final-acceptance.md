@@ -1,5 +1,7 @@
 # #251 四层职责治理：本地交付及验收（待上线审批）
 
+> 历史本地验收记录。相关实现已随 PR #260 合入；以下仅描述当时本地候选与未验证项。
+
 > 本记录仅覆盖本地候选及隔离证据，非生产验收、非合并或发布授权。对应 [统一上线计划](251-release-plan.md)、[实施协调记录](251-execution-coordination.md)、[现状清单 #253](253-four-layer-responsibility-inventory.md)、[持久化对象目录](253-persistence-object-inventory.md)。
 
 ## 1. 范围、固定候选与结论

@@ -1,6 +1,8 @@
 # Token 服务端契约（阶段 02）
 
-> 本文保留阶段范围与当时验证；累计实现、已收敛结论及独立验收门禁见 [统一集成验收](token-integration.md)。
+> 当前网页准入见 [Access](auth-setup.md)，机器上传协议不变。以下阶段性接口、数据安全/回执契约与历史验证分别解释；现行入口见 [Token](token.md)。
+
+> 本文保留阶段范围与当时验证；累计实现、已收敛结论及独立验收门禁见 [统一集成验收](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/token-integration.md)。
 
 对应 #209，依赖 #206 / PR #208 的 `8b970d1f2825ab0fe6b7c398a16e25f095ff6847`；main / merge-base `f04aee12ed25d720f2c93e3a6d572b9653076c16`。分支 `codex/209-token-backend`，阶段 PR 目标 `codex/206-token-contract`。持久化、鉴权、公开协议属于需确认变更；本地开发、合成数据、隔离库、提交与阶段 PR 已授权，所有阶段完成后由总控统一集成验收和合并。当前没有生产迁移、凭据操作或部署。
 
@@ -14,7 +16,7 @@
 
 ## Worker API
 
-所有接口禁止缓存。POST 必须 application/json，无 query，最多 4096 字节，额外字段拒绝。浏览器接口都经过既有 `/auth/v1/user` 在线会话与当前邮箱白名单检查，Token 数据对获准账户共享；设备凭据不授予读取权限。API 仅提供后端，确认页由后续前端阶段实现，不能将 API 测试称为浏览器用户全流程验收。
+所有接口禁止缓存。POST 必须 application/json，无 query，最多 4096 字节，额外字段拒绝。浏览器业务接口都经过现行 Cloudflare Access 与 Worker 可信身份核验，Token 数据对获准账户共享；设备凭据不授予读取权限。API 仅提供后端，确认页由后续前端阶段实现，不能将 API 测试称为浏览器用户全流程验收。
 
 | 方法 / 路径 | 输入 | 输出 / 语义 |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 # Token 采集器协议（#213 / #223 / #205）
 
-2026-11-16，用户在 #223 明确决定信任 Tokscale 的结果、由采集器负责校验与上报。当前职责见 [ADR0020](adr/0020-token-recorded-usage-authority.md)；[ADR0018](adr/0018-token-source-coverage-and-local-queue.md) 的逐日志覆盖证明及告警冻结仅为 0.1.0–0.1.2 历史。阶段03起点为 `04566322ea0a200c2886ea93fd242e2b0be1bb66`；生产上线和真实设备验收分别见 [统一集成](token-integration.md)与[设备接入](token-device-onboarding.md)，不以阶段准备代替真实验收。
+2026-11-16，用户在 #223 明确决定信任 Tokscale 的结果、由采集器负责校验与上报。当前职责见 [ADR0020](adr/0020-token-recorded-usage-authority.md)；[ADR0018](adr/0018-token-source-coverage-and-local-queue.md) 的逐日志覆盖证明及告警冻结仅为 0.1.0–0.1.2 历史。阶段03起点为 `04566322ea0a200c2886ea93fd242e2b0be1bb66`；生产上线和真实设备验收分别见 [统一集成](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/token-integration.md)与[设备接入](token-device-onboarding.md)，不以阶段准备代替真实验收。
 
 Node **>=24.22.1 <25**，固定 Tokscale 4.23.0。安装、命令与恢复见[包说明](../tools/token-collector/README.md)。统计和上传 schema 复用 `src/shared/`；本次只调整 Agent 来源与看板选项，不新增网页设计、云资源、来源完整性协议或数据库迁移。0.1.6 起可采集 Codex、Grok Build（`grok`）、Hermes Agent（`hermes`）、Claude Code（`claude`）、WorkBuddy（`workbuddy`）和 Cursor（`cursor`）；默认全部，只有显式 `--agents` 或 `sources set` 才收窄。
 

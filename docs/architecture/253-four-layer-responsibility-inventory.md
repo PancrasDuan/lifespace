@@ -44,7 +44,7 @@
 | ID / 状态 | 现状与证据 | 建议归属 / 不变项 |
 | --- | --- | --- |
 | O-01 确认（B） | `src/shared/mcp-oauth.ts`、`worker/mcp-oauth.ts` 与 `db/agent/migrations/20261201000000_mcp_adventure_scopes.sql` 的 `agent_oauth_grants_scopes_check`：独立维护的 scope 词表实际位于 shared 与 SQL 两处（Worker 通过 `mcp-oauth-config.ts` 导入 shared）；当前 SQL 按七种权限约束集合，历史上已有扩展迁移 | Worker 唯一权限词表/显式用户选择；DB 只保留安全的集合结构、有界容量；新权限必须独立启用门禁。不得把词表平移到另一 SQL 函数 |
-| O-02 待判（B/C/D） | `worker/mcp-grants.ts` 的 grant schema 与当前合法 scope 表相关；历史记录与新授权解析/展示耦合 | 分开历史管理、展示与实际授权解释；未知、异常、不完整权限记录不活化；禁止默认增权；不重写已合法历史。详细见 [scope 草案](../mcp-oauth-scope-governance.md) |
+| O-02 待判（B/C/D） | `worker/mcp-grants.ts` 的 grant schema 与当前合法 scope 表相关；历史记录与新授权解析/展示耦合 | 分开历史管理、展示与实际授权解释；未知、异常、不完整权限记录不活化；禁止默认增权；不重写已合法历史。详细见 [scope 草案](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/mcp-oauth-scope-governance.md) |
 | O-03 保留（C/F） | `worker/index.ts`、`worker/mcp-oauth.ts` 固定工具及 scope 映射、token/grant 交集、撤销检查；`20261114130000_agent_oauth_grants.sql` 中 create/check/list/revoke 和 owner 归属、授权码单次消费/摘要及撤销事实 | Worker 决定权限，RPC 处理 grant 读写/一次消费/撤销事务，DB 保留 PK/FK（关联 auth.users）、唯一性、稳定状态形态和 ACL；不扩接口；PG 授权事实与 OAuth provider KV 是两个一致性边界，保留 DB 先撤销、KV 后尽力清理，而非假设两者同一事务。新旧 Worker/DB 回退边界与隔离真实 OAuth 回归另审 |
 | O-04 待判（B/C/F） | `20261114130000_agent_oauth_grants.sql:14,47–57` 固定 grant 默认 30 日和实际过期检查，`worker/mcp-oauth.ts:19` 配置 access 15 分钟和 refresh 30 日 | 分别记录不同协议阶段的期限政策及权威，不强行统一 TTL；保持实际 expires_at、撤销和一次消费的原子检查，不扩 #254 的 scope 实施范围 |
 

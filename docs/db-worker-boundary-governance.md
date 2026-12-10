@@ -1,10 +1,12 @@
 # LifeSpace 四层逻辑架构职责与约束治理
 
-**最新状态（2026-12-02）：用户已批准本地开发、测试及迁移准备，不授权生产上线。** 具体任务、停机切换、不建运行时兼容层和验证门禁见[实施协调记录](architecture/251-execution-coordination.md)。下文保留 2026-12-01 讨论阶段的目标、取舍与未实施状态作为历史依据。
+> 历史 #251 方案讨论，已随 PR #260 合入。现行职责见 [ADR 0026](adr/0026-worker-db-responsibility.md)。
+
+**当时状态（2026-12-02）：用户已批准本地开发、测试及迁移准备，不授权生产上线。** 具体任务、停机切换、不建运行时兼容层和验证门禁见[实施协调记录](architecture/251-execution-coordination.md)。下文保留 2026-12-01 讨论阶段的目标、取舍与未实施状态作为历史依据。
 
 **原方案阶段（2026-12-01）：四层架构原则已确认，具体模块方案待讨论。**固定代码依据 `86ea818e98c9b061762e01868963dce2d7bce763`。用户纠正 #251 的范围：“不止 OAuth 的 scope 字段……我要治理的是整个项目架构和约束；目标就是保证 DB 层的灵活性，只对参数的有效性做校验，不对业务逻辑进行校验；worker 层要保证传入的数据是预期值并且是符合业务逻辑的。” 后续确认 Worker 负责业务逻辑和参数校验、DB 负责事务一致性，Token 采集入口暂不调整；进一步确认按 Frontend、Worker、RPC、DB 四层逻辑职责治理，明确区分 RPC 与 DB，不按物理运行位置划分。
 
-交付分级：需确认（整体架构、公开接口、权限和持久化契约）。本文保留全项目分析和后续路线；[ADR 0026](adr/0026-worker-db-responsibility.md) 及[方案设计规范](agents/solution-design.md) 固化已确认原则，原 [MCP scope 方案](mcp-oauth-scope-governance.md)／[ADR 0025](adr/0025-mcp-scope-authority.md) 仍为第一个具体案例草案，不构成独立实施授权。以 GitHub [#251](https://github.com/PancrasDuan/lifespace/issues/251) 作为总治理任务。当前授权只覆盖确认原则、文档及 Issue 拆分记录，不访问生产、不改运行时代码、DDL、SQL、测试、不提交、不建立 PR、不迁移。
+交付分级：需确认（整体架构、公开接口、权限和持久化契约）。本文保留全项目分析和后续路线；[ADR 0026](adr/0026-worker-db-responsibility.md) 及[方案设计规范](agents/solution-design.md) 固化已确认原则，原 [MCP scope 方案](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/mcp-oauth-scope-governance.md)／[ADR 0025](adr/0025-mcp-scope-authority.md) 仍为第一个具体案例草案，不构成独立实施授权。以 GitHub [#251](https://github.com/PancrasDuan/lifespace/issues/251) 作为总治理任务。当前授权只覆盖确认原则、文档及 Issue 拆分记录，不访问生产、不改运行时代码、DDL、SQL、测试、不提交、不建立 PR、不迁移。
 
 ## 1. 要解决的是规则变更耦合，不是减少 SQL 行数
 

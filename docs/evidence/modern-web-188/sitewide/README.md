@@ -21,13 +21,16 @@
 
 ## 设计依据与前后对照
 
-沿用正式页面的薄荷白／深绿风格及组件结构。人生冒险以 [目标原型决策](../../../adventure/goal-prototype-decision.md)、[目标 C 基准及截图摘要](../../../adventure/goal-prototype-baseline.md)和既有今日聚焦 A 实现为依据；财务沿用 [流水原型 A](../../../ledger/prototype-design.md)及[账户原型](../../../../src/ledger/accounts-prototype/README.md)。没有把原型演示页头、示例数据或外围背景当作重新设计授权。目标栏／关系卡及共享页头布局保持原有层级；触摸区增长会使手机部分工具栏、表单和弹窗增高。
+#275：五张桌面 after 图与同名 before 图 SHA256 完全相同，表格前后均链接保留的 before 文件。原 [before](https://github.com/PancrasDuan/lifespace/tree/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/evidence/modern-web-188/sitewide/before)／[after](https://github.com/PancrasDuan/lifespace/tree/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/evidence/modern-web-188/sitewide/after) 保留在固定提交；尺寸、网络及其他比较数据不变。截图相同只代表相应图像字节相同，不代表所有交互或样式均未改变。
+
+
+沿用正式页面的薄荷白／深绿风格及组件结构。人生冒险以 [目标原型决策](../../../adventure/goal-prototype-decision.md)、[目标 C 基准及截图摘要](../../../adventure/goal-prototype-baseline.md)和既有今日聚焦 A 实现为依据；财务沿用 [流水原型 A](../../../ledger/prototype-design.md)及[账户原型](../../../financial-accounts/accounts-prototype.md)。没有把原型演示页头、示例数据或外围背景当作重新设计授权。目标栏／关系卡及共享页头布局保持原有层级；触摸区增长会使手机部分工具栏、表单和弹窗增高。
 
 截图为 Chromium 实际渲染，视口 1440×844／390×844；手机启用 `isMobile` 和 `hasTouch`。使用仓库测试身份、虚构数据与不可用数据源响应，不包含真实账户。`page.clock` 初始时间为 `2026-11-14T04:30:00Z`、时区 Asia/Shanghai，后续会推进，时间字段可能相差数秒。视口截图通过 CDP 且关闭 `captureBeyondViewport`，避免截图过程重置粗指针。截图用于区域和样式对照，不宣称逐像素相同；固定背景的可见位置也会随页面／弹窗滚动状态变化。
 
 | 状态 | 桌面前／后 | 手机前／后 |
 | --- | --- | --- |
-| 首页 | [前](before/home-1440.png)／[后](after/home-1440.png) | [前](before/home-390.png)／[后](after/home-390.png) |
+| 首页 | [前](before/home-1440.png)／[后](before/home-1440.png) | [前](before/home-390.png)／[后](after/home-390.png) |
 | 新闻 | [前](before/news-1440.png)／[后](after/news-1440.png) | [前](before/news-390.png)／[后](after/news-390.png) |
 | 今日聚焦 | [前](before/today-1440.png)／[后](after/today-1440.png) | [前](before/today-390.png)／[后](after/today-390.png) |
 | 目标控制台 | [前](before/goals-1440.png)／[后](after/goals-1440.png) | [前](before/goals-390.png)／[后](after/goals-390.png) |
@@ -36,10 +39,10 @@
 | 创建任务 | [前](before/task-form-1440.png)／[后](after/task-form-1440.png) | [前](before/task-form-390.png)／[后](after/task-form-390.png) |
 | 新建账户 | [前](before/account-form-1440.png)／[后](after/account-form-1440.png) | [前](before/account-form-390.png)／[后](after/account-form-390.png) |
 | 新建流水 | [前](before/entry-form-1440.png)／[后](after/entry-form-1440.png) | [前](before/entry-form-390.png)／[后](after/entry-form-390.png) |
-| 登录 | [前](before/login-1440.png)／[后](after/login-1440.png) | [前](before/login-390.png)／[后](after/login-390.png) |
-| 注册 | [前](before/register-1440.png)／[后](after/register-1440.png) | [前](before/register-390.png)／[后](after/register-390.png) |
-| 找回密码 | [前](before/forgot-1440.png)／[后](after/forgot-1440.png) | [前](before/forgot-390.png)／[后](after/forgot-390.png) |
-| 重置链接不可用 | [前](before/reset-1440.png)／[后](after/reset-1440.png) | [前](before/reset-390.png)／[后](after/reset-390.png) |
+| 登录 | [前](before/login-1440.png)／[后](before/login-1440.png) | [前](before/login-390.png)／[后](after/login-390.png) |
+| 注册 | [前](before/register-1440.png)／[后](before/register-1440.png) | [前](before/register-390.png)／[后](after/register-390.png) |
+| 找回密码 | [前](before/forgot-1440.png)／[后](before/forgot-1440.png) | [前](before/forgot-390.png)／[后](after/forgot-390.png) |
+| 重置链接不可用 | [前](before/reset-1440.png)／[后](before/reset-1440.png) | [前](before/reset-390.png)／[后](after/reset-390.png) |
 
 [改前尺寸](before/measurements.json)／[改后尺寸](after/measurements.json)记录标题、溢出及实际控件尺寸／样式。Agent 查看了相关前后区域，核对页面结构、目标操作及手机表单。无横向溢出。重置截图只覆盖无有效链接状态，有效重置表单行为由 auth 回归覆盖。
 

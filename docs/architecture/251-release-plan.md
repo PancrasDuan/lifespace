@@ -1,12 +1,14 @@
 # #251 四层架构治理统一上线计划（本地候选完成，待上线审批）
 
+> #251 历史发布方案，PR #260 已合入；以下不是当前操作手册。
+
 **未获上线授权。** 2026-12-02 用户允许本地开发、迁移材料及测试，允许停机切换，禁止新旧运行时并存兼容和过度设计。当前本文是上线方案草稿，不包含已执行的生产操作；最终固定候选、迁移清单和验证证据已由协调者记录；生产门禁均未执行。关联 [实施协调记录](251-execution-coordination.md)、[ADR 0026](../adr/0026-worker-db-responsibility.md)。
 
 ## 1. 固定候选与边界
 
 - 共同开发基线为 `86ea818e98c9b061762e01868963dce2d7bce763`。候选包含 #254、#255/#258、#256/#259；#257 Token 采集入口和协议保持原状。
 - 不部署独立的新旧混合版本，不保留旧 RPC 写入签名、不双写。新 Worker 与新 DB 成为唯一运行组合；合法存量数据、历史回执、幂等事实及产品行为需不变。
-- OAuth 单项发布原先可先部署 Worker；此次 Ledger/Adventure 的最终 RPC 切换须按统一停流窗口处理，禁止在旧运行时仍能写入或不兼容的新旧组合可用时迁移。相关 [OAuth 专项门禁](../mcp-oauth-scope-governance.md) 与 [Ledger 专项](../ledger/four-layer-boundary.md) 按本统一顺序解释。
+- OAuth 单项发布原先可先部署 Worker；此次 Ledger/Adventure 的最终 RPC 切换须按统一停流窗口处理，禁止在旧运行时仍能写入或不兼容的新旧组合可用时迁移。相关 [OAuth 专项门禁](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/mcp-oauth-scope-governance.md) 与 [Ledger 专项](../ledger/four-layer-boundary.md) 按本统一顺序解释。
 - 固定候选 `d8a0b5935e527b386800ccab8cc14904b56b632b`，详见[本地交付及验收](251-final-acceptance.md)；共同安装链 15 表、114→120 函数签名，最终独立双轴及真实隔离回归已记录。下列为固定候选五份迁移文件（实际执行前重新校验内容及哈希）。
 
 | 顺序 | 路径（相对 db/） | 字节 | SHA-256 |

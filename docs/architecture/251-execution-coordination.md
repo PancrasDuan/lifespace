@@ -1,5 +1,7 @@
 # #251 四层治理实施调度与上线门禁
 
+> 历史 #251 协调记录，PR #260 已合入；现行流程见 [项目 Skill](../../.agents/skills/lifespace-workflow/SKILL.md)。
+
 **状态：用户批准本地开发及迁移内容制作；尚未批准上线。** 2026-12-02，用户指示：“开始治理吧，你负责调度和最终结果验收，开启子 worktree 进行执行；目标是完成开发和迁移内容，等待上线审批，系统可以停机，禁止兼容和过度设计。”
 
 本次沿用已审阅的[现状清单](253-four-layer-responsibility-inventory.md)、[对象明细](253-persistence-object-inventory.md)及 [ADR 0026](../adr/0026-worker-db-responsibility.md)。此前文档与 Issue 中的“仅方案、未授权实现”是历史阶段记录，现已批准下面范围内的本地实现和测试，**不批准生产访问、迁移、停流、合并 main、发布或恢复流量**。交付分级均为需确认；生产候选通过验收后统一提交审批。

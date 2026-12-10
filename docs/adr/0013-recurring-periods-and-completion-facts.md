@@ -1,6 +1,6 @@
 # 周期以开始日锚定，保留完成明细而不保存逐期进度快照
 
-状态：2026-11-15，用户已最终确认 Issue #56 的 R01–R54 和原型 v0.8，授权前后端本地实施与验证。完整首期边界见[最终规格](../adventure/recurring-spec.md)。本文保留领域取舍；物理结构、接口和迁移细节由契约任务记录。尚未授权合并、生产迁移或发布。
+状态：2026-11-15，用户已最终确认 Issue #56 的 R01–R54 和原型 v0.8，授权前后端本地实施与验证。完整首期边界见[最终规格](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/adventure/recurring-spec.md)。本文保留领域取舍；物理结构、接口和迁移细节由契约任务记录。尚未授权合并、生产迁移或发布。
 
 用户以“每周自由刷 5 道 LeetCode”为场景，选择从指定开始日划分连续周期，而非自然日历周期。首期支持周、月、季、年，分别为 7 天、1／3／12 个月；包含开始当天，结束于下一期开始前一天。月末或闰日无对应日期时临时取当月最后一天，后续继续按原始锚点计算，避免临时日期使后续周期永久漂移。
 
@@ -42,6 +42,6 @@
 
 该选择要求后续数据设计支持辨认历史完成的周期归属，不能只保留当前累计数或在切换周期时清除完成明细。次数调整后如何保留历史要求依据仍待讨论；本文没有选择规则版本、物理表或迁移方案，也不改变现行一次性任务的存储与奖励决策。
 
-完整已确认需求和待决分支见 [周期任务需求讨论](../adventure/recurring-requirements.md)。
+完整已确认需求和待决分支见 [周期任务需求讨论](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/adventure/recurring-requirements.md)。
 
 来源：固定规格提交 `3a45dab02e59cf1ac486b86a313463acbcbfe2e4` 的 ADR 0012；main 已有同号 MCP OAuth ADR，实施分支仅将本文重编号为 0013，领域决定保持不变。物理设计定稿见 [ADR 0014](0014-recurring-storage-and-counters.md) 与[共享契约](../adventure/recurring-contract.md)；本文保留的“待设计”文字是来源提交的过程记录。

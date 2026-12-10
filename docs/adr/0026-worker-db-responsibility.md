@@ -1,8 +1,8 @@
 # 四层逻辑架构：Frontend、Worker、RPC、DB 各负其责
 
-**状态：Accepted（四层架构原则已确认；本地治理已授权，生产发布待审批）。** 2026-12-01，用户明确治理范围为 LifeSpace 全项目架构，先确认“worker 负责业务逻辑和参数校验，DB 负责事务一致性”，随后确认按四层逻辑架构治理，明确区分 RPC 与 DB 的职责：架构以逻辑而非物理运行位置划分。Token 采集入口先保持现状，后续单独治理。关联 [#251](https://github.com/PancrasDuan/lifespace/issues/251)，详见[全项目治理方案](../db-worker-boundary-governance.md)和[架构设计规范](../agents/solution-design.md)。
+**状态：Accepted（四层架构原则已确认；#251 治理已随 PR #260 合入）。** 2026-12-01，用户明确治理范围为 LifeSpace 全项目架构，先确认“worker 负责业务逻辑和参数校验，DB 负责事务一致性”，随后确认按四层逻辑架构治理，明确区分 RPC 与 DB 的职责：架构以逻辑而非物理运行位置划分。Token 采集入口先保持现状，后续单独治理。关联 [#251](https://github.com/PancrasDuan/lifespace/issues/251)，详见[全项目治理方案](../db-worker-boundary-governance.md)和[架构设计规范](../agents/solution-design.md)。
 
-2026-12-02 更新：用户已批准基于本原则进行本地实现和迁移准备；明确停机切换、不设计运行时多版本兼容或过度抽象。生产迁移、合并发布和恢复流量仍待单独审批，见[实施协调与上线门禁](../architecture/251-execution-coordination.md)。
+2026-12-02 历史实施授权记录：用户已批准基于本原则进行本地实现和迁移准备；明确停机切换、不设计运行时多版本兼容或过度抽象。生产迁移、合并发布和恢复流量仍待单独审批，见[实施协调与上线门禁](../architecture/251-execution-coordination.md)。
 
 ## 已确认原则
 
