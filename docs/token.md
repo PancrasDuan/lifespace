@@ -8,3 +8,5 @@
 - [服务端](token-backend.md)、[迁移说明](../db/token/migrations/README.md)、[共享契约](../src/shared/)、[统计契约](token-usage-contract.md)、[采集器源码](../tools/token-collector/)、[页面](../src/token/)。
 
 [正式前端与 #241 趋势设计证据](token-frontend.md)。当前设备状态、真实采集及发布结果以对应 Issue/PR 的证据为准；阶段 02–06 的原始验收见 [历史索引](history.md)。普通验证入口为 `npm run test:api`、`npm run test:token-database` 及 collector 包、调度、价格、证据测试；[CI](../.github/workflows/ci.yml) 覆盖 Linux/macOS 适用项。
+
+定向专项：`npm run test:collector-pricing` 用合成来源和真实公开价格目录验证实际取得；`npm run preview:token` 为隔离 Token 预览（合成数据），均不代替完整 CI 或真实设备/生产验收。

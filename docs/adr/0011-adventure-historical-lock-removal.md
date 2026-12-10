@@ -29,5 +29,5 @@
 
 ## 验收
 
-- `npm run test:goal-migration-baseline` 全绿，含对已存在该列的库执行后续迁移后列、约束与函数引用清零，以及重复执行幂等。
+- 当时的 `npm run test:goal-migration-baseline` 全绿（#275 已退役别名，原验证包含于当前 `npm run test:database`），含对已存在该列的库执行后续迁移后列、约束与函数引用清零，以及重复执行幂等。
 - 生产迁移前后对账确认除该列外数据与奖励、`revision`、`total_xp` 不变。
