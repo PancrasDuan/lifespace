@@ -12,3 +12,5 @@
 | 确认的视觉依据 | [流水原型](prototype-design.md)、[账户原型历史](../financial-accounts/accounts-prototype.md) |
 
 首版 [#90](https://github.com/PancrasDuan/lifespace/issues/90)／[PR #95](https://github.com/PancrasDuan/lifespace/pull/95)，后续余额、转账与账户治理见相应 [ADR](../adr/)；旧规格、评审与历史测试证据见 [历史索引](../history.md)。
+
+#275 退役旧两表 `ledger-delete.sql` / `ledger-refunds.sql` 测试副本（[原固定路径](https://github.com/PancrasDuan/lifespace/tree/390fdf2480e915609157727ef2949b3c368eecd8/tests/database/legacy)）。现行 [SQL](../../tests/database/ledger.sql) 保留父子事实、同一删除时间、禁止恢复/物理删除；[删除 HTTP](../../tests/api/ledger-delete-database.test.ts) 覆盖版本、原回执、已单独删除退款的幂等重试、父/子不可见、冲突与回滚；[退款 HTTP](../../tests/api/ledger-refunds-database.test.ts) 覆盖全退前后重复请求、金额、跨账户与浏览器角色权限。旧版安装 SQL 和实际升级/恢复脚本未删除。

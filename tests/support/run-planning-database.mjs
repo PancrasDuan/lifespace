@@ -37,7 +37,7 @@ const legacyChecks = ['tests/database/adventure-history-seed.sql', 'tests/databa
   'tests/database/adventure-lifecycle.sql', 'tests/database/adventure-reschedule.sql', 'tests/database/adventure-growth.sql']
 const work = await mkdtemp(join(tmpdir(), 'lifespace-actions-db-'))
 const binary = name => process.env.POSTGRES_BIN ? join(process.env.POSTGRES_BIN, name) : name
-const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('PG') && key !== 'ADVENTURE_MIGRATED_FIXTURE' && key !== 'ADVENTURE_LOCAL_RPC_URL'))
+const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('PG') && key !== 'ADVENTURE_MIGRATED_FIXTURE' && key !== 'GOAL_REPLAY_FIXTURE' && key !== 'ADVENTURE_LOCAL_RPC_URL'))
 const freePort = async () => {
   const server = createServer()
   server.listen(0, '127.0.0.1')
@@ -72,7 +72,7 @@ const run = async (command, args, { input, env = cleanEnv, quiet = false, interr
   if (!cleanup) cancellation.signal.throwIfAborted()
   if (code !== 0) throw new Error(`${command} 退出码 ${code}`)
 }
-const runReported = async (label, args, env, path, counts) => {
+const runReported = async (label, args, env, path, counts, requireAll) => {
   let failure
   try { await run(process.execPath, args, { env }) } catch (error) { failure = error }
   let report
@@ -85,6 +85,7 @@ const runReported = async (label, args, env, path, counts) => {
   console.log(`${label}：执行 ${total - skipped - notRun}，通过 ${passed}，跳过 ${skipped}，未运行 ${notRun}，其他 ${total - skipped - notRun - passed}`)
   if (failure) throw failure
   if (passed === 0) throw new Error(`${label}未执行任何通过的业务测试`)
+  if (requireAll && passed !== total) throw new Error(`${label}默认套件必须全部执行并通过`)
   return { passed, skipped, notRun, total }
 }
 const apiCounts = report => {
@@ -116,18 +117,24 @@ const browserCounts = report => {
 let rest, client, result = 1, goalReplayFixture
 try {
   if (fullAdventure) {
-    // Preserve the old SQL contract and its original upgrade checks in their
-    // own legacy database, then exercise the new schema, migrated receipts,
-    // goal Worker and exhaustive migration/security probes independently.
+    // Keep legacy SQL and the goal-model post-HTTP fact audit, but execute each
+    // current HTTP suite exactly once on the database with its required fixture.
+    const args = process.argv.slice(2)
+    const browser = args.includes('--browser')
+    const browserArgs = browser ? args.slice(args.indexOf('--browser') + 1) : []
+    const selected = args.includes('--api') || args.includes('--browser-only')
+      || browserArgs.some(arg => !/^--workers=\d+$/.test(arg))
     for (const mode of ['--legacy-regression', '--goal-model', '--legacy-model', '--goals-only']) {
-      await run(process.execPath, [fileURLToPath(import.meta.url), mode, ...(mode === '--goal-model' ? process.argv.slice(2) : [])])
+      const modeArgs = mode === '--goal-model' ? args : mode === '--goals-only' && browser && !selected ? ['--browser', ...browserArgs] : []
+      await run(process.execPath, [fileURLToPath(import.meta.url), mode, ...modeArgs])
     }
+    if (!selected) await run(process.execPath, ['tests/support/run-recurring-database.mjs', ...(browser ? ['--browser', ...browserArgs] : [])])
     await run(process.execPath, ['--test', 'tests/database/goal-migration-reconcile.test.mjs'])
     await run(process.execPath, ['tests/support/run-goal-migration-baseline.mjs', '--migration', 'db/adventure/migrations/20261111000000_goal_categories.sql'])
-    if (process.argv.length === 2) {
-      console.log('通过：旧库保护、四表 HTTP、历史回执、目标契约与完整迁移安全验收')
+    if (!selected) {
+      console.log(`通过：Adventure 当前 HTTP、历史回执、迁移、恢复与权限验收；浏览器：${browser ? '全部默认套件' : '未运行'}`)
     } else {
-      console.log(`通过：旧库保护、历史回执、目标契约与迁移安全验收；四表运行范围见上方（参数：${process.argv.slice(2).join(' ')}）`)
+      console.log(`通过：旧库保护、历史回执、目标契约与迁移安全验收；四表运行范围见上方（参数：${args.join(' ')}）；周期专项未运行`)
     }
     result = 0
   } else {
@@ -145,11 +152,9 @@ try {
     return client
   }
   const sql = input => { cancellation.signal.throwIfAborted(); return client.query(input) }
-  if (ledgerOnly) {
-    const version = (await sql('show server_version')).rows[0].server_version
-    if (!/^17\./.test(version)) throw new Error('账单结构验收需要 PostgreSQL 17')
-    console.log(`隔离账单 PostgreSQL ${version}，随机 127.0.0.1:${port}`)
-  }
+  const version = (await sql('show server_version')).rows[0].server_version
+  if (!/^17\./.test(version)) throw new Error('隔离数据库验收需要 PostgreSQL 17')
+  console.log(`隔离 PostgreSQL ${version}，随机 127.0.0.1:${port}`)
   await sql('create role anon; create role authenticated; create role service_role bypassrls; grant usage on schema public to service_role;')
   if (ledgerOnly) await sql('create schema auth; create table auth.users (id uuid primary key);')
   const setup = ledgerOnly ? ['db/ledger/create-ledger.sql', 'db/ledger/list-ledger.sql', 'db/ledger/refunds.sql', 'db/ledger/delete.sql', 'db/ledger/accounts.sql', 'db/ledger/account-entries.sql', 'db/ledger/transfers.sql', 'db/ledger/migrations/20261105002135_remove_legacy_ledger_account_name_v1.sql', 'db/ledger/migrations/20261106000000_ledger_account_filter.sql', 'db/agent/migrations/20261106031343_agent_access_bindings.sql', 'db/agent/migrations/20261114130000_agent_oauth_grants.sql', 'db/agent/migrations/20261117000000_mcp_ledger_entries_read_scope.sql', 'tests/database/agent-oauth-grants.sql', 'tests/database/ledger.sql', 'tests/database/ledger-accounts.sql', 'tests/database/ledger-transfers.sql']
@@ -414,27 +419,27 @@ try {
   const scaleOwner = ledgerOnly && process.argv.includes('--ledger-scale') ? await seedLedgerScale(client, process.env.LEDGER_SCALE_INDEX_REPORT || join(root, '.cache/ledger-scale-index.json')) : undefined
   const refundScaleOwner = scaleOwner ? await seedLedgerRefundScale(client, process.env.LEDGER_REFUND_SCALE_INDEX_REPORT || join(root, '.cache/ledger-refund-scale-index.json')) : undefined
   const env = { ...cleanEnv, GOAL_REPLAY_FIXTURE: goalReplayFixture, ADVENTURE_LOCAL_RPC_URL: url, ...(migratedFixture ? { ADVENTURE_MIGRATED_FIXTURE: migratedFixture } : {}), LEDGER_LOCAL_RPC_URL: url, LEDGER_LOCAL_JWT_SECRET: ledgerJwtSecret, ...(scaleOwner ? { LEDGER_SCALE_OWNER: scaleOwner, LEDGER_REFUND_SCALE_OWNER: refundScaleOwner } : {}), PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || '.cache/playwright' }
-  const apiArgs = process.argv.includes('--api') ? process.argv.slice(process.argv.indexOf('--api') + 1, process.argv.includes('--browser') ? process.argv.indexOf('--browser') : undefined) : goalsOnly ? ['tests/api/adventure-goals-database.test.ts'] : legacyModel ? ['tests/api/adventure-migrated-task-database.test.ts'] : goalModel ? [
+  const apiArgs = process.argv.includes('--api') ? process.argv.slice(process.argv.indexOf('--api') + 1, process.argv.includes('--browser') ? process.argv.indexOf('--browser') : undefined) : goalsOnly ? ['tests/api/adventure-goals-database.test.ts', 'tests/api/adventure-receipt-goal-lookup-database.test.ts'] : legacyModel ? ['tests/api/adventure-migrated-task-database.test.ts', 'tests/api/adventure-receipt-lookup-legacy-database.test.ts'] : goalModel ? [
     'tests/api/adventure-category-database.test.ts', 'tests/api/adventure-boundary-database.test.ts', 'tests/api/adventure-task-edit-database.test.ts',
     'tests/api/adventure-task-delete-database.test.ts', 'tests/api/adventure-actions-database.test.ts',
     'tests/api/adventure-overdue-database.test.ts', 'tests/api/adventure-date-list-database.test.ts', 'tests/api/adventure-future-completion-database.test.ts',
     'tests/api/adventure-lifecycle-database.test.ts', 'tests/api/adventure-reschedule-database.test.ts',
     'tests/api/adventure-growth-database.test.ts', 'tests/api/adventure-integration-database.test.ts',
-    'tests/api/adventure-goal-relations-database.test.ts',
+    'tests/api/adventure-goal-relations-database.test.ts', 'tests/api/adventure-receipt-lookup-database.test.ts',
   ] : []
   if (!process.argv.includes('--browser-only')) {
     const reportPath = join(work, 'vitest-results.json')
     await runReported('HTTP', ['node_modules/vitest/vitest.mjs', 'run', ...(apiArgs.length ? apiArgs : ledgerOnly ? ['tests/api/ledger-database.test.ts', 'tests/api/ledger-accounts-database.test.ts', 'tests/api/ledger-account-entries-database.test.ts', 'tests/api/ledger-transfers-database.test.ts', 'tests/api/ledger-dates-database.test.ts', 'tests/api/ledger-account-filter-database.test.ts', 'tests/api/ledger-refunds-database.test.ts', 'tests/api/ledger-delete-database.test.ts', 'tests/api/agent-bindings-database.test.ts', 'tests/api/agent-mcp-database.test.ts', ...(scaleOwner ? ['tests/api/ledger-scale-database.test.ts', 'tests/api/ledger-refund-scale-database.test.ts'] : [])] : ['tests/api/adventure-task-edit-database.test.ts', 'tests/api/adventure-task-delete-database.test.ts', 'tests/api/adventure-actions-database.test.ts', 'tests/api/adventure-overdue-database.test.ts', 'tests/api/adventure-date-list-database.test.ts', 'tests/api/adventure-lifecycle-database.test.ts', 'tests/api/adventure-reschedule-database.test.ts', 'tests/api/adventure-growth-database.test.ts', 'tests/api/adventure-integration-database.test.ts']), '--reporter=default', '--reporter=json', `--outputFile.json=${reportPath}`], env, reportPath,
-      apiCounts)
+      apiCounts, !process.argv.includes('--api'))
   }
   let browserScope = '未运行'
   if (process.argv.includes('--browser')) {
     const browserArgs = process.argv.slice(process.argv.indexOf('--browser') + 1)
     // Flags such as --output/--grep refine the domain defaults; a leading file
     // selector replaces them. Never run another domain against this database.
-    const specs = browserArgs.length && !browserArgs[0].startsWith('-') ? [] : goalsOnly ? ['tests/browser/adventure-goal-console-database.spec.ts'] : ledgerOnly ? ['tests/browser/ledger-database.spec.ts', 'tests/browser/ledger-accounts-database.spec.ts', 'tests/browser/ledger-account-entries-database.spec.ts', 'tests/browser/ledger-transfers-database.spec.ts', 'tests/browser/ledger-dates-database.spec.ts', 'tests/browser/ledger-account-filter-database.spec.ts', 'tests/browser/ledger-refunds-database.spec.ts', 'tests/browser/ledger-delete-database.spec.ts'] : ['tests/browser/adventure-actions-database.spec.ts', 'tests/browser/adventure-overdue-database.spec.ts', 'tests/browser/adventure-date-list-database.spec.ts', 'tests/browser/adventure-future-completion-database.spec.ts', 'tests/browser/adventure-growth-database.spec.ts', 'tests/browser/adventure-integration-database.spec.ts', 'tests/browser/adventure-task-edit-database.spec.ts', 'tests/browser/adventure-task-delete-database.spec.ts', 'tests/browser/adventure-review-fixes-database.spec.ts', 'tests/browser/adventure-task-date-interaction-database.spec.ts', ...(goalModel ? ['tests/browser/adventure-goal-relations-database.spec.ts'] : [])]
+    const specs = browserArgs.length && !browserArgs[0].startsWith('-') ? [] : goalsOnly ? ['tests/browser/adventure-goal-console-database.spec.ts'] : ledgerOnly ? ['tests/browser/ledger-database.spec.ts', 'tests/browser/ledger-accounts-database.spec.ts', 'tests/browser/ledger-account-entries-database.spec.ts', 'tests/browser/ledger-transfers-database.spec.ts', 'tests/browser/ledger-dates-database.spec.ts', 'tests/browser/ledger-account-filter-database.spec.ts', 'tests/browser/ledger-refunds-database.spec.ts', 'tests/browser/ledger-delete-database.spec.ts'] : ['tests/browser/adventure-actions-database.spec.ts', 'tests/browser/adventure-overdue-database.spec.ts', 'tests/browser/adventure-date-list-database.spec.ts', 'tests/browser/adventure-future-completion-database.spec.ts', 'tests/browser/adventure-growth-database.spec.ts', 'tests/browser/adventure-integration-database.spec.ts', 'tests/browser/adventure-task-edit-database.spec.ts', 'tests/browser/adventure-task-delete-database.spec.ts', 'tests/browser/adventure-review-fixes-database.spec.ts', 'tests/browser/adventure-task-date-interaction-database.spec.ts', ...(goalModel ? ['tests/browser/adventure-goal-relations-database.spec.ts', 'tests/browser/adventure-save-race-database.spec.ts'] : [])]
     const reportPath = join(work, 'playwright-results.json')
-    await runReported('浏览器', ['node_modules/@playwright/test/cli.js', 'test', ...specs, ...browserArgs, '--reporter=list,json'], { ...env, PLAYWRIGHT_JSON_OUTPUT_FILE: reportPath }, reportPath, browserCounts)
+    await runReported('浏览器', ['node_modules/@playwright/test/cli.js', 'test', ...specs, ...browserArgs, '--reporter=list,json'], { ...env, PLAYWRIGHT_JSON_OUTPUT_FILE: reportPath }, reportPath, browserCounts, browserArgs.every(arg => /^--workers=\d+$/.test(arg)))
     browserScope = `已运行（参数：${[...specs, ...browserArgs].join(' ')}）`
   }
   if (!ledgerOnly && !legacyModel && !goalsOnly) await sql('drop trigger reschedule_http_failpoint on public.adventure_events')

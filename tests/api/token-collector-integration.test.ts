@@ -18,7 +18,7 @@ import { syntheticCodexLog, syntheticUnknownModelLog } from '../fixtures/token-u
 import { type TokenUsageSnapshot } from '../../src/shared/token-usage-contract'
 import { withTokenBrowser } from '../support/token-browser'
 import { expect as browserExpect } from '@playwright/test'
-import { captureTokenPage, captureTokenViewport } from '../support/capture-token-page'
+import { captureTokenPage, captureTokenViewport, tokenScreenshotPath } from '../support/capture-token-page'
 
 const close = (s?: Server) => s ? new Promise<void>(r => { s.closeAllConnections(); s.close(() => r()) }) : undefined
 const listen = async (server: Server) => { server.listen(0, '127.0.0.1'); await once(server, 'listening'); return (server.address() as { port: number }).port }
@@ -178,8 +178,8 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
       await browserExpect(page.locator('.device-text strong')).toHaveText('synthetic-browser-device')
       await page.getByRole('button', { name: '日统计明细' }).click()
       await browserExpect(page.getByText('已读取 2 份设备日汇总', { exact: false })).toBeVisible()
-      await captureTokenViewport(page, '.impeccable/review/token-frontend/real-chain.png')
-      await captureTokenPage(page, '.impeccable/review/token-frontend/real-chain-full.png')
+      await captureTokenViewport(page, tokenScreenshotPath('real-chain.png'))
+      await captureTokenPage(page, tokenScreenshotPath('real-chain-full.png'))
       await page.getByRole('button', { name: '停用', exact: true }).click()
       await page.getByRole('button', { name: '确认停用', exact: true }).click()
       await browserExpect(page.getByText('已停用', { exact: true })).toBeVisible()
@@ -222,8 +222,8 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
         await page.keyboard.press('Escape')
         await page.getByRole('button', { name: '日统计明细' }).click()
         await browserExpect(page.getByText('已读取 3 份设备日汇总', { exact: false })).toBeVisible()
-        await captureTokenViewport(page, '.impeccable/review/token-frontend/real-chain.png')
-        await captureTokenPage(page, '.impeccable/review/token-frontend/real-chain-full.png')
+        await captureTokenViewport(page, tokenScreenshotPath('real-chain.png'))
+        await captureTokenPage(page, tokenScreenshotPath('real-chain-full.png'))
         await page.getByRole('button', { name: '停用', exact: true }).click()
         await page.getByRole('button', { name: '确认停用', exact: true }).click()
         await browserExpect(page.getByTestId('token-total')).toHaveAttribute('data-value', '830')
