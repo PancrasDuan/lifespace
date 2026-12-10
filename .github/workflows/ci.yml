@@ -5,6 +5,7 @@ on:
     branches: [main, 'codex/**']
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,6 +16,8 @@ concurrency:
 
 jobs:
   secrets:
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -28,21 +31,38 @@ jobs:
       - name: Scan secrets first
         run: npm run check:secrets
       - run: npm run test:secrets
+      - run: npm run check:docs
+      - run: npm run test:ci
+      - name: Determine validation mode (unknown means full)
+        id: mode
+        env:
+          CI_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          CI_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_FORCED: ${{ github.event.forced }}
+          CI_CREATED: ${{ github.event.created }}
+        run: |
+          mode=$(node scripts/ci-validation.mjs mode)
+          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
+          echo "Validation mode: $mode"
 
   api:
     needs: secrets
+    if: ${{ needs.secrets.outputs.mode == 'full' }}
     uses: ./.github/workflows/ci-check.yml
     with:
       command: test:api
 
   security:
     needs: secrets
+    if: ${{ needs.secrets.outputs.mode == 'full' }}
     uses: ./.github/workflows/ci-check.yml
     with:
       command: test:security:portable
 
   token_database:
     needs: secrets
+    if: ${{ needs.secrets.outputs.mode == 'full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -54,25 +74,12 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - name: Prepare isolated PostgreSQL and pinned PostgREST
-        run: |
-          if [ ! -x /usr/lib/postgresql/17/bin/initdb ]; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql-common
-            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-            sudo apt-get update
-            sudo apt-get install -y postgresql-17
-          fi
-          mkdir -p .cache/token-postgrest
-          curl --fail --location --retry 2 --max-time 120 https://github.com/PostgREST/postgrest/releases/download/v13.0.7/postgrest-v13.0.7-linux-static-x86-64.tar.xz --output .cache/token-postgrest/postgrest.tar.xz
-          printf '%s  %s\n' '4153f81ccc40e7b735edc89cd84b49da25ba27eb37d57c7f6a82c9005a0b762b' '.cache/token-postgrest/postgrest.tar.xz' | sha256sum --check
-          tar -xJf .cache/token-postgrest/postgrest.tar.xz -C .cache/token-postgrest
-      - name: Install browser for real React and database flow
-        run: PLAYWRIGHT_BROWSERS_PATH=.cache/playwright npx playwright install --with-deps chromium
+      - name: Prepare isolated PG17, pinned PostgREST and Chromium
+        run: bash scripts/prepare-ci-database.sh
       - name: Test real transactions, direct RPC headers and React device flow
         env:
           POSTGRES_BIN: /usr/lib/postgresql/17/bin
-          POSTGREST_BIN: ${{ github.workspace }}/.cache/token-postgrest/postgrest
+          POSTGREST_BIN: ${{ github.workspace }}/.cache/postgrest/postgrest
           PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
         run: npm run test:token-database
       - name: Pack and install collector outside repository; scan and upgrade
@@ -80,6 +87,7 @@ jobs:
 
   domain_database:
     needs: secrets
+    if: ${{ needs.secrets.outputs.mode == 'full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -96,26 +104,13 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      - name: Prepare isolated PostgreSQL and pinned PostgREST
-        run: |
-          if [ ! -x /usr/lib/postgresql/17/bin/initdb ]; then
-            sudo apt-get update
-            sudo apt-get install -y postgresql-common
-            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-            sudo apt-get update
-            sudo apt-get install -y postgresql-17
-          fi
-          mkdir -p .cache/domain-postgrest
-          curl --fail --location --retry 2 --max-time 120 https://github.com/PostgREST/postgrest/releases/download/v13.0.7/postgrest-v13.0.7-linux-static-x86-64.tar.xz --output .cache/domain-postgrest/postgrest.tar.xz
-          printf '%s  %s\n' '4153f81ccc40e7b735edc89cd84b49da25ba27eb37d57c7f6a82c9005a0b762b' '.cache/domain-postgrest/postgrest.tar.xz' | sha256sum --check
-          tar -xJf .cache/domain-postgrest/postgrest.tar.xz -C .cache/domain-postgrest
-      - name: Install Chromium
-        run: PLAYWRIGHT_BROWSERS_PATH=.cache/playwright npx playwright install --with-deps chromium
+      - name: Prepare isolated PG17, pinned PostgREST and Chromium
+        run: bash scripts/prepare-ci-database.sh
       - name: Verify current migrations, isolated HTTP and browser flows
         env:
           DOMAIN: ${{ matrix.domain }}
           POSTGRES_BIN: /usr/lib/postgresql/17/bin
-          POSTGREST_BIN: ${{ github.workspace }}/.cache/domain-postgrest/postgrest
+          POSTGREST_BIN: ${{ github.workspace }}/.cache/postgrest/postgrest
           PLAYWRIGHT_BROWSERS_PATH: .cache/playwright
         run: |
           if [ "$DOMAIN" = ledger ]; then
@@ -128,12 +123,14 @@ jobs:
 
   build:
     needs: secrets
+    if: ${{ needs.secrets.outputs.mode == 'full' }}
     uses: ./.github/workflows/ci-check.yml
     with:
       command: build
 
   collector_macos:
     needs: secrets
+    if: ${{ needs.secrets.outputs.mode == 'full' }}
     runs-on: macos-15
     timeout-minutes: 15
     steps:
@@ -154,6 +151,7 @@ jobs:
 
   collector_linux:
     needs: secrets
+    if: ${{ needs.secrets.outputs.mode == 'full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -185,30 +183,34 @@ jobs:
 
   browser_1:
     needs: secrets
+    if: ${{ needs.secrets.outputs.mode == 'full' }}
     uses: ./.github/workflows/ci-browser.yml
     with:
       shard: 1
 
   browser_2:
     needs: secrets
+    if: ${{ needs.secrets.outputs.mode == 'full' }}
     uses: ./.github/workflows/ci-browser.yml
     with:
       shard: 2
 
   browser_3:
     needs: secrets
+    if: ${{ needs.secrets.outputs.mode == 'full' }}
     uses: ./.github/workflows/ci-browser.yml
     with:
       shard: 3
 
   browser_4:
     needs: secrets
+    if: ${{ needs.secrets.outputs.mode == 'full' }}
     uses: ./.github/workflows/ci-browser.yml
     with:
       shard: 4
 
-  # Keep the branch protection check stable and fail closed for every dependency,
-  # including skipped or cancelled jobs. Each shard is a separate dependency.
+  # Stable required PR check. Only the reviewed mode may skip full jobs.
+  # An unknown mode, failed/cancelled required job or unexpected skip fails.
   validate:
     name: validate
     if: ${{ always() }}
@@ -216,13 +218,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require every job to succeed
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version-file: .node-version
+      - name: Require all jobs for the selected mode
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: |
-          node -e '
-            const jobs = Object.entries(JSON.parse(process.env.NEEDS))
-            const failed = jobs.filter(([, job]) => job.result !== "success")
-            for (const [name, job] of failed) console.error(`${name}: ${job.result}`)
-            if (jobs.length === 0 || failed.length) process.exit(1)
-          '
+        run: node scripts/ci-validation.mjs validate

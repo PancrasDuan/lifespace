@@ -25,7 +25,7 @@
 ```sh
 PATH=/home/lighthouse/.nvm/versions/node/v24.22.1/bin:$PATH \
 POSTGRES_BIN=<postgres-bin目录> LD_LIBRARY_PATH=<postgres动态库目录> \
-npm run test:goal-migration-baseline -- --migration db/adventure/migrations/20261111000000_goal_categories.sql
+node tests/support/run-goal-migration-baseline.mjs --migration db/adventure/migrations/20261111000000_goal_categories.sql
 ```
 
-该脚本只创建本机临时集群和合成数据，不接受现有数据库地址。它验证异常映射、早晚故障回滚、逐 ID 对账、重复执行、新库等价、服务端权限、旧保护完成迁移后解除冻结和回执，以及新库数据库函数的基础行为；它不代替真实 HTTP、浏览器、生产备份恢复及发布验收。
+该脚本（及 `node --test tests/database/goal-migration-reconcile.test.mjs`）也由当前完整 `npm run test:database` 调度；旧 npm 别名已退役。它只创建本机临时集群和合成数据，不接受现有数据库地址。它验证异常映射、早晚故障回滚、逐 ID 对账、重复执行、新库等价、服务端权限、旧保护完成迁移后解除冻结和回执，以及新库数据库函数的基础行为；它不代替真实 HTTP、浏览器、生产备份恢复及发布验收。

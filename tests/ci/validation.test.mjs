@@ -1,0 +1,126 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { tmpdir } from 'node:os'
+import { fullJobs, modeFor, validateNeeds } from '../../scripts/ci-validation.mjs'
+
+test('classifies real Git changes conservatively, including moves and unavailable history', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'lifespace-ci-mode-'))
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'CI Fixture', GIT_AUTHOR_EMAIL: 'ci@example.invalid', GIT_COMMITTER_NAME: 'CI Fixture', GIT_COMMITTER_EMAIL: 'ci@example.invalid' }
+  const git = (...args) => execFileSync('git', args, { cwd: repo, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  const file = (path, value) => { mkdirSync(dirname(join(repo, path)), { recursive: true }); writeFileSync(join(repo, path), value) }
+  const commit = () => { git('add', '-A'); git('commit', '-m', 'synthetic'); return git('rev-parse', 'HEAD') }
+  const pr = (base, head, extra = {}) => modeFor({ event: 'pull_request', baseRef: 'main', base, head, ...extra }, repo)
+  const push = (base, head, extra = {}) => modeFor({ event: 'push', ref: 'refs/heads/main', base, head, forced: 'false', created: 'false', ...extra }, repo)
+  try {
+    git('init', '-q', '-b', 'main')
+    for (const path of ['README.md', 'docs/history.md', 'CONTEXT.md', 'AGENTS.md', 'DESIGN.md', 'docs/db-worker-boundary-governance.md', 'docs/agents/solution-design.md', 'docs/auth-setup.md', 'tools/token-collector/README.md', 'tests/fixture.md', 'src/app.ts', 'scripts/task.sh', '.github/workflows/ci.yml']) file(path, 'before')
+    const base = commit()
+    file('README.md', 'after')
+    const oneDoc = commit()
+    file('docs/history.md', 'after')
+    const docs = commit()
+    assert.equal(pr(base, oneDoc), 'docs')
+    assert.equal(pr(base, docs), 'docs')
+    assert.equal(pr(base, base), 'full')
+    assert.equal(pr(base, docs, { baseRef: 'codex/other' }), 'full')
+    assert.equal(pr(base, '0'.repeat(40)), 'full')
+    assert.equal(pr(docs, base), 'full')
+    assert.equal(push(base, oneDoc), 'postmerge')
+    assert.equal(push(base, docs), 'full') // two commits, not a normal squash advance
+    assert.equal(push(base, oneDoc, { forced: 'true' }), 'full')
+    assert.equal(push(base, oneDoc, { created: 'true' }), 'full')
+    assert.equal(push(base, oneDoc, { ref: 'refs/heads/other' }), 'full')
+    assert.equal(pr(base, oneDoc, { event: 'workflow_dispatch' }), 'full')
+    for (const path of ['CONTEXT.md', 'AGENTS.md', 'DESIGN.md', 'docs/db-worker-boundary-governance.md', 'docs/agents/solution-design.md', 'docs/auth-setup.md', 'tools/token-collector/README.md', 'tests/fixture.md', 'src/app.ts', 'scripts/task.sh', '.github/workflows/ci.yml', 'docs/unknown.md']) {
+      git('reset', '--hard', docs)
+      file(path, 'changed')
+      const head = commit()
+      assert.equal(pr(docs, head), 'full', path)
+      assert.equal(pr(base, head), 'full', `mixed ${path}`)
+      assert.equal(push(docs, head), 'postmerge', `protected normal squash ${path}`)
+    }
+    git('reset', '--hard', docs)
+    rmSync(join(repo, 'docs/history.md'))
+    renameSync(join(repo, 'src/app.ts'), join(repo, 'docs/history.md'))
+    assert.equal(pr(docs, commit()), 'full', 'rename from executable')
+    git('reset', '--hard', docs)
+    git('update-index', '--chmod=+x', 'README.md')
+    git('commit', '-m', 'executable doc')
+    assert.equal(pr(docs, git('rev-parse', 'HEAD')), 'full', 'executable Markdown')
+    git('reset', '--hard', docs)
+    rmSync(join(repo, 'README.md'))
+    assert.equal(pr(docs, commit()), 'full', 'deletion')
+  } finally { rmSync(repo, { recursive: true, force: true }) }
+})
+
+const pr = { event: 'pull_request', ref: 'refs/pull/123/merge' }
+const push = { event: 'push', ref: 'refs/heads/main' }
+const needs = (mode) => ({
+  secrets: { result: 'success', outputs: { mode } },
+  ...Object.fromEntries(fullJobs.map(job => [job, { result: mode === 'full' ? 'success' : 'skipped' }])),
+})
+
+test('validate accepts only complete full success or explicitly permitted light skips', () => {
+  assert.equal(validateNeeds(needs('full'), pr), 'full')
+  assert.equal(validateNeeds(needs('full'), { event: 'workflow_dispatch' }), 'full')
+  assert.equal(validateNeeds(needs('docs'), pr), 'docs')
+  assert.equal(validateNeeds(needs('postmerge'), push), 'postmerge')
+  assert.throws(() => validateNeeds(needs('docs'), push))
+  assert.throws(() => validateNeeds(needs('postmerge'), pr))
+  assert.throws(() => validateNeeds(needs('postmerge'), { ...push, ref: 'refs/heads/other' }))
+  for (const mode of ['full', 'docs', 'postmerge']) {
+    const event = mode === 'postmerge' ? push : pr
+    for (const job of ['secrets', ...fullJobs]) {
+      for (const status of ['failure', 'cancelled', 'skipped', 'success', undefined]) {
+        const expected = job === 'secrets' || mode === 'full' ? 'success' : 'skipped'
+        if (status === expected) continue
+        const value = needs(mode)
+        value[job].result = status
+        assert.throws(() => validateNeeds(value, event), `${mode} ${job} ${status}`)
+      }
+      const value = needs(mode)
+      delete value[job]
+      assert.throws(() => validateNeeds(value, event))
+    }
+  }
+  assert.throws(() => validateNeeds(needs('unknown'), pr))
+  assert.throws(() => validateNeeds({ ...needs('full'), surprise: { result: 'success' } }, pr))
+  assert.throws(() => validateNeeds({}, pr))
+})
+
+test('actual validate command exits successfully only for the required results', () => {
+  const run = (value, context) => spawnSync(process.execPath, ['scripts/ci-validation.mjs', 'validate'], {
+    env: { ...process.env, GITHUB_EVENT_NAME: context.event, GITHUB_REF: context.ref, NEEDS: JSON.stringify(value) },
+    encoding: 'utf8',
+  })
+  for (const [mode, context] of [['full', pr], ['docs', pr], ['postmerge', push]]) {
+    assert.equal(run(needs(mode), context).status, 0)
+    for (const status of ['failure', 'cancelled', 'skipped']) {
+      const value = needs(mode)
+      value.secrets.result = status
+      assert.notEqual(run(value, context).status, 0)
+    }
+  }
+  for (const status of ['failure', 'cancelled', 'skipped']) {
+    const value = needs('full')
+    value.domain_database.result = status
+    assert.notEqual(run(value, pr).status, 0)
+  }
+  assert.notEqual(run(needs('unknown'), pr).status, 0)
+})
+
+test('workflow always exposes validate with every job and only full mode runs expensive jobs', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  assert.doesNotMatch(workflow, /paths-ignore|continue-on-error/)
+  const jobs = [...workflow.split('jobs:\n')[1].matchAll(/^  (\w+):\s*$/gm)].map(match => match[1])
+  assert.deepEqual(new Set(jobs), new Set(['secrets', ...fullJobs, 'validate']))
+  for (const job of fullJobs) assert.ok(workflow.includes(`  ${job}:\n    needs: secrets\n    if: ${'$'}{{ needs.secrets.outputs.mode == 'full' }}`))
+  const gate = workflow.slice(workflow.indexOf('  validate:'))
+  assert.match(gate, /name: validate\n    if: \$\{\{ always\(\) \}\}/)
+  const dependencies = /needs: \[([^\]]+)\]/.exec(gate)[1].split(', ')
+  assert.deepEqual(new Set(dependencies), new Set(['secrets', ...fullJobs]))
+  assert.match(gate, /node scripts\/ci-validation\.mjs validate/)
+})
