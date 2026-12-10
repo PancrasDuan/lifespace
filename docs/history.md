@@ -29,4 +29,4 @@
 - [#251 架构实施与验收](https://github.com/PancrasDuan/lifespace/tree/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/architecture)；[ADR](adr/) 保留决策演进，不把历史迁移、不同阶段实测或候选状态改写成当前生产事实。
 - [#188 前后对比](evidence/modern-web-188/sitewide/README.md)（保留原比较数据）。其他未证明可替代的独特截图、恢复证据、迁移及来源核验资料继续保留。
 
-#275 仅去重非生产截图；`public/news-icons` 属生产资产不动。普通测试仍依赖的 `.impeccable/review` 留待测试阶段迁出。所有已合并 DB 迁移保持原样。
+#275 仅去重非生产截图；`public/news-icons` 属生产资产不动。Token 测试输出于第二阶段迁出 Git 跟踪目录；[固定视觉基准与历史证据入口](../.impeccable/review/token-frontend/README.md) 保留。所有已合并 DB 迁移保持原样。

@@ -49,15 +49,21 @@ describe.skipIf(!ledgerRpc)('删除正式 HTTP 与隔离 PostgreSQL/PostgREST �
       for (const suffix of ['', '/delete-preview']) expect((await ledgerRequest(owner, base(id) + suffix)).status).toBe(404)
       expect((await ledgerRequest(owner, base(id) + '/refunds', refundInput())).status).toBe(404)
     }
-    expect((await ledgerRequest(owner, base(parent.entryId) + '/refunds', { ...childInput, note: '不同内容' })).status).toBe(409)
+    const reused = await ledgerRequest(owner, base(parent.entryId) + '/refunds', { ...childInput, note: '不同内容' })
+    expect(reused.status).toBe(409)
+    expect(await reused.json()).toMatchObject({ error: { code: 'REQUEST_ID_REUSED' } })
     expect(await list(owner)).toMatchObject({ total: 0, version: 4 })
   })
   it('单删退款不改变其他原始事实，恢复父状态且释放可退额度', async () => {
     const owner = crypto.randomUUID(), parent = await write(owner), first = await refund(owner, parent.entryId)
-    const second = await refund(owner, parent.entryId, { ...refundInput(), amountCents: 7000 })
+    const secondInput = { ...refundInput(), amountCents: 7000 }
+    const second = await refund(owner, parent.entryId, secondInput)
     const original = (await detail(owner, parent.entryId)).entry
     await remove(owner, second.entryId, (await preview(owner, second.entryId)).scope)
     expect(await detail(owner, parent.entryId)).toMatchObject({ entry: { ...original, status: 'partial-refund' }, refunds: [{ id: first.entryId }] })
+    expect(await refund(owner, parent.entryId, secondInput)).toEqual({ entryId: second.entryId, version: 5, deleted: true })
+    expect(await list(owner)).toMatchObject({ total: 2, version: 5 })
+    expect((await ledgerRequest(owner, base(second.entryId))).status).toBe(404)
     await remove(owner, first.entryId, (await preview(owner, first.entryId)).scope)
     expect(await detail(owner, parent.entryId)).toMatchObject({ entry: { ...original, status: 'completed' }, refunds: [], version: 6 })
     await refund(owner, parent.entryId, { ...refundInput(), amountCents: 10000 })

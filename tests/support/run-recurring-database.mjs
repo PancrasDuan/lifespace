@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { once } from 'node:events'
@@ -8,9 +8,14 @@ import assert from 'node:assert/strict'
 import pg from 'pg'
 import { buildRecurringInstall } from '../../scripts/build-adventure-recurring-install.mjs'
 
+const args = process.argv.slice(2)
+const browser = args.includes('--browser')
+const browserArgs = browser ? args.slice(args.indexOf('--browser') + 1) : []
+if (args.some(arg => arg !== '--browser' && !/^--workers=\d+$/.test(arg)) || (!browser && args.length) || (browser && args[0] !== '--browser')) {
+  throw new Error('周期专项只接受 --browser [--workers=N]；完整 Adventure 验收使用 npm run test:database')
+}
 const root = resolve(import.meta.dirname, '../..')
-const tools = resolve(root, '.cache/recurring-tools')
-const bin = name => join(process.env.POSTGRES_BIN || join(tools, 'bin'), name)
+const bin = name => process.env.POSTGRES_BIN ? join(process.env.POSTGRES_BIN, name) : name
 const work = await mkdtemp(join(tmpdir(), 'lifespace-recurring-'))
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('PG') && !/SUPABASE|ADVENTURE_/.test(k)))
 const freePort = async () => {
@@ -33,11 +38,14 @@ const connect = async database => {
   const c = new pg.Client({ ...config, database }); await c.connect(); clients.push(c); return c
 }
 try {
+  await mkdir(join(root, '.cache'), { recursive: true })
   run(bin('initdb'), ['-D', work, '-U', 'postgres', '-A', 'trust', '--no-locale', '--encoding=UTF8'])
   run(bin('pg_ctl'), ['-D', work, '-l', join(work, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${port} -c unix_socket_directories=''`, '-w', 'start'])
   started = true
   const admin = await connect('postgres')
-  console.log(`PostgreSQL ${(await admin.query('show server_version')).rows[0].server_version}; isolated loopback cluster`)
+  const version = (await admin.query('show server_version')).rows[0].server_version
+  assert.match(version, /^17\./)
+  console.log(`PostgreSQL ${version}; isolated loopback cluster`)
   await admin.query('create role anon;create role authenticated;create role service_role bypassrls;')
   await admin.query('create database recurring_fresh')
   await admin.query('create database recurring_upgrade')
@@ -173,6 +181,7 @@ try {
   // Final fixed transaction tests use the separate, fully migrated fresh DB.
   // They can control its synthetic server clock without touching HTTP fixtures.
   const finalReport=join(root,'.cache/recurring-final-boundary-report.json')
+  await rm(finalReport, { force: true })
   run(process.execPath,['node_modules/vitest/vitest.mjs','run','tests/api/adventure-final-boundary-database.test.ts','--maxWorkers=1','--reporter=json',`--outputFile=${finalReport}`],{
     env:{...env,ADVENTURE_FINAL_DB_PORT:String(port)},stdio:'inherit',
   })
@@ -228,25 +237,26 @@ try {
     create trigger reschedule_http_failpoint before insert on public.adventure_events for each row execute function pg_temp.fail_reschedule_http()`)
   await upgrade.query(await readFile(join(root,'tests/database/fixtures/adventure-receipt-validation.sql'),'utf8'))
   const rpcPort = await freePort()
-  rest = spawn(process.env.POSTGREST_BIN || join(tools,'postgrest'), [], { cwd: work, env: { ...env,
+  rest = spawn(process.env.POSTGREST_BIN || 'postgrest', [], { cwd: work, env: { ...env,
     PGRST_DB_URI:`postgres://postgres@127.0.0.1:${port}/recurring_upgrade`,PGRST_DB_ANON_ROLE:'service_role',PGRST_DB_SCHEMAS:'public',
     PGRST_SERVER_HOST:'127.0.0.1',PGRST_SERVER_PORT:String(rpcPort),PGRST_LOG_LEVEL:'crit',
   },stdio:['ignore','ignore','pipe']})
-  let restError='';rest.stderr.on('data',x=>{restError=(restError+x).slice(-1500)})
+  let restError='', spawnError;rest.on('error', error => { spawnError = error });rest.stderr.on('data',x=>{restError=(restError+x).slice(-1500)})
   const url=`http://127.0.0.1:${rpcPort}`
   let ready=false
   for(let i=0;i<50;i++) {
     try {if((await fetch(url,{signal:AbortSignal.timeout(500)})).ok){ready=true;break}}catch{}
-    if(rest.exitCode!==null)break
+    if(spawnError || rest.exitCode!==null || rest.signalCode!==null)break
     await new Promise(r=>setTimeout(r,100))
   }
-  if(!ready)throw new Error(`PostgREST not ready: ${restError}`)
+  if(!ready)throw new Error(`PostgREST not ready: ${spawnError?.message || restError}`)
   const report=join(root,'.cache/recurring-http-report.json')
-  const suites = [
-    'adventure-recurring', 'adventure-category', 'adventure-boundary', 'adventure-task-edit', 'adventure-task-delete', 'adventure-actions',
-    'adventure-overdue', 'adventure-date-list', 'adventure-future-completion', 'adventure-lifecycle',
-    'adventure-reschedule', 'adventure-growth', 'adventure-integration', 'adventure-goal-relations', 'adventure-recovery', 'adventure-client-version', 'adventure-mcp',
-  ].map(name => `tests/api/${name}-database.test.ts`)
+  // The common goal/task suites run once, on goal-model fresh + fact audit
+  // via run-planning-database. These tests require recurring upgrade fixtures
+  // or exercise distinct recovery, client-version and MCP contracts.
+  const suites = ['adventure-recurring', 'adventure-recovery', 'adventure-client-version', 'adventure-mcp']
+    .map(name => `tests/api/${name}-database.test.ts`)
+  await rm(report, { force: true })
   let httpFailure
   try { run(process.execPath,['node_modules/vitest/vitest.mjs','run',...suites,'--maxWorkers=2','--reporter=json',`--outputFile=${report}`],{
     env:{...env,ADVENTURE_LOCAL_RPC_URL:url,ADVENTURE_RECURRING_OLD_RECEIPT:JSON.stringify(oldFixture)},stdio:'inherit',
@@ -257,11 +267,13 @@ try {
   assert.ok(result.numPassedTests>0)
   assert.equal(result.numFailedTests,0)
   assert.equal(result.numPendingTests,0)
+  assert.equal(result.numPassedTests,result.numTotalTests)
   console.log(`PASS: real RPC + Worker HTTP ${result.numPassedTests} tests, 0 skipped`)
-  if (process.argv.includes('--browser')) {
+  if (browser) {
     const browserReport = join(root, '.cache/recurring-browser-report.json')
-    run(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', 'adventure-recurring-database.spec.ts', 'adventure-recovery-database.spec.ts', 'adventure-client-version-database.spec.ts', 'adventure-mcp-database.spec.ts', '--reporter=json', '--output=.cache/recurring-browser-results'], {
-      env: { ...env, ADVENTURE_LOCAL_RPC_URL: url, PLAYWRIGHT_PORT: process.env.PLAYWRIGHT_PORT || '5231', PLAYWRIGHT_JSON_OUTPUT_FILE: browserReport }, stdio: 'inherit',
+    await rm(browserReport, { force: true })
+    run(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', 'adventure-recurring-database.spec.ts', 'adventure-recovery-database.spec.ts', 'adventure-client-version-database.spec.ts', 'adventure-mcp-database.spec.ts', ...browserArgs, '--reporter=json', '--output=.cache/recurring-browser-results'], {
+      env: { ...env, ADVENTURE_LOCAL_RPC_URL: url, PLAYWRIGHT_PORT: process.env.PLAYWRIGHT_PORT || '5231', PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || '.cache/playwright', PLAYWRIGHT_JSON_OUTPUT_FILE: browserReport }, stdio: 'inherit',
     })
     const browser = JSON.parse(await readFile(browserReport, 'utf8'))
     assert.ok(browser.stats.expected > 0)
@@ -271,7 +283,7 @@ try {
     console.log(`PASS: real browser + Worker + RPC ${browser.stats.expected} tests, 0 skipped`)
   }
 } finally {
-  if(rest && rest.exitCode===null){rest.kill('SIGTERM');await once(rest,'exit')}
+  if(rest?.pid && rest.exitCode===null && rest.signalCode===null){rest.kill('SIGTERM');await once(rest,'exit')}
   for(const c of clients)await c.end().catch(()=>{})
   if(started) run(bin('pg_ctl'),['-D',work,'-m','immediate','-w','stop'])
   await rm(work,{recursive:true,force:true})

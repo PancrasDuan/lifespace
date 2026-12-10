@@ -34,7 +34,7 @@ npm run setup:browser
 npm run test:browser
 ```
 
-真实隔离 PG17 + PostgREST 测试见 `npm run test:database`、`npm run test:token-database`，参数及初始化由 [runner](tests/support/) 和 [CI](.github/workflows/ci.yml) 维护。Token 安装包及跨平台验证见 [采集器说明](docs/token-collector.md)。测试缓存与报告原则上放在 `.cache/`（现有 Token 截图输出例外将在 #275 测试阶段迁出）；停止服务后 `npm run clean` 清理缓存及构建产物，不删除本地密钥或依赖。
+隔离工具可由 PATH 或 `POSTGRES_BIN` / `POSTGREST_BIN` 指定，PG17 与真实 PostgREST 为必需。测试入口为 `npm run test:database`、`npm run test:token-database`，参数及初始化由 [runner](tests/support/) 和 [CI](.github/workflows/ci.yml) 维护。Token 安装包及跨平台验证见 [采集器说明](docs/token-collector.md)。测试缓存与报告（含 Token PNG/JSON）默认放在 `.cache/`；停止服务后 `npm run clean` 清理缓存及构建产物，不删除本地密钥或依赖。
 
 开发与上线按 [AGENTS.md](AGENTS.md) 及 [lifespace-workflow](.agents/skills/lifespace-workflow/SKILL.md) 执行。生产由 Cloudflare Workers Builds 从 `main` 构建（`npm run build:ci`）和发布（`npm run deploy`）；运行时 secrets 不进入 Git 或构建环境。合并前核对最新 main 和最终 HEAD 的 validate，发布后核对部署 SHA 及只读探针。
 

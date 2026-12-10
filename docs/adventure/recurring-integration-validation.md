@@ -1,6 +1,6 @@
 # #201 周期任务集成验收
 
-> 历史 #201 隔离验收，原验证结果、失败及限制不代表当前 HEAD。
+> 历史 #201 隔离验收，原验证结果、失败及限制不代表当前 HEAD。旧常驻预览及生命周期检查已在 #275 退役；源码见 [固定历史目录](https://github.com/PancrasDuan/lifespace/tree/84089d3dff7a448166d0448cb0fbad1a8720969a/tests/support)，以下命令不是现行入口。
 
 父规格 [#56](https://github.com/PancrasDuan/lifespace/issues/56)，集成任务 [#201](https://github.com/PancrasDuan/lifespace/issues/201)。本次是**需确认的变更**：核心生命周期、奖励、公开契约、持久化升级。授权覆盖本地集成、开发、隔离验证、提交及 PR 准备；远端推送、PR/CI 由主会话处理，未合并 main、操作生产数据库、部署或关闭票。
 

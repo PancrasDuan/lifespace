@@ -3,8 +3,7 @@ import { fixtureDevices, selectRows, summarize, fixedToday, fixtureRows } from '
 import type { BrowserContext } from '@playwright/test'
 import { sumTokenCosts } from '../../src/shared/token-usage-contract'
 import { tokenDashboardSummarySchema, type TokenDashboardPage } from '../../src/shared/token-backend-contract'
-import { mkdir } from 'node:fs/promises'
-import { captureTokenPage, captureTokenViewport } from '../support/capture-token-page'
+import { captureTokenPage, captureTokenViewport, tokenScreenshotPath } from '../support/capture-token-page'
 
 test.beforeEach(async ({ page, context }) => {
   await page.clock.setFixedTime(new Date(`${fixedToday}T06:32:00Z`))
@@ -27,8 +26,6 @@ test.beforeEach(async ({ page, context }) => {
 test('approved prototype: five widths, same data; no global overflow or runtime error', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
-  const screenshotDir = process.env.TOKEN_TREND_SCREENSHOTS ?? '.impeccable/review/token-frontend'
-  await mkdir(screenshotDir, { recursive: true })
   await page.goto('/token')
   await expect(page.getByTestId('token-total')).toHaveAttribute('data-value', '51938778')
   await expect(page.locator('.device-text strong').filter({ hasText: 'studio-linux' })).toBeVisible()
@@ -42,11 +39,11 @@ test('approved prototype: five widths, same data; no global overflow or runtime 
     for (let index = 1; index < labels.length; index++) expect(labels[index].left - labels[index - 1].right).toBeGreaterThanOrEqual(4)
     if (width === 320) expect(labels).toHaveLength(3)
     if (width === 390 || width === 1440) expect(labels).toHaveLength(5)
-    await captureTokenPage(page, `${screenshotDir}/${width === 1440 ? 'desktop' : width === 390 ? 'mobile' : `width-${width}`}.png`)
+    await captureTokenPage(page, tokenScreenshotPath(`${width === 1440 ? 'desktop' : width === 390 ? 'mobile' : `width-${width}`}.png`))
     if (process.env.TOKEN_TREND_SCREENSHOTS && (width === 1440 || width === 390)) {
       await page.getByRole('button', { name: '费用', exact: true }).click()
       await expect(page.locator('.plot .trend-bar')).not.toHaveCount(0)
-      await captureTokenPage(page, `${screenshotDir}/${width === 1440 ? 'desktop' : 'mobile'}-cost.png`)
+      await captureTokenPage(page, tokenScreenshotPath(`${width === 1440 ? 'desktop' : 'mobile'}-cost.png`))
       await page.getByRole('button', { name: 'Token', exact: true }).click()
     }
   }
@@ -60,7 +57,7 @@ test('period/model/device filters, full pagination, independent year and chart c
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.getByRole('button', { name: '日统计明细' }).click()
   await expect(page.getByText('已读取 60 份设备日汇总', { exact: false })).toBeVisible()
-  await captureTokenViewport(page, '.impeccable/review/token-frontend/daily-expanded.png')
+  await captureTokenViewport(page, tokenScreenshotPath('daily-expanded.png'))
   await page.getByRole('button', { name: '日统计明细' }).click()
   await expect(page.locator('#token-daily-details')).toHaveAttribute('hidden', 'until-found')
   await page.locator('#token-daily-details').dispatchEvent('beforematch')
@@ -164,11 +161,10 @@ for (const count of [0, 4, 5, 6, 14]) {
     await page.keyboard.press('Escape')
     const last = expected.at(-1)!
     await expect(dropdown.locator('option', { hasText: last.modelId })).toHaveCount(1)
-    await mkdir('.cache/issue238', { recursive: true })
     for (const width of [1440, 1024, 768, 390, 320]) {
       await page.setViewportSize({ width, height: width <= 390 ? 520 : 1000 })
       await opener.scrollIntoViewIfNeeded()
-      await captureTokenPage(page, `.cache/issue238/model-preview-${width}.png`)
+      await captureTokenPage(page, tokenScreenshotPath(`issue238/model-preview-${width}.png`))
       await opener.click()
       await expect(dialog.locator('.model-row')).toHaveCount(count)
       await expect(close).toBeInViewport()
@@ -179,13 +175,13 @@ for (const count of [0, 4, 5, 6, 14]) {
       expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height)
       const list = dialog.locator('.model-dialog-list')
       expect(await list.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true)
-      await captureTokenViewport(page, `.cache/issue238/model-dialog-${width}.png`)
+      await captureTokenViewport(page, tokenScreenshotPath(`issue238/model-dialog-${width}.png`))
       const lastButton = dialog.getByRole('button', { name: `筛选${last.modelId}`, exact: true })
       await lastButton.scrollIntoViewIfNeeded()
       await expect(lastButton).toBeInViewport()
       expect(await lastButton.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       await expect(close).toBeInViewport()
-      await captureTokenViewport(page, `.cache/issue238/model-dialog-last-${width}.png`)
+      await captureTokenViewport(page, tokenScreenshotPath(`issue238/model-dialog-last-${width}.png`))
       await page.keyboard.press('Escape')
       await expect(opener).toBeFocused()
     }
@@ -253,7 +249,7 @@ test('calendar hover, persistence, focus, arrows, Escape and findable detail sem
   await cell.hover()
   await expect(hint).toBeVisible()
   await expect(hint).toContainText('1,242,583 Token')
-  await captureTokenViewport(page, '.impeccable/review/token-frontend/calendar-hint.png')
+  await captureTokenViewport(page, tokenScreenshotPath('calendar-hint.png'))
   await hint.hover(); await expect(hint).toBeVisible()
   await page.keyboard.press('Escape'); await expect(hint).toBeHidden()
   await cell.focus(); await expect(hint).toBeVisible()
@@ -302,7 +298,7 @@ test.describe('touch', () => {
   expect(box!.y + box!.height).toBeLessThanOrEqual(520)
   await expect(page.getByRole('link', { name: 'Token', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '账户菜单', exact: true })).toBeInViewport()
-  await captureTokenViewport(page, '.impeccable/review/token-frontend/touch-calendar.png')
+  await captureTokenViewport(page, tokenScreenshotPath('touch-calendar.png'))
 })
 
 })
@@ -353,7 +349,7 @@ test('disable is explicitly confirmed; error stays recoverable; history remains'
   await page.setViewportSize({ width: 320, height: 844 })
   await page.getByRole('button', { name: '停用', exact: true }).first().click()
   await page.getByRole('button', { name: '确认停用', exact: true }).scrollIntoViewIfNeeded()
-  await captureTokenViewport(page, '.impeccable/review/token-frontend/device-disable.png')
+  await captureTokenViewport(page, tokenScreenshotPath('device-disable.png'))
   expect(calls).toBe(0)
   await page.getByRole('button', { name: '取消', exact: true }).click(); expect(calls).toBe(0)
   await page.getByRole('button', { name: '停用', exact: true }).first().click()
@@ -378,12 +374,12 @@ test('device code survives refresh, rebind needs checkbox, conflict needs inspec
   await expect(page).toHaveTitle('确认采集设备 · LifeSpace')
   await page.getByRole('button', { name: '核对设备', exact: true }).click()
   await expect(page.getByRole('button', { name: '批准连接' })).toBeDisabled()
-  await captureTokenPage(page, '.impeccable/review/token-frontend/device-confirmation.png')
+  await captureTokenPage(page, tokenScreenshotPath('device-confirmation.png'))
   expect(decisions).toBe(0)
   await page.getByRole('checkbox').check()
   await page.setViewportSize({ width: 320, height: 844 })
   await page.getByRole('button', { name: '批准连接' }).scrollIntoViewIfNeeded()
-  await captureTokenViewport(page, '.impeccable/review/token-frontend/device-rebind.png')
+  await captureTokenViewport(page, tokenScreenshotPath('device-rebind.png'))
   await page.getByRole('button', { name: '批准连接' }).click()
   await expect(page.getByRole('alert')).toContainText('重新核对')
   await expect(page.getByRole('button', { name: '批准连接' })).toHaveCount(0)
@@ -561,7 +557,7 @@ test('empty device enrollment command wraps at both phone widths', async ({ page
     await message.scrollIntoViewIfNeeded()
     expect(await message.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await captureTokenViewport(page, `.impeccable/review/token-frontend/device-empty-${width}.png`)
+    await captureTokenViewport(page, tokenScreenshotPath(`device-empty-${width}.png`))
   }
 })
 
@@ -612,8 +608,7 @@ test('daily bars use main totals and show date-specific top five plus exact othe
   await expect(modelNames).toHaveText(['A', 'B', 'C', 'D', 'E', '其他'])
   await expect(amounts).toHaveText(['9,000', '8,000', '7,000', '6,000', '5,000', '7,000'])
   await expect(page.locator(`[data-date="${fixedToday}"]`)).toHaveAttribute('aria-pressed', 'true')
-  await mkdir('.cache/issue241/floating', { recursive: true })
-  await captureTokenViewport(page, '.cache/issue241/floating/desktop-token-hint.png')
+  await captureTokenViewport(page, tokenScreenshotPath('issue241/floating/desktop-token-hint.png'))
   await hint.hover()
   await expect(modelNames).toHaveText(['A', 'B', 'C', 'D', 'E', '其他'])
   const detailBox = (await hint.boundingBox())!, chartBox = (await plot.boundingBox())!
@@ -640,7 +635,7 @@ test('daily bars use main totals and show date-specific top five plus exact othe
   await expect(amounts).toHaveText(['$10.00', '$7.00', '$6.00', '$5.00', '$4.00', '$5.00 · 可计价部分'])
   await expect(hint.locator('.trend-hint-heading strong')).toHaveText('$37.00 · 可计价部分')
   expect((await trend.boundingBox())!.height).toBeCloseTo(costPanelHeight, 1)
-  await captureTokenViewport(page, '.cache/issue241/floating/desktop-cost-hint.png')
+  await captureTokenViewport(page, tokenScreenshotPath('issue241/floating/desktop-cost-hint.png'))
   await page.keyboard.press('Escape')
   await expect(hint).toBeHidden()
   await plot.focus()
@@ -728,7 +723,7 @@ test.describe('trend touch', () => {
     expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(520)
     expect((await trend.boundingBox())!.height).toBeCloseTo(panelHeight, 1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    await captureTokenViewport(page, '.cache/issue241/floating/touch-320-hint.png')
+    await captureTokenViewport(page, tokenScreenshotPath('issue241/floating/touch-320-hint.png'))
     await bar.tap()
     await expect(hint.locator('dt')).toHaveText(['A', 'B', 'C', 'D', 'E', '其他'])
     expect((await trend.boundingBox())!.height).toBeCloseTo(panelHeight, 1)

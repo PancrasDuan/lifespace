@@ -1,8 +1,14 @@
 import type { Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
-import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+
+import { dirname, join } from 'node:path'
+
+// Normal test output is ignored; explicit evidence capture may choose a directory.
+export const tokenScreenshotPath = (name: string) => join(process.env.TOKEN_TREND_SCREENSHOTS || '.cache/token-frontend', name)
 
 async function capture(page: Page, path: string, fullPage: boolean) {
+  await mkdir(dirname(path), { recursive: true })
   const files = [...(await readdir('src/token')).filter(file => /\.(tsx?|css)$/.test(file)).map(file => `src/token/${file}`), 'src/app/App.tsx', 'src/auth/token-confirmation-return.ts', 'src/auth/AuthGate.tsx', 'src/app/AppLayout.tsx', 'src/app/AppNavigation.tsx', 'src/shared/token-backend-contract.ts'].sort()
   const source = createHash('sha256')
   for (const file of files) source.update(file).update(await readFile(file))

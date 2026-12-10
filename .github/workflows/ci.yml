@@ -123,9 +123,7 @@ jobs:
             node tests/support/run-ledger-boundary-restore.mjs
             node tests/support/run-governance-cutover.mjs
           else
-            node tests/support/run-recurring-database.mjs --browser
             npm run test:database -- --browser --workers=1
-            npm run test:database -- --goals-only --browser --workers=1
           fi
 
   build:
