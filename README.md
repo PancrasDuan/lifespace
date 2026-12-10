@@ -38,7 +38,7 @@ npm run test:browser
 
 隔离工具可由 PATH 或 `POSTGRES_BIN` / `POSTGREST_BIN` 指定，PG17 与真实 PostgREST 为必需。测试入口为 `npm run test:database`、`npm run test:token-database`，参数及初始化由 [runner](tests/support/) 和 [CI](.github/workflows/ci.yml) 维护。Token 安装包及跨平台验证见 [采集器说明](docs/token-collector.md)。独立专项：`npm run test:security`（完整隔离构建/运行时与日志安全检查），`npm run test:database:runner`（runner 防误验收），`npm run test:ledger-cleanup`（旧字段清理），均非替代 CI 的同义入口。测试缓存与报告（含 Token PNG/JSON）默认放在 `.cache/`；停止服务后 `npm run clean` 清理缓存及构建产物，不删除本地密钥或依赖。
 
-CI 在 PR 上始终产生 `validate`：仅 [明确允许的普通 Markdown 路径](scripts/ci-validation.mjs) 的非执行文件纯修改使用密钥扫描、文档链接及分流门禁检查；新增/删除/重命名、混合改动、治理、代码、测试、鉴权、安全及未知改动一律完整验证。main 严格要求 PR + 最新 main + validate、管理员无绕过，故正常 squash 合并后的 main push 只重复上述轻量检查；异常 push 或手动 CI 走完整验证。分支保护不应放宽。Cloudflare 独立从已验证的 main 类型检查和生产构建（`build:ci`），`deploy` 保留产物 Access 配置及 dev vars 清理检查，不再重复 API/portable security 测试。
+CI 在 PR 上始终产生 `validate`：仅 [明确允许的历史索引/研究 Markdown 路径](scripts/ci-validation.mjs) 的非执行文件纯修改使用密钥扫描、文档链接及分流门禁检查；新增/删除/重命名、混合改动、治理、当前契约（含 README 等入口）、代码、测试、鉴权、安全及未知改动一律完整验证。main 严格要求 PR + 最新 main + validate、管理员无绕过，故正常 squash 合并后的 main push 只重复上述轻量检查；异常 push 或手动 CI 走完整验证。分支保护不应放宽。Cloudflare 独立从已验证的 main 类型检查和生产构建（`build:ci`），`deploy` 保留产物 Access 配置及 dev vars 清理检查，不再重复 API/portable security 测试。
 
 开发与上线按 [AGENTS.md](AGENTS.md) 及 [lifespace-workflow](.agents/skills/lifespace-workflow/SKILL.md) 执行。生产由 Cloudflare Workers Builds 从 `main` 构建（`npm run build:ci`）和发布（`npm run deploy`）；运行时 secrets 不进入 Git 或构建环境。合并前核对最新 main 和最终 HEAD 的 validate，发布后核对部署 SHA 及只读探针。
 

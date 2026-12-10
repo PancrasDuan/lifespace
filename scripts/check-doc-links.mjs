@@ -3,9 +3,23 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, posix, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+function withoutFences(content) {
+  let fence
+  const prose = []
+  for (const line of content.split('\n')) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = undefined
+    } else if (marker) {
+      fence = marker[1]
+    } else prose.push(line)
+  }
+  return prose.join('\n')
+}
+
 function headingSlugs(content) {
   const counts = new Map(), slugs = new Set()
-  for (const match of content.matchAll(/^#{1,6}\s+(.+?)\s*#*$/gm)) {
+  for (const match of withoutFences(content).matchAll(/^#{1,6}\s+(.+?)\s*#*$/gm)) {
     const base = match[1].toLowerCase().replace(/[^\p{L}\p{N}\p{M}_ -]/gu, '').replace(/ /g, '-')
     const n = counts.get(base) ?? 0
     counts.set(base, n + 1)
@@ -27,8 +41,8 @@ export function checkDocLinks(files, read) {
   let checked = 0
   for (const file of files.filter(name => name.endsWith('.md'))) {
     const content = read(file)
-    for (const match of content.matchAll(/\]\(<?([^\s)>]+)>?(?:\s+"[^"]*")?\)|^\s*\[[^\]\n]+\]:\s*<?([^\s>]+)>?/gm)) {
-      const target = match[1] || match[2]
+    for (const match of withoutFences(content).matchAll(/\]\((?:<([^>\n]+)>|((?:[^\s()]|\([^()\n]*\))+))(?:\s+"[^"]*")?\)|^ {0,3}\[[^\]\n]+\]:[ \t]*(?:<([^>\n]+)>|([^\s>]+))/gm)) {
+      const target = match[1] || match[2] || match[3] || match[4]
       if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(target)) continue
       checked++
       try {

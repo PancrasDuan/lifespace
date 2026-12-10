@@ -16,9 +16,9 @@ test('classifies real Git changes conservatively, including moves and unavailabl
   const push = (base, head, extra = {}) => modeFor({ event: 'push', ref: 'refs/heads/main', base, head, forced: 'false', created: 'false', ...extra }, repo)
   try {
     git('init', '-q', '-b', 'main')
-    for (const path of ['README.md', 'docs/history.md', 'CONTEXT.md', 'AGENTS.md', 'DESIGN.md', 'docs/db-worker-boundary-governance.md', 'docs/agents/solution-design.md', 'docs/auth-setup.md', 'tools/token-collector/README.md', 'tests/fixture.md', 'src/app.ts', 'scripts/task.sh', '.github/workflows/ci.yml']) file(path, 'before')
+    for (const path of ['README.md', 'docs/history.md', 'docs/itab-calendar-research.md', 'docs/adventure/README.md', 'docs/ledger/README.md', 'docs/token.md', 'docs/service-status-sources.md', 'CONTEXT.md', 'AGENTS.md', 'DESIGN.md', 'docs/db-worker-boundary-governance.md', 'docs/agents/solution-design.md', 'docs/auth-setup.md', 'tools/token-collector/README.md', 'tests/fixture.md', 'src/app.ts', 'scripts/task.sh', '.github/workflows/ci.yml']) file(path, 'before')
     const base = commit()
-    file('README.md', 'after')
+    file('docs/itab-calendar-research.md', 'after')
     const oneDoc = commit()
     file('docs/history.md', 'after')
     const docs = commit()
@@ -34,7 +34,7 @@ test('classifies real Git changes conservatively, including moves and unavailabl
     assert.equal(push(base, oneDoc, { created: 'true' }), 'full')
     assert.equal(push(base, oneDoc, { ref: 'refs/heads/other' }), 'full')
     assert.equal(pr(base, oneDoc, { event: 'workflow_dispatch' }), 'full')
-    for (const path of ['CONTEXT.md', 'AGENTS.md', 'DESIGN.md', 'docs/db-worker-boundary-governance.md', 'docs/agents/solution-design.md', 'docs/auth-setup.md', 'tools/token-collector/README.md', 'tests/fixture.md', 'src/app.ts', 'scripts/task.sh', '.github/workflows/ci.yml', 'docs/unknown.md']) {
+    for (const path of ['README.md', 'docs/adventure/README.md', 'docs/ledger/README.md', 'docs/token.md', 'docs/service-status-sources.md', 'CONTEXT.md', 'AGENTS.md', 'DESIGN.md', 'docs/db-worker-boundary-governance.md', 'docs/agents/solution-design.md', 'docs/auth-setup.md', 'tools/token-collector/README.md', 'tests/fixture.md', 'src/app.ts', 'scripts/task.sh', '.github/workflows/ci.yml', 'docs/unknown.md']) {
       git('reset', '--hard', docs)
       file(path, 'changed')
       const head = commit()
@@ -47,11 +47,11 @@ test('classifies real Git changes conservatively, including moves and unavailabl
     renameSync(join(repo, 'src/app.ts'), join(repo, 'docs/history.md'))
     assert.equal(pr(docs, commit()), 'full', 'rename from executable')
     git('reset', '--hard', docs)
-    git('update-index', '--chmod=+x', 'README.md')
+    git('update-index', '--chmod=+x', 'docs/itab-calendar-research.md')
     git('commit', '-m', 'executable doc')
     assert.equal(pr(docs, git('rev-parse', 'HEAD')), 'full', 'executable Markdown')
     git('reset', '--hard', docs)
-    rmSync(join(repo, 'README.md'))
+    rmSync(join(repo, 'docs/itab-calendar-research.md'))
     assert.equal(pr(docs, commit()), 'full', 'deletion')
   } finally { rmSync(repo, { recursive: true, force: true }) }
 })

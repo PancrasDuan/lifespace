@@ -22,3 +22,13 @@ test('missing local assets, heading anchors and outside paths fail', () => {
   assert.equal(result.checked, 5)
   assert.equal(result.errors.length, 5)
 })
+
+test('angle-delimited spaces, literal parentheses and fenced examples are distinguished', () => {
+  const result = inspect({
+    'README.md': '[space](<docs/a b.md>) [paren](docs/file(1).md)\n[ref]: <docs/a b.md>\n```md\n[example](not-a-link.md)\n```\n',
+    'docs/a b.md': '# Hi',
+    'docs/file(1).md': '# File',
+  })
+  assert.deepEqual(result, { checked: 3, errors: [] })
+  assert.equal(inspect({ 'README.md': '[broken](<missing file.md>)' }).errors.length, 1)
+})

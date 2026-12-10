@@ -1,18 +1,15 @@
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
-// Only reviewed navigation / ordinary reference prose has a lightweight PR
+// Only reviewed historical indexes / ordinary research prose have a light PR
 // path. Unknown paths, additions/deletions/renames, contracts, governance,
-// executable files and test fixtures deliberately retain the full gate.
+// executable files, present-day contracts/README policies and test fixtures
+// deliberately retain the full gate.
 export const ordinaryDocs = new Set([
-  'README.md',
   'docs/history.md',
-  'docs/adventure/README.md',
-  'docs/ledger/README.md',
-  'docs/token.md',
-  'docs/service-status-sources.md',
   'docs/itab-calendar-research.md',
   'docs/xai-substatus-research.md',
+  'docs/tokscale-206-upstream-research.md',
 ])
 
 export const fullJobs = [

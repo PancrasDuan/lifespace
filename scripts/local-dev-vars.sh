@@ -44,6 +44,10 @@ save_local_pair() (
   prepare_dev_vars
   tmp=$(mktemp .dev.vars.XXXXXX)
   trap 'rm -f -- "$tmp"' EXIT
+  if ! git check-ignore -q "$tmp"; then
+    printf '临时配置文件未被 Git 忽略，未修改配置。\n' >&2
+    return 1
+  fi
   if [[ -f .dev.vars ]]; then
     awk -v k1="$key1" -v k2="$key2" '$0 !~ ("^" k1 "=") && $0 !~ ("^" k2 "=")' .dev.vars > "$tmp"
   fi
