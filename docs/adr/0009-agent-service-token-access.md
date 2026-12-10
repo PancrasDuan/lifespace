@@ -1,5 +1,7 @@
 # 外部 Agent 使用独立凭据访问个人账单
 
+> 历史决策：旧通道已按 ADR 0015/0016 永久退役；现行统一 Access 见 [ADR 0027](0027-cloudflare-access-auth.md)，自建 OAuth 亦按 [ADR 0028](0028-retire-supabase-auth-and-oauth-grants.md) 永久退役，不得恢复旧凭据。
+
 #193 已批准用 [ADR 0012](0012-mcp-oauth-grants.md) 替代本文的手动凭据优先选择；本文身份绑定与 Access 规则保留用于隔离旧通道。独立凭据、owner、逐请求准入及在途请求边界继续适用。
 
 外部 Agent 通过专属 MCP 入口访问本人交易账户和创建普通流水。Agent 不持有网页的 Supabase 登录会话：Cloudflare Access 先验证 Service Token，Worker 再验证 Access 身份断言，查找服务端维护的凭据标识与用户绑定，并在线核对用户及当前准入白名单。未知或停用的绑定、无效身份及上游故障均拒绝访问。

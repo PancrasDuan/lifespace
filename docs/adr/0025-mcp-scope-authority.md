@@ -4,7 +4,7 @@
 
 > 本稿为 [四层逻辑架构 ADR 0026（原则已确认）](0026-worker-db-responsibility.md) 的 MCP 具体案例方案，2026-12-02 用户已批准本地实施。Worker 是 scope 业务权威，RPC 是受控 grant 访问与事务组织层（持久化、兑换、撤销），DB 是稳定结构与一致性底座；不得将本稿单独视为全项目最终范围。
 
-**状态：Accepted（本地实施已授权；合并、迁移与生产发布待授权）。** [专项 Issue #254](https://github.com/PancrasDuan/lifespace/issues/254)（关联总任务 #251）；详见[方案与发布门禁草案](../mcp-oauth-scope-governance.md)。
+**状态：Accepted（本地实施已授权；合并、迁移与生产发布待授权）。** [专项 Issue #254](https://github.com/PancrasDuan/lifespace/issues/254)（关联总任务 #251）；详见[方案与发布门禁草案](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/mcp-oauth-scope-governance.md)。
 
 ## 背景与决定
 

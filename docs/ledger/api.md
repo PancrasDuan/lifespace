@@ -1,8 +1,8 @@
 # 账单、账户、退款与转账接口
 
-> 2026-12-02：#255/#258 四层职责治理已在本地候选版实施，尚未获生产发布授权；本文新增的 RPC 合同对应候选版本，现网以实际部署版本及已执行迁移为准。外部 REST/MCP 请求、产品数值、回执和用户交互保持原约定；部署/回退门禁见 [四层治理](four-layer-boundary.md)。
+> #255/#258 四层职责治理已随 [PR #260](https://github.com/PancrasDuan/lifespace/pull/260) 合入 main。下文为现行公开契约及固定 RPC 职责；旧安装和切换说明只作历史记录。现行准入见 [Access](../auth-setup.md)。
 
-#90–#94 与 #118–#121 的正式契约位于 `src/shared/ledger.ts`。所有接口均逐次核验现有登录身份与准入白名单，由 Worker 注入可信 owner，响应为 `Cache-Control: no-store`。浏览器角色没有四表及账单 RPC 权限，交易事实不提供修改接口。
+#90–#94 与 #118–#121 的正式契约位于 `src/shared/ledger.ts`。所有接口均由 Access 准入，Worker 逐次验证可信 Access assertion、映射并注入可信 owner，响应为 `Cache-Control: no-store`。浏览器角色没有四表及账单 RPC 权限，交易事实不提供修改接口。
 
 | 接口 | 请求 | 成功响应 |
 | --- | --- | --- |
@@ -33,7 +33,7 @@
 
 退款固定服务端收入方向、父标识、交易账户和支出分类，不接受客户端覆盖。父必须为本人未删除普通支出；时间不早于父支出且允许同秒。`ledger_refund` 的 prepare 在共享锁内优先检查包含已删除记录的请求编号，提供本人父流水、全部有效退款合计和账户余额的一致快照；Worker 决定父资格、退款时间、剩余额度和结果余额。commit 在 owner 排他锁内查重、核对原版本和固有父子关联结构，原样继承账户/分类，原子插入、余额更新并递增版本；失败完整回滚。重复成功请求在余额减少、已全额或父已删除后仍返回原标识和当前版本，不重建、不重新计入。退款重复请求比较父标识、金额、时间及 trim 后备注；不同编号的相同内容允许分别保存。
 
-Agent 可通过 `/api/agent/mcp` 的 `create_ledger_refund` 使用同一退款服务，以 `id` 传入同名路径父标识，其余四个字段与 REST 相同。`list_ledger_entries`／`get_ledger_entry` 分别复用 `GET /api/ledger/entries` 与 `GET /api/ledger/entries/:id` 的读取服务；REST 查询解析保持原样，MCP 使用严格 JSON 输入，成功数据、参数语义及错误体与 REST 一致。沿用可信 owner 注入和稳定错误代码，MCP 业务失败为 `result.isError: true`，并在 `structuredContent` 与文本内容返回与 REST 相同的 `{ error: { code, message } }`；成功返回相同数据。网页契约及鉴权不变，Agent 凭据不能直接访问网页接口。对话确认及读取父流水的边界见 [Agent MCP](../agent-mcp.md)。
+Agent 可通过 `/api/agent/mcp` 的 `create_ledger_refund` 使用同一退款服务，以 `id` 传入同名路径父标识，其余四个字段与 REST 相同。`list_ledger_entries`／`get_ledger_entry` 分别复用 `GET /api/ledger/entries` 与 `GET /api/ledger/entries/:id` 的读取服务；REST 查询解析保持原样，MCP 使用严格 JSON 输入，成功数据、参数语义及错误体与 REST 一致。沿用可信 owner 注入和稳定错误代码，MCP 业务失败为 `result.isError: true`，并在 `structuredContent` 与文本内容返回与 REST 相同的 `{ error: { code, message } }`；成功返回相同数据。网页与 MCP 均由 Access 准入，仍分别核验各入口的请求边界。对话确认及读取父流水的边界见 [Agent MCP](../agent-mcp.md)。
 
 失败统一为 `{ error: { code, message } }`。稳定业务错误包括 `INVALID_ENTRY` / `INVALID_ACCOUNT` / `INVALID_QUERY` / `FUTURE_TIME` / `REFUND_TIME`（400）、`REQUEST_ID_REUSED` / `LIST_CHANGED` / `REFUND_PARENT_INVALID` / `REFUND_LIMIT` / `DELETE_SCOPE_CHANGED` / `ACCOUNT_NAME_TAKEN` / `BALANCE_CHANGED` / `BALANCE_LIMIT`（409）、`NOT_FOUND` / `ACCOUNT_NOT_FOUND`（404）、`LEDGER_UNAVAILABLE` / `SAVE_UNKNOWN` / `DELETE_UNKNOWN`（503），另沿用现有 `AUTH_*`。未知数据库或传输故障不回传原始响应、输入或凭据；仅 RPC 明确返回原子版本冲突时，Worker 才有界重读并依据原请求重新决策，未知提交结果不自动重写；创建／退款在无法确认时返回 `SAVE_UNKNOWN`，删除返回 `DELETE_UNKNOWN`。页面仅在当前挂载期间保存待确认命令供显式重试，不自动重提、不写本地存储；确认成功后重读失败只重试读取。
 

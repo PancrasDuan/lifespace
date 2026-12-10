@@ -1,8 +1,8 @@
 # #244 P1：Adventure 单动作写入契约
 
-> #256/#259 未发布候选：本文件的当前固定提交/读取职责以以下更新为准；P1 原动作拆分及历史发布说明保留。没有新公开 HTTP、MCP 工具或运行时兼容写入口。
+> #244 单动作写入及 #256/#259 固定提交职责分别由 PR #245、#260 合入；当前以本文 #259 签名、[四层职责](worker-db-boundary.md) 及实际共享 schema 为准。历史发布方案及当时授权状态见文末，不能作为新迁移指令。
 
-状态：2026-11-30 用户确认方案并授权本地实施与验证；禁止过度设计，能通过停机解决的问题用停机解决。交付分级为**需确认的变更**，合并和生产操作另行授权。
+历史实施状态：2026-11-30 用户确认方案并授权本地实施与验证；禁止过度设计，能通过停机解决的问题用停机解决。交付分级为**需确认的变更**，合并和生产操作另行授权。
 
 ## 接口及适用范围
 
@@ -31,7 +31,7 @@ P1 历史范围只处理原 commands 写入口；当时工作区读取、成长�
 
 所有写入的 Header 为 `X-Adventure-Client-Version: adventure-actions-1`，JSON 平铺 requestId、expectedVersion 和动作字段；拒绝 type、旧 command 包装、owner 及无关参数。P1 的四参数固定签名在 #259 候选中仅 createGoal 保留；其余动作使用以下固定附加参数。在内部固定重建旧 type 的规范化 JSONB 命令，p_payload 不接受 type。Worker 仍从认证身份确定 owner； Zod Schema 与历史命令规范化保持一致（包括缺省、null 和 UUID 文本）；当前 editTask 要求所有字段，缺字段的历史形状仅供回执查询。响应仍为原 {version,result} 及原错误语义。详见 src/shared/adventure-actions.ts、src/shared/adventure-planning.ts 和迁移 SQL。
 
-### #259 固定内部 RPC 签名（未发布）
+### #259 固定内部 RPC 签名
 
 各固定写函数均有基础参数 `p_owner uuid, p_request_id text, p_expected_version bigint, p_payload jsonb`，以下按实际顺序增加参数（PostgREST 使用命名参数）。附加字段仅由 Worker 从可信事实生成，公开请求不得携带。
 
@@ -61,7 +61,7 @@ createGoal 无需状态资格读取；其预览使用 `adventure_planning_previe
 
 pending IndexedDB、owner 锁、规范化原封套保留。新前端显式重试合法旧形状时将其映射到独立新接口，未更换编号、version、today 或命令内容；历史退役形状、超过当前产品上限的旧合法规范化封套只查回执；lookup 不使用现行产品上限，实际新执行严格当前 schema。响应未知保留 pending，成功后查询失败只重读。旧标签仍可能停在未知状态，不能强制刷新尚未保全原封套的旧页面。独立方案评审要求的同摘要重放顺序、锁超时、双向回退验收均纳入本次验证。
 
-## 发布方向（未授权生产操作）
+## 历史发布方案（当时未授权生产操作）
 
 历史 P1 迁移 `20261130090000_adventure_write_actions.sql` 新增动作函数、私有辅助函数与精确授权，删除被替代旧函数；业务五表、行和历史事实不变化。删除既有函数属于破坏性函数契约变更，不是纯新增。新旧 Worker 与数据库不兼容，因此拟一次短维护窗口协调切换，无长期兼容桥、双写或自动回滚编排。#256/#259 候选按 `20261202010000_adventure_text_policy.sql` → `20261202020000_adventure_worker_decisions.sql` 原位迁移，各自单事务并在 COMMIT 前核对目录、ACL 和历史结构；严禁在两迁移间恢复流量。P2 varchar→text 需旧 DB backend 全部重连，P3 删除被替代内部签名。不允许生产操作，完整门禁以 [四层边界](worker-db-boundary.md#迁移恢复执行边界) 为准。
 

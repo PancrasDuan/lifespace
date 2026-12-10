@@ -1,6 +1,6 @@
 # 取消主线，目标保留可选分类标签
 
-状态：2026-11-11 已确认，Issue #164、#168。实现与集成验证状态见 [集成验收](../adventure/qa-goal-integration.md)；生产迁移、合并和发布须另获授权。
+状态：2026-11-11 已确认，Issue #164、#168。实现与集成验证状态见 [集成验收](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/adventure/qa-goal-integration.md)；生产迁移、合并和发布须另获授权。
 
 ## 决定
 
@@ -24,4 +24,4 @@
 - 分类标签去掉首尾空白后非空时为 1–200 个字符；空字符串表示无标签。改名不回写历史。
 - 这会触及目标创建、变更、持久化归属字段、历史快照和公开接口，属于需确认的变更；已获本地实施授权，合并及发布须取得具体授权。
 
-具体规则见 [D32](../adventure/decisions.md)、[D33](../adventure/decisions.md)、[D34 和 D35](../adventure/decisions.md)。
+具体规则见 [D32](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/adventure/decisions.md)、[D33](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/adventure/decisions.md)、[D34 和 D35](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/adventure/decisions.md)。

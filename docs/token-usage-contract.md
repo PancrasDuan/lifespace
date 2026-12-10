@@ -1,6 +1,8 @@
 # Token 首阶段统计契约
 
-> 本文保留阶段范围与当时验证；累计实现、已收敛结论及独立验收门禁见 [统一集成验收](token-integration.md)。
+> 统计契约继续以共享 schema、[采集器协议](token-collector.md) 及 ADR 0019/0020/0022 为准；以下阶段验证保留时间边界。
+
+> 本文保留阶段范围与当时验证；累计实现、已收敛结论及独立验收门禁见 [统一集成验收](https://github.com/PancrasDuan/lifespace/blob/84089d3dff7a448166d0448cb0fbad1a8720969a/docs/token-integration.md)。
 
 对应 [#206](https://github.com/PancrasDuan/lifespace/issues/206)，父任务 [#205](https://github.com/PancrasDuan/lifespace/issues/205)，规划 #79／#82／#83／#85。仅实现本地契约与适配，不代表上传链路或整个 MVP 完成。领域依据见 [ADR 0019](adr/0019-token-local-rollup-contract.md)。
 
