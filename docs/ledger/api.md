@@ -2,7 +2,7 @@
 
 > #255/#258 四层职责治理已随 [PR #260](https://github.com/PancrasDuan/lifespace/pull/260) 合入 main。下文为现行公开契约及固定 RPC 职责；旧安装和切换说明只作历史记录。现行准入见 [Access](../auth-setup.md)。
 
-#90–#94 与 #118–#121 的正式契约位于 `src/shared/ledger.ts`。所有接口均逐次核验现有登录身份与准入白名单，由 Worker 注入可信 owner，响应为 `Cache-Control: no-store`。浏览器角色没有四表及账单 RPC 权限，交易事实不提供修改接口。
+#90–#94 与 #118–#121 的正式契约位于 `src/shared/ledger.ts`。所有接口均由 Access 准入，Worker 逐次验证可信 Access assertion、映射并注入可信 owner，响应为 `Cache-Control: no-store`。浏览器角色没有四表及账单 RPC 权限，交易事实不提供修改接口。
 
 | 接口 | 请求 | 成功响应 |
 | --- | --- | --- |
