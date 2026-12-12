@@ -60,9 +60,9 @@
   .la-form { padding: 0 20px 21px; }
 }
 
-.la-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 14px; padding: 18px; border-radius: 16px; background: #e3eee2; color: #315b42; font-size: 12px; }
-.la-overview dd { margin: 5px 0 0; color: #202b25; font-size: clamp(16px, 1.6vw, 24px); font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.la-overview div:last-child dd { color: #315b42; font-weight: 650; }
+.la-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 14px; padding: 18px; border-radius: 16px; background: var(--sage-primary-soft); color: var(--sage-action); font-size: 12px; }
+.la-overview dd { margin: 5px 0 0; color: var(--sage-ink); font-size: clamp(16px, 1.6vw, 24px); font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.la-overview div:last-child dd { color: var(--sage-action); font-weight: 650; }
 .la-actions { display: flex; justify-content: flex-end; gap: 12px; }
 .la-actions .la-transfer { margin-left: 0; min-height: 36px; padding: 0 4px; }
 @media (max-width: 600px) {

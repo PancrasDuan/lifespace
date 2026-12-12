@@ -77,6 +77,15 @@ test.describe('正式财务页账户 → Worker → 隔离数据库', () => {
     await expect(page.getByRole('article', { name: '信用' })).not.toContainText('溢缴款')
     await repay.click()
     await expect(dialog.getByLabel('转账金额', { exact: true })).toHaveValue('')
+    await dialog.getByLabel('转出账户', { exact: true }).selectOption(bank)
+    await dialog.getByLabel('转账金额', { exact: true }).fill('1')
+    const warning = page.waitForEvent('dialog').then(async prompt => {
+      const text = prompt.message()
+      await prompt.dismiss()
+      return text
+    })
+    await dialog.getByRole('button', { name: '确认转账' }).click()
+    expect(await warning).toContain('余额已隐藏')
   })
 
   test('当前余额编辑保留中间态，失焦补齐两位，直接 Enter 也能保存 980.', async ({ page }) => {

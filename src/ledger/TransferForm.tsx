@@ -28,14 +28,16 @@ export function TransferForm({ repayment, fromAccountId, submission, cancel, bal
   const overLimit = fromBalance !== undefined && Math.abs(fromBalance) > ledgerLimits.amountCents || toBalance !== undefined && Math.abs(toBalance) > ledgerLimits.amountCents
   function submit(event: FormEvent) {
     event.preventDefault()
-    const excess = !frozen && target?.accountType === 'credit_card' && toBalance !== undefined && toBalance > 0 && !overLimit && source
-    if (excess && !window.confirm('转入后信用卡将有溢缴款。确认超额还款吗？')) return
+    const confirmCredit = !frozen && target?.accountType === 'credit_card' && source && toBalance !== undefined &&
+      (balancesHidden || toBalance > 0) && !overLimit
+    const prompt = balancesHidden ? '余额已隐藏，超过待还金额的部分将成为溢缴款。确认转入信用卡吗？' : '转入后信用卡将有溢缴款。确认超额还款吗？'
+    if (confirmCredit && !window.confirm(prompt)) return
     void submission.submit(() => {
       const parsed = ledgerTransferSchema.safeParse({ requestId: crypto.randomUUID(), fromAccountId: from, toAccountId: to, amountCents: yuanToCents(amount), occurredAt: fromDateTimeInput(time), note })
       if (!parsed.success) throw new Error(parsed.error.issues[0]?.message)
       if (Date.parse(parsed.data.occurredAt) > Date.now()) throw new Error('交易时间不能晚于当前北京时间。')
       if (overLimit) throw new Error('操作后的账户余额超出允许范围，请调整金额。')
-      return excess ? { ...parsed.data, confirmedBalanceCents: target.balanceCents } : parsed.data
+      return confirmCredit ? { ...parsed.data, confirmedBalanceCents: target.balanceCents } : parsed.data
     })
   }
   return <form className="lp-entry-form lt-form" onSubmit={submit} noValidate>

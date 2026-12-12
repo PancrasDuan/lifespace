@@ -1,7 +1,7 @@
 import { useMemo, useRef, useSyncExternalStore } from 'react'
 import { useVerifiedIdentity } from '../auth/identity'
 import type { LedgerAccount, LedgerCreate, LedgerEntry, LedgerRefund, LedgerTransfer } from '../shared/ledger'
-import { LedgerError, saveLedger, saveRefund, saveTransfer } from './api'
+import { LedgerError, readLedgerAccounts, saveLedger, saveRefund, saveTransfer } from './api'
 
 export type FormSubmission<Input> = {
   pending: boolean
@@ -40,6 +40,7 @@ export function createLedgerSubmission(owner: string, signal: AbortSignal, onSav
   }
   async function submit(session: Session, readCommand?: () => Command) {
     if (signal.aborted || session.pending || !sessions.has(session)) return
+    const reconfirm = session.frozen && session.errorCode === 'OVERPAYMENT'
     session.message = ''
     session.errorCode = undefined
     try {
@@ -55,6 +56,19 @@ export function createLedgerSubmission(owner: string, signal: AbortSignal, onSav
     publish()
     const command = session.command
     try {
+      // A definitive rejection after a lost response may need fresh consent.
+      // Keep the original ID and all financial fields, including after closing.
+      if (reconfirm && command.kind === 'transfer') {
+        const { accounts } = await readLedgerAccounts(owner, signal)
+        const target = accounts.find(item => item.id === command.input.toAccountId)
+        if (signal.aborted) return
+        if (!target || !window.confirm(`重试向「${target.name}」转入原金额，超过待还金额的部分将成为溢缴款。确认继续吗？`)) {
+          session.errorCode = 'OVERPAYMENT'
+          session.message = '尚未确认，请核对账户后重试原请求'
+          return
+        }
+        command.input.confirmedBalanceCents = target.balanceCents
+      }
       if (command.kind === 'refund') await saveRefund(owner, command.parentId, command.input, signal)
       else if (command.kind === 'transfer') await saveTransfer(owner, command.input, signal)
       else await saveLedger(owner, command.input, signal)

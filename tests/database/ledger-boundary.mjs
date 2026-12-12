@@ -121,7 +121,20 @@ async function verifyHistory(client, fixture) {
   assert.deepEqual(await snapshot(client, owner), before, '旧回执重试写入了事实')
 }
 
-export async function verifyLedgerAccountTypes(client, fixture) {
+export async function verifyLedgerAccountTypes(client, fixture, migration) {
+  for (const [drift, error] of [
+    ['set local role service_role', /LEDGER_RPC_OWNER/],
+    ['grant execute on function public.ledger_transfer(uuid,jsonb,bigint) to anon', /LEDGER_RPC_ACL/],
+    ['grant execute on function public.ledger_account_json(public.ledger_accounts) to service_role', /LEDGER_HELPER_ACL/],
+  ]) {
+    await client.query('begin; ' + drift)
+    try {
+      await assert.rejects(client.query(migration), error)
+    } finally {
+      await client.query('rollback')
+    }
+  }
+  await client.query(migration)
   const before = { ...fixture.before, accounts: fixture.before.accounts.map(row => ({ ...row, account_type: 'other' })) }
   await verifyHistory(client, { ...fixture, before })
   assert.equal((await client.query("select count(*) from public.ledger_accounts where account_type is distinct from 'other'")).rows[0].count, '0')

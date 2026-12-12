@@ -1,17 +1,39 @@
 -- #284. Keep prior hashes for untyped account requests and all existing grants.
 begin;
--- Refuse a missing RPC instead of accidentally creating a new SECURITY DEFINER with default grants.
-do $$
-declare fn text;
+set local lock_timeout = '5s';
+set local search_path = pg_catalog, public;
+
+-- CREATE OR REPLACE must preserve the original capabilities.
+do $owner$
+declare fn text; rpc_id oid; approved_owner oid; service_oid oid;
 begin
-  foreach fn in array array['ledger_account_create(uuid,jsonb,bigint)','ledger_account_update(uuid,uuid,jsonb,bigint)',
-    'ledger_create(uuid,jsonb,bigint)','ledger_refund(uuid,uuid,jsonb,bigint)','ledger_transfer(uuid,jsonb,bigint)',
-    'ledger_delete(uuid,uuid,text,bigint)','ledger_account_json(public.ledger_accounts)'] loop
-    if to_regprocedure('public.' || fn) is null then raise exception 'Missing ledger function %', fn; end if;
+  select oid into strict approved_owner from pg_roles where rolname=current_user;
+  select oid into strict service_oid from pg_roles where rolname='service_role';
+  foreach fn in array array['ledger_account_create(uuid,jsonb,bigint)','ledger_account_update(uuid,uuid,jsonb,bigint)','ledger_create(uuid,jsonb,bigint)','ledger_refund(uuid,uuid,jsonb,bigint)','ledger_transfer(uuid,jsonb,bigint)','ledger_delete(uuid,uuid,text,bigint)'] loop
+    rpc_id := to_regprocedure('public.'||fn);
+    if not exists(select from pg_proc where oid=rpc_id and proowner=approved_owner and prosecdef) then
+      raise exception 'LEDGER_RPC_OWNER';
+    end if;
+    if not has_function_privilege(current_user,rpc_id,'EXECUTE')
+      or not has_function_privilege('service_role',rpc_id,'EXECUTE')
+      or has_function_privilege('service_role',rpc_id,'EXECUTE WITH GRANT OPTION')
+      or has_function_privilege('anon',rpc_id,'EXECUTE')
+      or has_function_privilege('authenticated',rpc_id,'EXECUTE')
+      or exists(select from pg_proc p cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+        where p.oid=rpc_id and (acl.grantee not in (approved_owner,service_oid)
+          or acl.grantor<>approved_owner or acl.privilege_type<>'EXECUTE'
+          or (acl.grantee=service_oid and acl.is_grantable)))
+      then raise exception 'LEDGER_RPC_ACL'; end if;
   end loop;
-end $$;
+  rpc_id := to_regprocedure('public.ledger_account_json(public.ledger_accounts)');
+  if not exists(select from pg_proc where oid=rpc_id and proowner=approved_owner and not prosecdef)
+    or exists(select from pg_proc p cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
+      where p.oid=rpc_id and acl.grantee<>approved_owner)
+    then raise exception 'LEDGER_HELPER_ACL'; end if;
+end $owner$;
+
 alter table public.ledger_accounts add column account_type text not null default 'other'
-  check (account_type in ('debit_card','credit_card','wallet','stored_value','consumer_credit','cash','other'));
+  check (octet_length(account_type) between 1 and 256);
 
 create or replace function public.ledger_account_json(p_account public.ledger_accounts) returns jsonb
 language sql stable set search_path = pg_catalog, public as $$
@@ -50,7 +72,7 @@ begin
   end if;
   if p_version <> v then raise exception 'LEDGER_VERSION_CHANGED'; end if;
   begin
-    if not (p_input ? 'accountType') then raise exception 'INVALID_ACCOUNT'; end if;
+    if jsonb_typeof(p_input->'accountType') is distinct from 'string' then raise exception 'INVALID_ACCOUNT'; end if;
     insert into public.ledger_accounts(owner_id, name, balance_cents, account_type, request_id, request_hash)
       values (p_owner, account_name, amount, p_input->>'accountType', input_request, input_hash) returning id into inserted_id;
   exception when unique_violation then raise exception 'ACCOUNT_NAME_TAKEN'; end;

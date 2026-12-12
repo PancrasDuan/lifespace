@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { authorizedMutation } from '../../src/auth/request'
+import { authorizedFetch, authorizedMutation } from '../../src/auth/request'
 import { createLedgerSubmission } from '../../src/ledger/useLedgerSubmission'
 import type { LedgerCreate, LedgerEntry } from '../../src/shared/ledger'
 
 // Control the existing HTTP seam, while exercising the real response parser and
 // the same submission interface used by the page. No database behavior is faked.
-vi.mock('../../src/auth/request', () => ({ authorizedMutation: vi.fn() }))
+vi.mock('../../src/auth/request', () => ({ authorizedFetch: vi.fn(), authorizedMutation: vi.fn() }))
 const request = vi.mocked(authorizedMutation)
 const owner = '00000000-0000-4000-8000-000000000001'
 const receipt = { entryId: '00000000-0000-4000-8000-000000000002', version: 1, deleted: false }
@@ -38,6 +38,35 @@ describe('账单当前页内提交协作', () => {
     await form.submission.submit(input)
     expect(submission.getSnapshot().form).toBeNull()
     expect(saved).toHaveBeenCalledTimes(1)
+  })
+
+  it('转账未知后原请求重试遇到超额，重新确认只更新余额前提', async () => {
+    const submission = createLedgerSubmission(owner, new AbortController().signal, vi.fn())
+    submission.openTransfer()
+    const form = submission.getSnapshot().form
+    if (form?.kind !== 'transfer') throw new Error('应打开转账')
+    const data = { requestId: crypto.randomUUID(), fromAccountId: crypto.randomUUID(), toAccountId: crypto.randomUUID(),
+      amountCents: 5000, occurredAt: parent.occurredAt, note: '' }
+    request.mockRejectedValueOnce(new TypeError('network failed'))
+      .mockResolvedValueOnce(Response.json({ error: { code: 'OVERPAYMENT', message: '超额' } }, { status: 409 }))
+      .mockResolvedValueOnce(Response.json({ transferId: crypto.randomUUID(), outEntryId: crypto.randomUUID(),
+        inEntryId: crypto.randomUUID(), version: 3, deleted: false }))
+    await form.submission.submit(() => data)
+    submission.close()
+    const retry = submission.getSnapshot().unconfirmed[0].retry
+    await retry()
+    expect(request.mock.calls[1]).toEqual(request.mock.calls[0])
+    vi.mocked(authorizedFetch).mockImplementation(async () => Response.json({ version: 2, accounts: [
+      { id: data.toAccountId, accountType: 'credit_card', name: '卡', balanceCents: -2000, createdAt: parent.createdAt, updatedAt: parent.createdAt },
+    ] }))
+    vi.stubGlobal('window', { confirm: vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true) })
+    try {
+      await retry()
+      expect(request).toHaveBeenCalledTimes(2)
+      await retry()
+      expect(JSON.parse(String(request.mock.calls[2][1]))).toEqual({ ...data, confirmedBalanceCents: -2000 })
+      expect(submission.getSnapshot().unconfirmed).toHaveLength(0)
+    } finally { vi.unstubAllGlobals() }
   })
 
   it('同次保存同步防重，迟到成功保留后来表单', async () => {
