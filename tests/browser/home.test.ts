@@ -76,12 +76,14 @@ test('黄历摘要和已打开详情在本地午夜切换到同一天', async ({
   await page.goto('/')
   const calendar = page.getByRole('article', { name: '日期与黄历', exact: true })
   await expect(calendar).toContainText('八月廿五')
+  await expect(calendar.locator('.year-rhythm')).toContainText('278 / 365')
   await calendar.getByRole('button', { name: '查看日期与黄历详情', exact: true }).click()
   await expect(page.getByRole('dialog')).toContainText('八月廿五')
   await page.clock.fastForward(120000)
   await expect(page.getByRole('dialog')).toContainText('八月廿六')
   await page.getByRole('button', { name: '关闭详情' }).click()
   await expect(calendar).toContainText('八月廿六')
+  await expect(calendar.locator('.year-rhythm')).toContainText('279 / 365')
 })
 
 test('手机显示较长城市名称时，地点与 UTC 时差仍为单行', async ({ page }) => {

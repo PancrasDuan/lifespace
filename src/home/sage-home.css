@@ -52,8 +52,8 @@
 .sage-app.sage-home .panel-footer a:hover { text-decoration: underline; }
 
 /* Time: its local reading and two secondary times are content, not separate nested cards. */
-.sage-app.sage-home .time-content { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: auto auto; gap: 0; height: auto; }
-.sage-app.sage-home .clock-column { min-width: 0; border: 0; border-radius: 0; background: transparent; padding: 0; gap: 5px; justify-content: flex-start; }
+.sage-app.sage-home .time-content { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: auto auto; align-items: stretch; gap: 0; height: auto; }
+.sage-app.sage-home .clock-column { display: flex; flex-direction: column; min-width: 0; border: 0; border-radius: 0; background: transparent; padding: 0; gap: 5px; justify-content: flex-start; }
 .sage-app.sage-home .clock-label { font-size: 13px; font-weight: 470; gap: 5px; min-width: 0; color: inherit; }
 .sage-app.sage-home .clock-label svg { color: var(--quiet); width: 14px; height: 14px; }
 .sage-app.sage-home .clock-label small { margin-left: 0; font-size: 11px; font-weight: 400; color: var(--quiet); }
@@ -63,7 +63,7 @@
 .sage-app.sage-home .world-clock { padding: 14px 8px 0 0; }
 .sage-app.sage-home .world-clock:last-of-type { padding-left: 16px; border-left: 1px solid #dce5db; }
 .sage-app.sage-home .world-clock > strong { font-size: 31px; line-height: 1.16; font-weight: 470; color: inherit; margin: 0; }
-.sage-app.sage-home .world-more { padding: 9px 0 0; margin-top: 10px; font-size: 12px; white-space: normal; }
+.sage-app.sage-home .world-more { position: static; grid-column: 1 / -1; padding: 9px 0 0; margin-top: 10px; font-size: 12px; white-space: normal; }
 .sage-app.sage-home .location { font-size: 13px; color: var(--quiet); }
 .sage-app.sage-home .location > span { font-size: 13px; color: #85552b; }
 .sage-app.sage-home .weather-content { padding: 0; }
@@ -77,16 +77,17 @@
 .sage-app.sage-home .rain-note svg,.sage-app.sage-home .rain-note strong { color: #3c6e69; }
 .sage-app.sage-home .calendar-content { display: flex; flex-direction: column; align-items: stretch; gap: 15px; }
 .sage-app.sage-home .calendar-day { grid-template-columns: auto 1fr; gap: 4px 11px; }
-.sage-app.sage-home .calendar-day > strong { width: 65px; height: 65px; border: 0; border-radius: 18px; background: var(--sage-primary-soft); color: var(--sage-action); font-weight: 450; font-size: 36px; }
+.sage-app.sage-home .panel-calendar .calendar-day > strong { display: grid; place-items: center; width: 65px; height: 65px; border: 0; border-radius: 18px; background: var(--sage-primary-soft); color: var(--sage-action); font-weight: 450; font-size: 36px; }
 .sage-app.sage-home .calendar-day > span,.sage-app.sage-home .calendar-day > p { font-size: 14px; }
 .sage-app.sage-home .lunar-summary { min-width: 0; }
 .sage-app.sage-home .lunar-summary > span { font-size: 14px; font-weight: 520; }
-.sage-app.sage-home .lunar-summary p { font-size: 12px; }
+.sage-app.sage-home .panel-calendar .lunar-summary p { font-size: 12px; }
 .sage-app.sage-home .lunar-summary b { font-size: 11px; padding: 2px 5px; }
-.sage-app.sage-home .year-rhythm { padding-top: 5px; border: 0; margin-top: auto; }
-.sage-app.sage-home .year-rhythm-head { font-size: 12px; }
-.sage-app.sage-home .year-rhythm-track { background: #d9e7d6; height: 6px; }
-.sage-app.sage-home .year-rhythm-track > span { background: var(--accent); }
+.sage-app.sage-home .year-rhythm { width: 100%; padding-top: 5px; margin-top: auto; }
+.sage-app.sage-home .year-rhythm-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--sage-muted); font-variant-numeric: tabular-nums; }
+.sage-app.sage-home .year-rhythm-head strong { color: var(--sage-primary); }
+.sage-app.sage-home .year-rhythm-track { background: #d9e7d6; height: 6px; border-radius: var(--sage-pill); overflow: hidden; }
+.sage-app.sage-home .year-rhythm-track > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
 .sage-app.sage-home .service-primary-content .ai-overall { gap: 8px; justify-content: flex-start; border: 0; background: #e4efe1; border-radius: 99px; width: fit-content; min-width: 128px; padding: 8px 14px; margin: 0 0 6px; }
 .sage-app.sage-home .service-primary-content .ai-overall.ai-state-abnormal { color: #8b4a13; background: #fbe5c7; }
 .sage-app.sage-home .service-primary-content .ai-overall.ai-state-unknown { color: #4e5a52; background: #e8ece6; }
@@ -184,7 +185,7 @@
   .sage-app.sage-home .clock-label { flex-wrap: nowrap; }
   .sage-app.sage-home .clock-label small { font-size: 11px; margin-left: auto; }
   .sage-app.sage-home .calendar-content { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); gap: 12px; align-items: start; }
-  .sage-app.sage-home .calendar-day > strong { width: 48px; height: 54px; font-size: 29px; }
+  .sage-app.sage-home .panel-calendar .calendar-day > strong { width: 48px; height: 54px; font-size: 29px; }
   .sage-app.sage-home .calendar-day { gap: 3px 8px; }
   .sage-app.sage-home .calendar-day > span,.sage-app.sage-home .calendar-day > p { font-size: 12px; }
   .sage-app.sage-home .lunar-summary > span { font-size: 13px; }
@@ -205,7 +206,7 @@
   .sage-app.sage-home .clock-label { gap: 3px; }
   .sage-app.sage-home .clock-label svg { display: none; }
   .sage-app.sage-home .calendar-content { grid-template-columns: 1fr; }
-  .sage-app.sage-home .calendar-day > strong { width: 56px; height: 56px; }
+  .sage-app.sage-home .panel-calendar .calendar-day > strong { width: 56px; height: 56px; }
 }
 .sage-app.sage-home { --panel-padding: 20px; }
 .sage-app.sage-home .home-header { padding-top: 29px; padding-bottom: 22px; }
@@ -241,5 +242,5 @@
 
 /* Keep the smallest time-zone and footer text readable on the warm surface. */
 .sage-app.sage-home .clock-label > small,
-.sage-app.sage-home .page-note { color: var(--sage-ink); }
+.sage-app.sage-home .page-note { color: var(--sage-muted); opacity: 1; }
 .sage-app.sage-home .day-overview, .sage-app.sage-home .operations-overview { min-width: 0; }
