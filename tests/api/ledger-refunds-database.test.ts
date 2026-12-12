@@ -28,6 +28,17 @@ describe.skipIf(!ledgerRpc)('退款正式 HTTP 与隔离 PostgreSQL/PostgREST �
     return ledgerReceiptSchema.parse(await response.json())
   }
   const detail = async (owner: string, id: string) => ledgerDetailSchema.parse(await (await ledgerRequest(owner, `/api/ledger/entries/${id}`)).json())
+  it('结清后的退款允许信用卡溢缴款，消费信贷拒绝正余额', async () => {
+    const owner = crypto.randomUUID()
+    for (const accountType of ['credit_card', 'consumer_credit']) {
+      const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: accountType, accountType, balanceCents: 0 })
+      const { accountId } = await response.json() as { accountId: string }
+      const { entryId } = await write(owner, await ordinaryEntry(owner, { accountId, amountCents: -3000 }))
+      expect((await ledgerRequest(owner, '/api/ledger/accounts/' + accountId, { requestId: crypto.randomUUID(), balanceCents: 0, expectedBalanceCents: -3000 }, 'PATCH')).status).toBe(200)
+      expect((await ledgerRequest(owner, path(entryId), refundInput())).status).toBe(accountType === 'credit_card' ? 200 : 409)
+    }
+  })
+
   it('500笔最大备注合法退款的父详情保持有界且所有关联可稳定翻页访问', async () => {
     const owner = crypto.randomUUID(), parent = await write(owner, await ordinaryEntry(owner, { amountCents: -501 }))
     const ids: string[] = []

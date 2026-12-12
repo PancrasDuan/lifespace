@@ -1,6 +1,4 @@
 .la-heading-actions { display: flex; align-items: center; gap: 10px; }
-.la-transfer { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin: 13px 0 0 auto; padding: 5px 0 0 10px; border: 0; background: transparent; color: #47673e; font-size: 11px; }
-.la-transfer:hover { color: #284b31; text-decoration: underline; text-underline-offset: 3px; }
 .lt-accounts { display: grid; grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr); align-items: start; gap: 10px; }
 .lp-dialog.entry-card .lt-form > .lt-accounts, .lp-dialog.entry-card .lt-form > .lt-balances, .lp-dialog.entry-card .lt-form > .lt-hint, .lp-dialog.entry-card .lt-form > p { grid-column: 1 / -1; }
 .lt-accounts .lp-field { min-width: 0; }
@@ -18,7 +16,6 @@
 @media (max-width: 720px) {
   .la-heading-actions { gap: 6px; }
   .la-heading-actions > button { padding: 7px 9px; min-height: 38px; font-size: 11px; }
-  .la-transfer { min-height: 38px; margin-top: 5px; }
   .lt-accounts { grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); gap: 6px; }
   .lt-accounts .lp-field select { padding-left: 8px; padding-right: 4px; }
   .lt-swap { min-height: 38px; }

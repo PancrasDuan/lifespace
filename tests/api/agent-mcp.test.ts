@@ -11,7 +11,7 @@ const entry = {
 }
 const page = { items: [entry], total: 1, page: 1, pageSize: 30, version: 4 }
 const detail = { entry, parentEntry: null, transferEntry: null, refunds: [], refundCount: 0, refundedCents: 0, refundPage: 1, refundPageSize: 30, version: 4 }
-const createFacts = { version: 4, balanceCents: 0 }
+const createFacts = { version: 4, accountType: 'other', balanceCents: 0 }
 let fixture: ReturnType<typeof accessFixture>
 let accessToken: string
 let oauthFetch: typeof fetch
@@ -76,7 +76,7 @@ test('工具发现提供账户、流水读取、普通流水与 REST 一致的�
 })
 
 test('账户查询返回本人完整账户数据，包括余额', async () => {
-  upstream(url => url.endsWith('/rpc/ledger_accounts_list') ? Response.json({ accounts: [{ id: '00000000-0000-4000-8000-000000000004', name: '支付宝', balanceCents: 12345, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z' }], version: 3 }) : undefined)
+  upstream(url => url.endsWith('/rpc/ledger_accounts_list') ? Response.json({ accounts: [{ id: '00000000-0000-4000-8000-000000000004', name: '支付宝', accountType: 'other', balanceCents: 12345, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z' }], version: 3 }) : undefined)
   const response = await request({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_ledger_accounts', arguments: {} } })
   expect(response.status).toBe(200)
   expect(await response.json()).toMatchObject({ id: 2, result: { structuredContent: { accounts: [{ name: '支付宝', balanceCents: 12345 }], version: 3 } } })
@@ -339,8 +339,8 @@ test('初始化缺少客户端信息时返回参数错误', async () => {
 })
 
 const refund = { id: '00000000-0000-4000-8000-000000000008', requestId: '00000000-0000-4000-8000-000000000009', amountCents: 500, occurredAt: '2026-01-02T03:04:05Z', note: '  退货  ' }
-const refundFacts = { version: 4, parent: { ...entry, id: refund.id }, balanceCents: -3500, refundedCents: 0 }
-const missingRefundFacts = { version: 4, parent: null, balanceCents: null, refundedCents: 0 }
+const refundFacts = { version: 4, accountType: 'other', parent: { ...entry, id: refund.id }, balanceCents: -3500, refundedCents: 0 }
+const missingRefundFacts = { version: 4, accountType: null, parent: null, balanceCents: null, refundedCents: 0 }
 const refundCall = (args: unknown = refund) => request({ jsonrpc: '2.0', id: 'refund', method: 'tools/call', params: { name: 'create_ledger_refund', arguments: args } })
 
 test('退款允许 trim 后恰好 500 个 Unicode 码点，发现契约不误限原始长度', async () => {

@@ -12,7 +12,7 @@ export async function verifyLedgerReadLocks(client, rpcUrl) {
     const prepared = (await client.query(sql, [owner, value, null])).rows[0].result
     return (await client.query(sql, [owner, value, prepared.version])).rows[0].result
   }
-  const createAccount = async owner => (await prepareCommit('ledger_account_create', owner, { requestId: crypto.randomUUID(), name: '隔离锁验证', balanceCents: 0 })).accountId
+  const createAccount = async owner => (await prepareCommit('ledger_account_create', owner, { requestId: crypto.randomUUID(), name: '隔离锁验证', accountType: 'other', balanceCents: 0 })).accountId
   const accountId = await createAccount(owner)
   const input = (id = accountId) => JSON.stringify({ requestId: crypto.randomUUID(), direction: 'expense', amountCents: -100,
     occurredAt: '2024-02-29T00:00:00Z', accountId: id, categoryCode: 'dining', note: '' })

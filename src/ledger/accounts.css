@@ -51,11 +51,34 @@
   .la-card-heading { gap: 6px; padding-bottom: 18px; }
   .la-card-heading h3 { font-size: 11px; }
   .la-account-icon { width: 25px; height: 25px; border-radius: 6px; }
-  .la-account-icon > svg { width: 15px; }
   .la-edit { position: absolute; right: 3px; top: 39px; width: 44px; height: 44px; }
   .la-balance-label { margin-top: 8px; }
   .la-balance { font-size: 22px; }
   .la-balance > span { margin-right: 3px; font-size: 12px; }
   .la-ledger-heading { padding: 16px 14px 0; }
   .la-form { padding: 0 20px 21px; }
+}
+
+.la-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 14px; padding: 18px; border-radius: 16px; background: var(--sage-primary-soft); color: var(--sage-action); font-size: 12px; }
+.la-overview dd { margin: 5px 0 0; color: var(--sage-ink); font-size: clamp(16px, 1.6vw, 24px); font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.la-overview div:last-child dd { color: var(--sage-action); font-weight: 650; }
+.la-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.la-transfer {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-height: 44px; min-width: 44px; padding: 0 14px;
+  border: 1px solid var(--sage-outline-strong); border-radius: var(--sage-pill);
+  background: var(--sage-surface); color: var(--sage-action);
+  font-size: 13px; font-weight: 550; white-space: nowrap;
+}
+.la-repay { border-color: transparent; background: var(--sage-primary-soft); }
+.la-transfer:hover { background: var(--sage-field); border-color: var(--sage-primary); }
+.la-repay:hover { background: var(--sage-primary); color: white; }
+@media (max-width: 600px) {
+  .la-actions { margin-top: 10px; }
+  .la-transfer { flex: 1; max-width: 90px; padding: 0 5px; gap: 3px; }
+}
+@media (max-width: 600px) {
+  .la-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px; }
+  .la-overview div:last-child { grid-row: 1; grid-column: 1 / -1; }
+  .la-overview div:last-child dd { font-size: 22px; }
 }

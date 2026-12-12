@@ -5,7 +5,7 @@ import { installLedgerDatabase, ledgerRequest, ledgerRpc } from '../support/ledg
 const entry = (accountId: string, overrides: Record<string, unknown> = {}) => ({ requestId: crypto.randomUUID(), direction: 'expense', amountCents: -2000, occurredAt: '2025-01-02T03:04:05Z', accountId, categoryCode: 'dining', note: '', ...overrides })
 const accounts = async (owner: string) => ledgerAccountsSchema.parse(await (await ledgerRequest(owner, '/api/ledger/accounts')).json())
 const createAccount = async (owner: string, balanceCents = 100000, name = '银行卡') => {
-  const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, balanceCents })
+  const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, accountType: 'other', balanceCents })
   expect(response.status).toBe(200)
   return ledgerAccountReceiptSchema.parse(await response.json()).accountId
 }

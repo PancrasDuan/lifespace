@@ -4,7 +4,7 @@ import { ledgerAccountCreateInputSchema, ledgerAccountCreateSchema, ledgerAccoun
 it('历史结构按 UTF-8 技术容量校验，新建仍按当前产品词表及长度', () => {
   const requestId = crypto.randomUUID(), accountId = crypto.randomUUID()
   const name = '😀'.repeat(512), categoryCode = '界'.repeat(85) + 'x', note = '😀'.repeat(4096)
-  const account = { requestId, name, balanceCents: 0 }
+  const account = { requestId, name, accountType: 'other', balanceCents: 0 }
   expect(ledgerAccountCreateInputSchema.safeParse(account).success).toBe(true)
   expect(ledgerAccountCreateInputSchema.safeParse({ ...account, name: name + 'x' }).success).toBe(false)
   expect(ledgerAccountCreateSchema.safeParse(account).success).toBe(false)

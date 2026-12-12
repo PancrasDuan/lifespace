@@ -1,38 +1,52 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, ArrowRightLeft, Link } from 'lucide-react'
 import { useVerifiedIdentity } from '../auth/identity'
-import { ledgerLimits, ledgerTransferSchema, type LedgerTransfer } from '../shared/ledger'
+import { ledgerLimits, ledgerTransferSchema, type LedgerAccount, type LedgerTransfer } from '../shared/ledger'
 import { readLedgerAccounts } from './api'
 import { formatCurrency, fromDateTimeInput, toDateTimeInput, yuanToCents } from './time'
 import { TransactionDateTimeField } from './TransactionDateTimeField'
 import type { FormSubmission } from './useLedgerSubmission'
 import './transfers.css'
 
-export function TransferForm({ fromAccountId, submission, cancel, balancesHidden }: { fromAccountId?: string; submission: FormSubmission<LedgerTransfer>; cancel: () => void; balancesHidden: boolean }) {
+export function TransferForm({ repayment, fromAccountId, submission, cancel, balancesHidden }: { repayment?: LedgerAccount; fromAccountId?: string; submission: FormSubmission<LedgerTransfer>; cancel: () => void; balancesHidden: boolean }) {
   const identity = useVerifiedIdentity()
   const accounts = useQuery({ queryKey: ['ledger', identity.ownerId, 'accounts'], queryFn: ({ signal }) => readLedgerAccounts(identity.ownerId, AbortSignal.any([signal, identity.signal])), retry: false, refetchOnWindowFocus: false })
-  const [from, setFrom] = useState(fromAccountId ?? ''), [to, setTo] = useState('')
-  const [amount, setAmount] = useState(''), [time, setTime] = useState(toDateTimeInput), [note, setNote] = useState('')
+  const [from, setFrom] = useState(fromAccountId ?? ''), [to, setTo] = useState(repayment?.id ?? '')
+  const [editedAmount, setAmount] = useState<string>(), [time, setTime] = useState(toDateTimeInput), [note, setNote] = useState('')
   const { pending, frozen, message } = submission
+  const { refetch } = accounts
+  useEffect(() => {
+    if (submission.errorCode === 'OVERPAYMENT') void refetch()
+  }, [submission.errorCode, refetch])
   const disabled = pending || frozen, choices = accounts.data?.accounts ?? []
   const source = choices.find(item => item.id === from), target = choices.find(item => item.id === to)
+  const due = !balancesHidden && target && target.id === repayment?.id &&
+    (target.accountType === 'credit_card' || target.accountType === 'consumer_credit') && target.balanceCents < 0
+  const amount = editedAmount ?? (due ? (-target.balanceCents / 100).toFixed(2) : '')
   let cents: number | undefined
   try { cents = yuanToCents(amount) } catch { /* Show validation when submitted. */ }
   const fromBalance = source && cents !== undefined ? source.balanceCents - cents : undefined
   const toBalance = target && cents !== undefined ? target.balanceCents + cents : undefined
-  const overLimit = fromBalance !== undefined && Math.abs(fromBalance) > ledgerLimits.amountCents || toBalance !== undefined && Math.abs(toBalance) > ledgerLimits.amountCents
+  const overLimit = !balancesHidden && (fromBalance !== undefined && Math.abs(fromBalance) > ledgerLimits.amountCents || toBalance !== undefined && Math.abs(toBalance) > ledgerLimits.amountCents)
   function submit(event: FormEvent) {
     event.preventDefault()
+    const confirmCredit = !frozen && target?.accountType === 'credit_card' && source && toBalance !== undefined &&
+      (balancesHidden || toBalance > 0) && !overLimit
+    const prompt = balancesHidden ? '余额已隐藏，超过待还金额的部分将成为溢缴款。确认转入信用卡吗？' : '转入后信用卡将有溢缴款。确认超额还款吗？'
+    if (confirmCredit && !window.confirm(prompt)) return
+    // Once submitted, preserve the displayed amount through pending and unknown retries.
+    setAmount(amount)
     void submission.submit(() => {
       const parsed = ledgerTransferSchema.safeParse({ requestId: crypto.randomUUID(), fromAccountId: from, toAccountId: to, amountCents: yuanToCents(amount), occurredAt: fromDateTimeInput(time), note })
       if (!parsed.success) throw new Error(parsed.error.issues[0]?.message)
       if (Date.parse(parsed.data.occurredAt) > Date.now()) throw new Error('交易时间不能晚于当前北京时间。')
       if (overLimit) throw new Error('操作后的账户余额超出允许范围，请调整金额。')
-      return parsed.data
+      return confirmCredit ? { ...parsed.data, confirmedBalanceCents: target.balanceCents } : parsed.data
     })
   }
   return <form className="lp-entry-form lt-form" onSubmit={submit} noValidate>
+    {repayment && balancesHidden && <p className="la-field-hint">余额已隐藏，请手动填写还款金额。</p>}
     <div className="lt-accounts">
       <label className="lp-field">转出账户<select aria-label="转出账户" autoFocus disabled={disabled || !choices.length} value={from} onChange={event => { setFrom(event.target.value); if (to === event.target.value) setTo('') }}><option value="" disabled>选择账户</option>{choices.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select><small>{source ? `当前余额 ${balancesHidden ? '••••••' : formatCurrency(source.balanceCents)}` : '选择资金转出的账户'}</small></label>
       <button className="lt-swap" type="button" aria-label="交换转出与转入账户" disabled={disabled || !from || !to} onClick={() => { setFrom(to); setTo(from) }}><ArrowRightLeft size={18} /></button>

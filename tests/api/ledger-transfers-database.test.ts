@@ -3,8 +3,8 @@ import { ledgerAccountReceiptSchema, ledgerAccountsSchema, ledgerPageSchema, led
 import { installLedgerDatabase, ledgerRequest, ledgerRpc } from '../support/ledger-database'
 
 const accounts = async (owner: string) => ledgerAccountsSchema.parse(await (await ledgerRequest(owner, '/api/ledger/accounts')).json())
-const createAccount = async (owner: string, name: string, balanceCents = 0) => {
-  const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, balanceCents })
+const createAccount = async (owner: string, name: string, balanceCents = 0, accountType = 'other') => {
+  const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, accountType, balanceCents })
   expect(response.status).toBe(200)
   return ledgerAccountReceiptSchema.parse(await response.json()).accountId
 }
@@ -27,6 +27,27 @@ describe.skipIf(!ledgerRpc)('关联转账：真实 Worker → 隔离 PostgreSQL/
   let restore: () => void
   beforeEach(() => { restore = installLedgerDatabase() })
   afterEach(() => restore())
+
+  it('超额还款按最新余额确认，撤销与转账任一侧不合法时整笔拒绝', async () => {
+    const owner = crypto.randomUUID()
+    const bank = await createAccount(owner, '卡', 10000, 'debit_card')
+    const card = await createAccount(owner, '信用卡', -5000, 'credit_card')
+    const pay = input(bank, card)
+    for (const confirmedBalanceCents of [undefined, -6000]) {
+      const response = await ledgerRequest(owner, '/api/ledger/transfers', { ...pay, confirmedBalanceCents })
+      expect(await response.json()).toMatchObject({ error: { code: 'OVERPAYMENT' } })
+    }
+    const confirmed = { ...pay, confirmedBalanceCents: -5000 }
+    const receipt = await transfer(owner, confirmed)
+    expect(await transfer(owner, confirmed)).toEqual(receipt)
+    expect((await ledgerRequest(owner, '/api/ledger/transfers', input(bank, card))).status).toBe(409)
+    expect(await accounts(owner)).toMatchObject({ version: 3, accounts: [{ balanceCents: 0 }, { balanceCents: 5000 }] })
+    expect((await ledgerRequest(owner, `/api/ledger/accounts/${card}`, { requestId: crypto.randomUUID(), accountType: 'wallet' }, 'PATCH')).status).toBe(200)
+    const { scope } = await preview(owner, receipt.inEntryId)
+    expect((await ledgerRequest(owner, `/api/ledger/entries/${receipt.inEntryId}/delete`, { scope })).status).toBe(409)
+    expect(await accounts(owner)).toMatchObject({ version: 4, accounts: [{ balanceCents: 0 }, { balanceCents: 5000 }] })
+    expect((await list(owner)).total).toBe(2)
+  })
 
   it('零余额也可转账，一次生成两个不同标识的等额相反流水并只推进一个版本', async () => {
     const owner = crypto.randomUUID(), from = await createAccount(owner, '银行卡'), to = await createAccount(owner, '饭卡', -500)

@@ -6,7 +6,7 @@ let restore: () => void
 let owner: string
 let writes: Record<string, unknown>[]
 const create = async (name = '银行卡', balanceCents = 100000) => {
-  const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, balanceCents })
+  const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, accountType: 'other', balanceCents })
   expect(response.status).toBe(200)
   return ledgerAccountReceiptSchema.parse(await response.json()).accountId
 }

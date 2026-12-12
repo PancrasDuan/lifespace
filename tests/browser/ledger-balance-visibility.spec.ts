@@ -13,8 +13,8 @@ for (const width of [1440, 360]) test(`${width}px 默认隐藏并记住余额选
       return route.fulfill({ json: { accountId: ids[0], version: 1 } })
     }
     if (path.endsWith('/accounts')) return route.fulfill({ json: { version: 0, accounts: [
-      { id: ids[0], name: '银行卡', balanceCents: 123456, createdAt: date, updatedAt: date },
-      { id: ids[1], name: '零钱', balanceCents: -2200, createdAt: date, updatedAt: date },
+      { id: ids[0], name: '银行卡', accountType: 'other', balanceCents: 123456, createdAt: date, updatedAt: date },
+      { id: ids[1], name: '零钱', accountType: 'other', balanceCents: -2200, createdAt: date, updatedAt: date },
     ] } })
     return route.fulfill({ json: { items: [{ id: '00000000-0000-4000-8000-000000000010', accountId: ids[0], transferId: null, direction: 'expense', amountCents: -500, occurredAt: date, createdAt: date, accountName: '银行卡', categoryCode: 'dining', note: '', parentEntryId: null, status: 'completed' }], total: 1, page: 1, pageSize: 30, version: 0 } })
   })
@@ -81,7 +81,7 @@ for (const width of [1440, 360]) test(`${width}px 默认隐藏并记住余额选
 
 test('浏览器本地偏好相互独立', async ({ page, context, browser }) => {
   await context.route('**/api/ledger/**', async route => {
-    if (new URL(route.request().url()).pathname.endsWith('/accounts')) return route.fulfill({ json: { version: 0, accounts: [{ id: ids[0], name: '银行卡', balanceCents: 123456, createdAt: date, updatedAt: date }] } })
+    if (new URL(route.request().url()).pathname.endsWith('/accounts')) return route.fulfill({ json: { version: 0, accounts: [{ id: ids[0], name: '银行卡', accountType: 'other', balanceCents: 123456, createdAt: date, updatedAt: date }] } })
     return route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 30, version: 0 } })
   })
   await page.goto('/finance')
@@ -92,7 +92,7 @@ test('浏览器本地偏好相互独立', async ({ page, context, browser }) => 
   try {
     await other.route('**/api/auth/config', route => route.fulfill({ json: { url: 'https://auth-test.supabase.co', publishableKey: 'sb_publishable_test-only' } }))
     await other.route('**/api/auth/me', route => route.fulfill({ json: { user: { id: '00000000-0000-4000-8000-000000000001', email: 'demo@example.com' } } }))
-    await other.route('**/api/ledger/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/accounts') ? { version: 0, accounts: [{ id: ids[0], name: '银行卡', balanceCents: 123456, createdAt: date, updatedAt: date }] } : { items: [], total: 0, page: 1, pageSize: 30, version: 0 } }))
+    await other.route('**/api/ledger/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/accounts') ? { version: 0, accounts: [{ id: ids[0], name: '银行卡', accountType: 'other', balanceCents: 123456, createdAt: date, updatedAt: date }] } : { items: [], total: 0, page: 1, pageSize: 30, version: 0 } }))
     const otherPage = await other.newPage()
     await otherPage.goto(new URL('/finance', page.url()).href)
     await expect(otherPage.getByRole('article', { name: '银行卡' })).not.toContainText('1,234.56')
@@ -107,7 +107,7 @@ test('浏览器存储不可用时仍可切换，重新加载默认隐藏', async
     Storage.prototype.getItem = function (key) { if (key === 'lifespace.ledger.balance-visible.v1') throw new DOMException('denied'); return get.call(this, key) }
     Storage.prototype.setItem = function (key, value) { if (key === 'lifespace.ledger.balance-visible.v1') throw new DOMException('denied'); return set.call(this, key, value) }
   })
-  await context.route('**/api/ledger/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/accounts') ? { version: 0, accounts: [{ id: ids[0], name: '银行卡', balanceCents: 123456, createdAt: date, updatedAt: date }] } : { items: [], total: 0, page: 1, pageSize: 30, version: 0 } }))
+  await context.route('**/api/ledger/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/accounts') ? { version: 0, accounts: [{ id: ids[0], name: '银行卡', accountType: 'other', balanceCents: 123456, createdAt: date, updatedAt: date }] } : { items: [], total: 0, page: 1, pageSize: 30, version: 0 } }))
   await page.goto('/finance')
   await page.getByRole('button', { name: '显示账户余额' }).click()
   await expect(page.getByRole('article', { name: '银行卡' })).toContainText('1,234.56')
@@ -116,7 +116,7 @@ test('浏览器存储不可用时仍可切换，重新加载默认隐藏', async
 })
 
 for (const removalBlocked of [false, true]) test(`已有显示偏好且写入受限时，隐藏${removalBlocked ? '失败并提示旧设置' : '可清除旧设置'}`, async ({ page, context }) => {
-  await context.route('**/api/ledger/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/accounts') ? { version: 0, accounts: [{ id: ids[0], name: '银行卡', balanceCents: 123456, createdAt: date, updatedAt: date }] } : { items: [], total: 0, page: 1, pageSize: 30, version: 0 } }))
+  await context.route('**/api/ledger/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/accounts') ? { version: 0, accounts: [{ id: ids[0], name: '银行卡', accountType: 'other', balanceCents: 123456, createdAt: date, updatedAt: date }] } : { items: [], total: 0, page: 1, pageSize: 30, version: 0 } }))
   await page.goto('/finance')
   await page.getByRole('button', { name: '显示账户余额' }).click()
   await page.evaluate(blockRemoval => {
@@ -141,7 +141,7 @@ for (const hidden of [true, false]) test(`余额冲突遵从页面显隐偏好�
       changed = true
       return route.fulfill({ status: 409, json: { error: { code: 'BALANCE_CHANGED', message: '余额已变化，请核对最新余额后再次保存' } } })
     }
-    if (path.endsWith('/accounts')) return route.fulfill({ json: { version: 0, accounts: [{ id: ids[0], name: '银行卡', balanceCents: changed ? 88800 : 123456, createdAt: date, updatedAt: date }] } })
+    if (path.endsWith('/accounts')) return route.fulfill({ json: { version: 0, accounts: [{ id: ids[0], name: '银行卡', accountType: 'other', balanceCents: changed ? 88800 : 123456, createdAt: date, updatedAt: date }] } })
     return route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 30, version: 0 } })
   })
   await page.goto('/finance')

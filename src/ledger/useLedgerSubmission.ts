@@ -1,17 +1,18 @@
 import { useMemo, useRef, useSyncExternalStore } from 'react'
 import { useVerifiedIdentity } from '../auth/identity'
-import type { LedgerCreate, LedgerEntry, LedgerRefund, LedgerTransfer } from '../shared/ledger'
-import { LedgerError, saveLedger, saveRefund, saveTransfer } from './api'
+import type { LedgerAccount, LedgerCreate, LedgerEntry, LedgerRefund, LedgerTransfer } from '../shared/ledger'
+import { LedgerError, readLedgerAccounts, saveLedger, saveRefund, saveTransfer } from './api'
 
 export type FormSubmission<Input> = {
   pending: boolean
   frozen: boolean
   message: string
+  errorCode?: string
   submit: (readInput: () => Input) => Promise<void>
 }
 type Command = { kind: 'new'; input: LedgerCreate } | { kind: 'refund'; input: LedgerRefund; parentId: string } | { kind: 'transfer'; input: LedgerTransfer }
-type Session = { key: string; pending: boolean; frozen: boolean; message: string; command?: Command }
-type Form = { kind: 'transfer'; key: string; fromAccountId?: string; submission: FormSubmission<LedgerTransfer> }
+type Session = { key: string; pending: boolean; frozen: boolean; message: string; errorCode?: string; command?: Command }
+type Form = { kind: 'transfer'; key: string; fromAccountId?: string; repayment?: LedgerAccount; submission: FormSubmission<LedgerTransfer> }
   | { kind: 'new'; key: string; submission: FormSubmission<LedgerCreate> }
   | { kind: 'refund'; key: string; parent: LedgerEntry; remainingCents: number; submission: FormSubmission<LedgerRefund> }
 type Unconfirmed = { key: string; pending: boolean; message: string; retry: () => Promise<void> }
@@ -39,7 +40,9 @@ export function createLedgerSubmission(owner: string, signal: AbortSignal, onSav
   }
   async function submit(session: Session, readCommand?: () => Command) {
     if (signal.aborted || session.pending || !sessions.has(session)) return
+    const reconfirm = session.frozen && session.errorCode === 'OVERPAYMENT'
     session.message = ''
+    session.errorCode = undefined
     try {
       // The form is read only for a new attempt. An unknown result always keeps
       // the original request ID, payload and refund parent, even after closing.
@@ -53,11 +56,25 @@ export function createLedgerSubmission(owner: string, signal: AbortSignal, onSav
     publish()
     const command = session.command
     try {
+      // A definitive rejection after a lost response may need fresh consent.
+      // Keep the original ID and all financial fields, including after closing.
+      if (reconfirm && command.kind === 'transfer') {
+        const { accounts } = await readLedgerAccounts(owner, signal)
+        const target = accounts.find(item => item.id === command.input.toAccountId)
+        if (signal.aborted) return
+        if (!target || !window.confirm(`重试向「${target.name}」转入原金额，超过待还金额的部分将成为溢缴款。确认继续吗？`)) {
+          session.errorCode = 'OVERPAYMENT'
+          session.message = '尚未确认，请核对账户后重试原请求'
+          return
+        }
+        command.input.confirmedBalanceCents = target.balanceCents
+      }
       if (command.kind === 'refund') await saveRefund(owner, command.parentId, command.input, signal)
       else if (command.kind === 'transfer') await saveTransfer(owner, command.input, signal)
       else await saveLedger(owner, command.input, signal)
     } catch (error) {
       if (!signal.aborted) {
+        session.errorCode = error instanceof LedgerError ? error.code : undefined
         session.frozen ||= error instanceof LedgerError && error.code === 'SAVE_UNKNOWN'
         session.message = error instanceof Error ? error.message : '保存失败，请重试'
         if (!session.frozen) session.command = undefined
@@ -79,7 +96,7 @@ export function createLedgerSubmission(owner: string, signal: AbortSignal, onSav
     sessions.add(session)
     const send = (readInput: () => Input) => submit(session, () => command(readInput()))
     return { session, view: (): FormSubmission<Input> => ({
-      pending: session.pending, frozen: session.frozen, message: session.message, submit: send,
+      pending: session.pending, frozen: session.frozen, message: session.message, errorCode: session.errorCode, submit: send,
     }) }
   }
   return {
@@ -90,9 +107,9 @@ export function createLedgerSubmission(owner: string, signal: AbortSignal, onSav
       current = { session: form.session, view: () => ({ kind: 'new', key: form.session.key, submission: form.view() }) }
       publish()
     },
-    openTransfer(fromAccountId?: string) {
+    openTransfer(fromAccountId?: string, repayment?: LedgerAccount) {
       const form = createForm<LedgerTransfer>(input => ({ kind: 'transfer', input }))
-      current = { session: form.session, view: () => ({ kind: 'transfer', key: form.session.key, fromAccountId, submission: form.view() }) }
+      current = { session: form.session, view: () => ({ kind: 'transfer', key: form.session.key, fromAccountId, repayment, submission: form.view() }) }
       publish()
     },
     openRefund(parent: LedgerEntry, remainingCents: number) {

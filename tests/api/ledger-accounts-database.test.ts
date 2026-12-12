@@ -11,7 +11,7 @@ const read = async (owner: string) => {
   return ledgerAccountsSchema.parse(await response.json())
 }
 const create = async (owner: string, overrides: Record<string, unknown> = {}) => {
-  const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: '零钱', balanceCents: 0, ...overrides })
+  const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: '零钱', accountType: 'other', balanceCents: 0, ...overrides })
   expect(response.status).toBe(200)
   return ledgerAccountReceiptSchema.parse(await response.json())
 }
@@ -22,11 +22,32 @@ describe.skipIf(!ledgerRpc)('本人交易账户：正式 HTTP → 隔离 Postgre
   beforeEach(() => { restore = installLedgerDatabase() })
   afterEach(() => restore())
 
+  it('开户必选类型，余额规则覆盖开户、改类型、并发修正、重放与流水', async () => {
+    const owner = crypto.randomUUID()
+    const open = (accountType?: string, balanceCents = -1) => ledgerRequest(owner, '/api/ledger/accounts',
+      { requestId: crypto.randomUUID(), name: '账户', accountType, balanceCents })
+    expect((await open()).status).toBe(400)
+    expect((await open('invalid')).status).toBe(400)
+    for (const type of ['debit_card', 'wallet', 'stored_value', 'cash']) expect((await open(type)).status).toBe(409)
+    expect((await open('consumer_credit', 1)).status).toBe(409)
+    const { accountId } = await create(owner, { accountType: 'credit_card', balanceCents: -100 })
+    expect((await patch(owner, accountId, { accountType: 'wallet', name: '失败改名' })).status).toBe(409)
+    const change = { requestId: crypto.randomUUID(), name: '新卡', accountType: 'debit_card', balanceCents: 0, expectedBalanceCents: -100 }
+    expect((await patch(owner, accountId, { ...change, expectedBalanceCents: 0 })).status).toBe(409)
+    expect(await read(owner)).toMatchObject({ version: 1, accounts: [{ name: '零钱', accountType: 'credit_card', balanceCents: -100 }] })
+    expect((await patch(owner, accountId, change)).status).toBe(200)
+    expect((await patch(owner, accountId, { ...change, accountType: 'cash' })).status).toBe(409)
+    expect((await ledgerRequest(owner, '/api/ledger/entries', await ordinaryEntry(owner, { accountId, amountCents: -1 }))).status).toBe(409)
+    expect((await patch(owner, accountId, { accountType: 'wallet' })).status).toBe(200)
+    expect((await patch(owner, accountId, change)).status).toBe(200)
+    expect(await read(owner)).toMatchObject({ version: 3, accounts: [{ id: accountId, name: '新卡', accountType: 'wallet', balanceCents: 0 }] })
+  })
+
   it('可修正技术容量内的历史原余额，目标仍受产品限额且过期事实不接受', async () => {
     const owner = crypto.randomUUID(), historical = 9_007_199_254_740_991
     // A synthetic historically valid balance from a hypothetical older policy,
     // inserted only in the disposable trusted-side fixture.
-    const input = { requestId: crypto.randomUUID(), name: '合成历史账户', balanceCents: historical }
+    const input = { requestId: crypto.randomUUID(), name: '合成历史账户', accountType: 'other', balanceCents: historical }
     const fixture = (version: number | null) => fetch(new URL('/rpc/ledger_account_create', ledgerRpc!), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_owner: owner, p_input: input, p_version: version }),
@@ -159,7 +180,7 @@ describe.skipIf(!ledgerRpc)('本人交易账户：正式 HTTP → 隔离 Postgre
 
   it('新增账户可重新读取，稳定身份与初始余额持久化', async () => {
     const owner = crypto.randomUUID()
-    const created = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: '  零钱  ', balanceCents: -1234 })
+    const created = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: '  零钱  ', accountType: 'other', balanceCents: -1234 })
     expect(created.status).toBe(200)
     const receipt = ledgerAccountReceiptSchema.parse(await created.json())
     expect(receipt).toMatchObject({ version: 1 })
@@ -171,7 +192,7 @@ describe.skipIf(!ledgerRpc)('本人交易账户：正式 HTTP → 隔离 Postgre
 
   it('改名不回写余额；过时修正拒绝，原修正重试不覆盖后续余额', async () => {
     const owner = crypto.randomUUID()
-    const created = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: '银行卡', balanceCents: 100000 })
+    const created = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: '银行卡', accountType: 'other', balanceCents: 100000 })
     const { accountId } = ledgerAccountReceiptSchema.parse(await created.json())
     const path = `/api/ledger/accounts/${accountId}`
     const correction = { requestId: crypto.randomUUID(), balanceCents: 90000, expectedBalanceCents: 100000 }
@@ -187,7 +208,7 @@ describe.skipIf(!ledgerRpc)('本人交易账户：正式 HTTP → 隔离 Postgre
 
   it('开户请求核对原输入而非现名现余额；修正摘要包含账户、名称、目标和原余额', async () => {
     const owner = crypto.randomUUID(), requestId = crypto.randomUUID()
-    const initial = { requestId, name: '  零钱  ', balanceCents: 100 }
+    const initial = { requestId, name: '  零钱  ', accountType: 'other', balanceCents: 100 }
     const { accountId } = await create(owner, initial)
     const correction = { requestId: crypto.randomUUID(), name: '现金', balanceCents: 200, expectedBalanceCents: 100 }
     expect((await patch(owner, accountId, correction)).status).toBe(200)
@@ -225,7 +246,7 @@ describe.skipIf(!ledgerRpc)('本人交易账户：正式 HTTP → 隔离 Postgre
     const receipts = await Promise.all(Array.from({ length: 8 }, () => create(owner, { requestId })))
     expect(new Set(receipts.map(value => value.accountId)).size).toBe(1)
     expect(await read(owner)).toMatchObject({ version: 1 })
-    const duplicates = await Promise.all(Array.from({ length: 4 }, () => ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: '饭卡', balanceCents: 0 })))
+    const duplicates = await Promise.all(Array.from({ length: 4 }, () => ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: '饭卡', accountType: 'other', balanceCents: 0 })))
     expect(duplicates.map(response => response.status).sort()).toEqual([200, 409, 409, 409])
     const id = receipts[0].accountId
     const competing = await Promise.all([patch(owner, id, { balanceCents: 100, expectedBalanceCents: 0 }), patch(owner, id, { balanceCents: 200, expectedBalanceCents: 0 })])
@@ -240,7 +261,7 @@ describe.skipIf(!ledgerRpc)('本人交易账户：正式 HTTP → 隔离 Postgre
   it('名称 trim、50 个 Unicode 码点、正负金额边界与零均持久化，无效输入整次拒绝', async () => {
     const owner = crypto.randomUUID()
     for (const fields of [{ name: '' }, { name: '\u3000\t' }, { name: '😀'.repeat(51) }, { balanceCents: 100000000000 }, { balanceCents: -100000000000 }, { balanceCents: 0.5 }, { balanceCents: '100' }, { name: null }, { ownerId: crypto.randomUUID() }, { balanceCents: null }]) {
-      expect((await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: '零钱', balanceCents: 0, ...fields })).status).toBe(400)
+      expect((await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: '零钱', accountType: 'other', balanceCents: 0, ...fields })).status).toBe(400)
     }
     expect(await read(owner)).toEqual({ version: 0, accounts: [] })
     const { accountId } = await create(owner, { name: '\u00a0' + '😀'.repeat(50) + '\u3000', balanceCents: -99999999999 })
@@ -259,7 +280,7 @@ describe.skipIf(!ledgerRpc)('本人交易账户：正式 HTTP → 隔离 Postgre
     expect((await patch(other, accountId, { name: '篡改' })).status).toBe(404)
     const otherAccount = await create(other)
     expect((await patch(other, accountId, { balanceCents: 1, expectedBalanceCents: 0 })).status).toBe(404)
-    expect((await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: ' 零钱 ', balanceCents: 0 })).status).toBe(409)
+    expect((await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: ' 零钱 ', accountType: 'other', balanceCents: 0 })).status).toBe(409)
     const second = await create(owner, { name: '饭卡' })
     expect((await patch(owner, second.accountId, { name: '零钱', balanceCents: 50, expectedBalanceCents: 0 })).status).toBe(409)
     expect(await read(owner)).toMatchObject({ version: 2, accounts: [{ name: '零钱', balanceCents: 0 }, { name: '饭卡', balanceCents: 0 }] })
@@ -280,7 +301,7 @@ describe.skipIf(!ledgerRpc)('本人交易账户：正式 HTTP → 隔离 Postgre
 
   it('版本提交故障回滚账户、修正和请求，重试可继续而不泄漏内部错误', async () => {
     const owner = crypto.randomUUID()
-    const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: 'ledger119-rollback', balanceCents: 10 })
+    const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name: 'ledger119-rollback', accountType: 'other', balanceCents: 10 })
     expect(response.status).toBe(503)
     expect(await response.json()).toEqual({ error: { code: 'SAVE_UNKNOWN', message: '保存结果未确认，请沿用原请求重试或刷新查看账户' } })
     expect(await read(owner)).toEqual({ version: 0, accounts: [] })
@@ -313,6 +334,6 @@ describe.skipIf(!ledgerRpc)('本人交易账户：正式 HTTP → 隔离 Postgre
     }
     expect(await read(owner)).toMatchObject({ version: 1, accounts: [{ name: '零钱' }] })
     const visible = await (await ledgerRequest(owner, '/api/ledger/accounts')).json() as { accounts: Record<string, unknown>[] }
-    expect(Object.keys(visible.accounts[0]).sort()).toEqual(['balanceCents', 'createdAt', 'id', 'name', 'updatedAt'])
+    expect(Object.keys(visible.accounts[0]).sort()).toEqual(['accountType', 'balanceCents', 'createdAt', 'id', 'name', 'updatedAt'])
   })
 })

@@ -107,7 +107,7 @@ export async function verifyLedgerParameterBoundary(client) {
   console.log('通过：#255 合成新分类、未来产品值、Unicode 及 256/2048/16384 字节边界，错误执行身份、原 owner/ACL 漂移原样回滚')
 }
 
-export async function verifyLedgerActionBoundary(client, fixture) {
+async function verifyHistory(client, fixture) {
   const { owner, replay, before, rpcPrivileges } = fixture
   assert.deepEqual(await writeRpcPrivileges(client), rpcPrivileges, '迁移前后六个写 RPC 的批准 owner/ACL 必须相同')
   assert.deepEqual(await snapshot(client, owner), before, '原位迁移改写了旧流水、余额、版本或回执')
@@ -119,6 +119,32 @@ export async function verifyLedgerActionBoundary(client, fixture) {
     assert.deepEqual(await action(client, name, owner, ...args, 0), expected, '旧回执必须优先于版本冲突')
   }
   assert.deepEqual(await snapshot(client, owner), before, '旧回执重试写入了事实')
+}
+
+export async function verifyLedgerAccountTypes(client, fixture, migration) {
+  for (const [drift, error] of [
+    ['set local role service_role', /LEDGER_RPC_OWNER/],
+    ['alter table public.ledger_accounts disable row level security', /LEDGER_RLS/],
+    ['grant select on public.ledger_accounts to anon', /LEDGER_TABLE_ACL/],
+    ['grant execute on function public.ledger_transfer(uuid,jsonb,bigint) to anon', /LEDGER_RPC_ACL/],
+    ['grant execute on function public.ledger_account_json(public.ledger_accounts) to service_role', /LEDGER_HELPER_ACL/],
+  ]) {
+    await client.query('begin; ' + drift)
+    try {
+      await assert.rejects(client.query(migration), error)
+    } finally {
+      await client.query('rollback')
+    }
+  }
+  await client.query(migration)
+  const before = { ...fixture.before, accounts: fixture.before.accounts.map(row => ({ ...row, account_type: 'other' })) }
+  await verifyHistory(client, { ...fixture, before })
+  assert.equal((await client.query("select count(*) from public.ledger_accounts where account_type is distinct from 'other'")).rows[0].count, '0')
+}
+
+export async function verifyLedgerActionBoundary(client, fixture) {
+  await verifyHistory(client, fixture)
+  const { owner, before } = fixture
   // The new contracts must keep the original immutable fact triggers.
   const historicEntry = before.entries[0], historicAccount = before.accounts[0], historicAdjustment = before.adjustments[0]
   await assert.rejects(client.query('update public.ledger_entries set note=$1 where id=$2', ['合成改写', historicEntry.id]), /LEDGER_IMMUTABLE/)

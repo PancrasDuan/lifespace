@@ -22,7 +22,7 @@ export async function readLedgerAccounts(c: LedgerContext, input: unknown = {}) 
 export async function createLedgerAccount(c: LedgerContext) {
   if (Object.keys(c.req.query()).length) throw failure('INVALID_QUERY')
   const { value, rejected } = actionInput(await readInput(c, 4096, 'INVALID_ACCOUNT'), ledgerAccountCreateInputSchema, ledgerAccountCreateSchema, 'INVALID_ACCOUNT')
-  return c.json(await executeAction(c, 'ledger_account_create', { p_input: value }, ledgerAccountReceiptSchema, accountCreateFactsSchema, facts => accountCreateDecision(facts), rejected, '保存结果未确认，请沿用原请求重试或刷新查看账户'))
+  return c.json(await executeAction(c, 'ledger_account_create', { p_input: value }, ledgerAccountReceiptSchema, accountCreateFactsSchema, facts => accountCreateDecision(value, facts), rejected, '保存结果未确认，请沿用原请求重试或刷新查看账户'))
 }
 export async function updateLedgerAccount(c: LedgerContext) {
   const id = z.uuid().safeParse(c.req.param('id'))
@@ -155,7 +155,9 @@ export async function createLedgerEntry(c: LedgerContext, input: unknown) {
 export async function createLedgerTransfer(c: LedgerContext) {
   if (Object.keys(c.req.query()).length) throw failure('INVALID_QUERY')
   const { value, rejected } = actionInput(await readInput(c, 16_384), ledgerTransferInputSchema, ledgerTransferSchema, 'INVALID_ENTRY')
-  return c.json(await executeAction(c, 'ledger_transfer', { p_input: value }, ledgerTransferReceiptSchema, transferFactsSchema, facts => transferDecision(value, facts), rejected))
+  // Confirmation protects the decision only. Transfer receipts identify the original financial action.
+  const { confirmedBalanceCents, ...transfer } = value
+  return c.json(await executeAction(c, 'ledger_transfer', { p_input: transfer }, ledgerTransferReceiptSchema, transferFactsSchema, facts => transferDecision({ ...transfer, confirmedBalanceCents }, facts), rejected))
 }
 export async function refundLedger(c: LedgerContext) {
   const parent = refundParentId(c.req.param('id'))
