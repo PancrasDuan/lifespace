@@ -1,3 +1,4 @@
+import { expectTextContrast } from './text-contrast'
 import { test, expect } from './authenticated-test'
 
 test('星座卡片有十二个入口，点击后显示未配置状态且不影响其他卡片', async ({ page }) => {
@@ -24,9 +25,11 @@ test('星座运势与日期各有独立区域，详情不展示娱乐参考', as
   await page.getByRole('button', { name: '天秤座', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '天秤座 · 今日运势' })
   await expect(dialog.getByRole('button', { name: '查看详情', exact: true })).toBeVisible()
+  await expectTextContrast(dialog.locator('header h2, .fortune-front h3, .fortune-identity p, .fortune-overall strong, .fortune-scores strong, .fortune-lucky dd'))
   await expect(dialog.getByText(/娱乐参考/)).toHaveCount(0)
   await page.getByRole('button', { name: '查看详情', exact: true }).click()
   await expect(dialog.getByRole('button', { name: '返回', exact: true })).toBeVisible()
+  await expectTextContrast(dialog.locator('.fortune-back h3, .fortune-text h4, .fortune-text p, .fortune-almanac p'))
   await expect(dialog.getByText(/娱乐参考/)).toHaveCount(0)
 })
 

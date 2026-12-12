@@ -1,3 +1,4 @@
+import { expectTextContrast } from './text-contrast'
 import { expect, test, type Page } from './authenticated-test'
 
 async function selectMonth(page: Page, month: number) {
@@ -14,6 +15,7 @@ test.beforeEach(async ({ page }) => {
 
 test('二级日历完整显示与 iTab 实测当天一致的信息，本地离线计算', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: '日历', exact: true })
+  await expectTextContrast(dialog.locator('.calendar-date.weekend strong, .calendar-fact dt, .calendar-holiday-badge'))
   const detail = page.getByRole('region', { name: '所选日期详情' })
   for (const value of ['2026-10-09 周五', '二〇二六年八月廿九', '丙午(马)年', '本年第41周，第282天', '天秤座', '祭祀，解除，破屋，坏垣，馀事勿取', '诸事不宜', '残月', '鸿雁来宾', '喜神方位：西南', '阳贵神方位：西', '阴贵神方位：西北', '福神方位：东', '财神方位：西南']) await expect(detail).toContainText(value)
   await expect(dialog.getByRole('button', { name: /2026-10-01 国庆节 休/ })).toBeVisible()

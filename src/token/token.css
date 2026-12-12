@@ -2,18 +2,18 @@
   --page: #f2f6ef;
   --surface: #ffffff;
   --ink: #263f34;
-  --muted: #65766b;
+  --muted: var(--sage-muted);
   --line: #e3e9df;
   --nav: #ebf3e7;
   --nav-text: #65766b;
   --accent: #365d45;
-  --comparison: #7a8971;
+  --comparison: var(--sage-muted);
   --accent-light: #e7efe1;
   --copper: #a77543;
-  --positive: #377553;
+  --positive: var(--sage-primary);
   --warning: #8d651c;
   --radius: 14px;
-  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: var(--sage-font);
   font-size: 14px;
   color: var(--ink);
   background: var(--page);
@@ -49,7 +49,7 @@
 .token-page .title-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .token-page h1, .token-page h2, .token-page p { margin: 0; }
 .token-page h1 { font-size: 30px; font-weight: 600; letter-spacing: -.025em; line-height: 1.25; text-wrap: balance; }
-.token-page .demo-label { color: #617359; border: 1px solid #d7e1d1; font-size: 11px; font-weight: 400; padding: 3px 7px; border-radius: 5px; white-space: nowrap; }
+.token-page .demo-label { color: var(--sage-muted); border: 1px solid #d7e1d1; font-size: 11px; font-weight: 400; padding: 3px 7px; border-radius: 5px; white-space: nowrap; }
 .token-page .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 40px; border: 1px solid #d8e0d2; border-radius: 8px; padding: 9px 15px; background: var(--surface); color: #3d5845; font-size: 13px; font-weight: 500; white-space: nowrap; }
 .token-page .button:hover { background: #f0f5eb; border-color: #b7c9ae; }
 .token-page .filters { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; padding: 19px 22px; border: 1px solid #e0e7db; border-radius: 14px; background: #ffffffd9; }
@@ -68,7 +68,7 @@
 .token-page .metric { padding-inline: 24px; border-inline-start: 1px solid #dce5d7; min-inline-size: 0; }
 .token-page .metric:first-child { padding-inline-start: 0; border: 0; }
 .token-page .metric:last-child { padding-inline-end: 0; }
-.token-page .metric-label { display: block; color: #65766b; font-size: 11px; }
+.token-page .metric-label { display: block; color: var(--sage-muted); font-size: 11px; }
 .token-page .metric-number { display: flex; align-items: baseline; gap: 7px; min-block-size: 52px; padding-block-start: 8px; white-space: nowrap; }
 .token-page .metric-number strong { font-size: 29px; font-weight: 550; letter-spacing: -.035em; line-height: 1.45; }
 .token-page .metric-primary strong { font-size: 40px; color: #304d39; line-height: 1.05; }
@@ -77,7 +77,7 @@
 .token-page .metric-number.pair strong { font-size: 22px; letter-spacing: -.025em; }
 .token-page .metric-foot { display: block; margin-block-start: 4px; font-size: 11px; color: var(--muted); line-height: 1.6; }
 .token-page .metric-foot.positive { color: var(--positive); }
-.token-page .metric-foot.negative { color: #9a634b; }
+.token-page .metric-foot.negative { color: #804736; }
 .token-page .analysis-grid { display: grid; grid-template-columns: minmax(0, 2.35fr) minmax(260px, 1fr); gap: 20px; align-items: stretch; margin-block-end: 20px; }
 .token-page .panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); min-inline-size: 0; }
 .token-page .panel-heading { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
@@ -134,7 +134,7 @@
 .token-page .model-row-heading, .token-page .model-row-values { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .token-page .model-name { display: inline-flex; align-items: center; gap: 7px; min-inline-size: 0; font-size: 11px; font-weight: 550; }
 .token-page .model-name i { display: block; inline-size: 7px; block-size: 7px; border-radius: 2px; flex: none; }
-.token-page .model-share { font-size: 11px; color: #617359; }
+.token-page .model-share { font-size: 11px; color: var(--sage-muted); }
 .token-page .model-row-values { margin-block-start: 9px; font-size: 11px; color: var(--muted); }
 .token-page .model-row-values strong { font-size: 14px; font-weight: 550; color: var(--ink); }
 .token-page .share-track { display: block; block-size: 3px; margin-block-start: 11px; background: #edf2e8; }
@@ -144,13 +144,13 @@
 .token-page .text-button svg { inline-size: 13px; block-size: 13px; }
 .token-page .activity-panel { padding: 22px 23px 16px; margin-block-end: 20px; container: activity / inline-size; }
 .token-page .activity-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.token-page .year-label { font-size: 11px; color: #617359; }
+.token-page .year-label { font-size: 11px; color: var(--sage-muted); }
 .token-page .calendar-scroll { overflow-x: auto; overscroll-behavior-inline: contain; padding-block: 19px 4px; }
 .token-page .calendar { --cell: 13px; --cell-gap: 3px; inline-size: max-content; margin-inline: auto; padding-inline: 4px; }
-.token-page .calendar-months { display: grid; grid-template-columns: 28px repeat(53, var(--cell)); column-gap: var(--cell-gap); font-size: 11px; color: #617359; margin-block-end: 8px; min-block-size: 14px; }
+.token-page .calendar-months { display: grid; grid-template-columns: 28px repeat(53, var(--cell)); column-gap: var(--cell-gap); font-size: 11px; color: var(--sage-muted); margin-block-end: 8px; min-block-size: 14px; }
 .token-page .calendar-months>span { white-space: nowrap; inline-size: max-content; }
 .token-page .calendar-body { display: flex; gap: 9px; }
-.token-page .week-labels { display: grid; grid-template-rows: repeat(7, var(--cell)); gap: var(--cell-gap); inline-size: 19px; font-size: 11px; color: #617359; align-items: center; }
+.token-page .week-labels { display: grid; grid-template-rows: repeat(7, var(--cell)); gap: var(--cell-gap); inline-size: 19px; font-size: 11px; color: var(--sage-muted); align-items: center; }
 .token-page .heat-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, var(--cell)); grid-auto-columns: var(--cell); gap: var(--cell-gap); }
 .token-page .heat-cell { inline-size: var(--cell); block-size: var(--cell); border: 0; padding: 0; border-radius: 3px; background: #edf2e8; position: relative; }
 .token-page .heat-cell:hover { outline: 2px solid var(--copper); outline-offset: 2px; }

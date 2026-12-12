@@ -19,7 +19,7 @@
 .calendar-month-heading{font-size:12px;font-weight:400;text-align:center;color:var(--quiet);margin:23px 0 16px;letter-spacing:1px}
 .calendar-weekdays,.calendar-month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .calendar-weekdays{padding:4px 0 14px;color:var(--quiet);text-align:center;font-size:14px}
-.calendar-weekdays .weekend,.calendar-date.weekend>strong{color:#c07b6e}
+.calendar-weekdays .weekend,.calendar-date.weekend>strong{color:#804736}
 .calendar-month-grid{position:relative;isolation:isolate;min-height:470px;grid-template-rows:repeat(6,minmax(73px,1fr))}
 .calendar-month-watermark{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:clamp(160px,27vw,330px);font-weight:300;line-height:1;color:var(--quiet);opacity:.045;z-index:-1}
 .calendar-date{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:16px 2px 10px;border:1px solid transparent;border-radius:12px;background:transparent;min-width:0}
@@ -27,7 +27,7 @@
 .calendar-date>span:not(.calendar-holiday-badge){color:var(--quiet);font-size:11px;line-height:1.5;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .calendar-date>span.special{color:var(--accent)}
 .calendar-date.holiday{background:rgba(194,118,101,.09)}
-.calendar-date.holiday>strong{color:#b66858}
+.calendar-date.holiday>strong{color:#804736}
 .calendar-date.workday{background:rgba(118,139,149,.08)}
 .calendar-date.workday>strong{color:var(--ink)}
 .calendar-date:hover{border-color:var(--line);background:rgba(140,167,126,.08)}
@@ -36,8 +36,8 @@
 .theme-light .calendar-date.today{color:#fff}
 .calendar-date.today>strong,.calendar-date.today>span.special,.calendar-date.today>span:not(.calendar-holiday-badge){color:inherit}
 .calendar-date.outside{opacity:.4}
-.calendar-holiday-badge{position:absolute;top:4px;right:4px;font-size:10px;line-height:15px;padding:0 3px;border-radius:4px;background:#b97868;color:#fff}
-.calendar-holiday-badge.work{background:#788b92}
+.calendar-holiday-badge{position:absolute;top:4px;right:4px;font-size:10px;line-height:15px;padding:0 3px;border-radius:4px;background:#934c40;color:#fff}
+.calendar-holiday-badge.work{background:#48616b}
 .calendar-almanac{padding:22px 20px;contain:size;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 .calendar-almanac::-webkit-scrollbar{display:none}
 .calendar-selected-summary{text-align:center;font-size:14px;line-height:1.8}
@@ -52,10 +52,10 @@
 .calendar-fact{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.85}
 .calendar-fact dt{flex-shrink:0;border-radius:5px;padding:0 7px;background:rgba(141,156,143,.13);color:var(--quiet);font-weight:500}
 .calendar-fact dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.calendar-fact.zodiac dt{background:rgba(184,118,93,.14);color:#a6684b}
-.calendar-fact.constellation dt{background:rgba(180,133,160,.14);color:#a27090}
+.calendar-fact.zodiac dt{background:rgba(184,118,93,.14);color:#804736}
+.calendar-fact.constellation dt{background:rgba(180,133,160,.14);color:#784766}
 .calendar-fact.festival dt,.calendar-fact.good dt{background:rgba(139,173,122,.14);color:var(--accent)}
-.calendar-fact.avoid dt{background:rgba(184,118,93,.14);color:#a6684b}
+.calendar-fact.avoid dt{background:rgba(184,118,93,.14);color:#804736}
 .calendar-phase-row{display:flex;flex-wrap:wrap;column-gap:16px;border-bottom:1px solid var(--line)}
 .calendar-phase-row>.calendar-fact{border-bottom:0;gap:7px;font-size:12px}
 .calendar-directions{padding-top:13px;font-size:13px;line-height:1.9;color:var(--quiet)}

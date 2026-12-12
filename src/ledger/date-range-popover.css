@@ -25,7 +25,7 @@
 .lp-date-popover ::selection { background: #dcebd3; color: #263f34; }
 .lp-dr-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 57px; padding: 14px 20px 10px; background: #fff; }
 .lp-dr-header h2 { margin: 0; font-size: 14px; font-weight: 500; }
-.lp-dr-header > button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #64795f; }
+.lp-dr-header > button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--sage-muted); }
 .lp-dr-header > button:hover { background: #eef4e8; }
 .lp-dr-shortcuts { display: flex; align-items: center; gap: 8px; padding: 0 20px 15px; border-bottom: 1px solid #e4ebdc; }
 .lp-dr-shortcuts > button { min-height: 29px; padding: 5px 11px; border: 1px solid #e0e8d8; border-radius: 5px; background: #f6f9f2; color: #4f7049; font-size: 11px; }
@@ -34,7 +34,7 @@
 .lp-dr-calendar { min-width: 0; padding: 20px 22px 18px; }
 .lp-dr-calendar + .lp-dr-calendar { border-left: 1px solid #e4ebdc; }
 .lp-dr-date-label { display: flex; flex-direction: column; gap: 6px; padding-bottom: 17px; }
-.lp-dr-date-label > span { color: #6a7c61; font-size: 11px; }
+.lp-dr-date-label > span { color: var(--sage-muted); font-size: 12px; }
 .lp-dr-date-label > strong { color: #365d45; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .lp-dr-month-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
 .lp-dr-month-nav > button { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; flex-shrink: 0; border: 0; border-radius: 5px; background: transparent; color: #506c49; }
@@ -42,7 +42,7 @@
 .lp-dr-month-nav > input { width: 142px; min-width: 0; height: 30px; padding: 3px 6px; border: 1px solid #e0e7d9; border-radius: 5px; background: #fff; color: #46633f; text-align: center; font-size: 11px; }
 .lp-dr-weekdays, .lp-dr-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .lp-dr-weekdays { margin-bottom: 7px; }
-.lp-dr-weekdays > span { display: grid; place-items: center; height: 24px; color: #687b5e; font-size: 10px; }
+.lp-dr-weekdays > span { display: grid; place-items: center; height: 24px; color: var(--sage-muted); font-size: 10px; }
 .lp-dr-day, .lp-dr-blank { width: 100%; min-width: 0; height: 33px; }
 .lp-dr-day { display: grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #4a6242; font-size: 12px; font-variant-numeric: tabular-nums; }
 .lp-dr-day:hover { background: #e7f0de; }
@@ -55,9 +55,9 @@
 .lp-dr-footer { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 9px; min-height: 65px; padding: 15px 20px; border-top: 1px solid #e4ebdc; background: #fff; }
 .lp-dr-footer > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .lp-dr-footer > div > strong { color: #4c6943; font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
-.lp-dr-footer > div > span.lp-dr-error { color: #a1513d; font-size: 11px; }
-.lp-dr-footer > button { min-height: 34px; padding: 7px 14px; border-radius: 6px; font-size: 11px; white-space: nowrap; }
-.lp-dr-cancel { border: 1px solid #dce5d3; background: #fff; color: #55734c; }
+.lp-dr-footer > div > span.lp-dr-error { color: #a1513d; font-size: 12px; }
+.lp-dr-footer > button { min-height: 44px; padding: 7px 14px; border-radius: var(--sage-pill); font-size: 12px; white-space: nowrap; }
+.lp-dr-cancel { border: 1px solid #dce5d3; background: #fff; color: var(--sage-muted); }
 .lp-dr-cancel:hover { background: #f0f6e9; border-color: #bacead; }
 .lp-dr-apply { border: 1px solid #365d45; background: #365d45; color: #fff; }
 .lp-dr-apply:hover:not(:disabled) { border-color: #284e36; background: #284e36; }

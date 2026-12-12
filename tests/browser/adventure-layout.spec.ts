@@ -1,3 +1,4 @@
+import { expectTextContrast } from './text-contrast'
 import { test, expect } from './authenticated-test'
 import { allowed, planningFixture, withGoal, goalId, mainlineId } from './adventure-fixture'
 import type { PlanningPage } from '../../src/shared/adventure-planning'
@@ -143,6 +144,7 @@ test('直接新建时保留当前页面，取消后仍留在当前页面', async
     const create = page.getByRole('button', { name: entry.option, exact: true })
     await create.click()
     const dialog = page.getByRole('dialog', { name: entry.title, exact: true })
+    await expectTextContrast(dialog.locator('label'))
     const selectedTab = navigation.getByRole('button', { name: entry.tab, exact: true })
     await expect(dialog).toBeVisible()
     await expect(page.getByRole('dialog')).toHaveCount(1)

@@ -2,7 +2,7 @@
 .lt-accounts { display: grid; grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr); align-items: start; gap: 10px; }
 .lp-dialog.entry-card .lt-form > .lt-accounts, .lp-dialog.entry-card .lt-form > .lt-balances, .lp-dialog.entry-card .lt-form > .lt-hint, .lp-dialog.entry-card .lt-form > p { grid-column: 1 / -1; }
 .lt-accounts .lp-field { min-width: 0; }
-.lt-accounts small { color: #627160; line-height: 1.6; overflow-wrap: anywhere; }
+.lt-accounts small { color: var(--sage-muted); line-height: 1.6; overflow-wrap: anywhere; }
 .lt-swap { display: grid; place-items: center; align-self: start; margin-top: 41px; padding: 7px 4px; border: 0; border-radius: 6px; background: transparent; color: #47673e; }
 .lt-swap:hover:enabled { background: #eef4e7; }
 .lt-swap:disabled { opacity: .45; cursor: default; }
@@ -10,9 +10,9 @@
 .lt-balances > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lt-balances > span:last-child { text-align: right; }
 .lt-balances strong { display: block; margin-top: 6px; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.lt-hint { display: flex; align-items: center; gap: 6px; color: #627160; font-size: 11px; line-height: 1.7; }
+.lt-hint { display: flex; align-items: center; gap: 6px; color: var(--sage-muted); font-size: 11px; line-height: 1.7; }
 .lp-related-entry > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.lp-related-entry small { display: block; margin-top: 5px; color: #627160; }
+.lp-related-entry small { display: block; margin-top: 5px; color: var(--sage-muted); }
 @media (max-width: 720px) {
   .la-heading-actions { gap: 6px; }
   .la-heading-actions > button { padding: 7px 9px; min-height: 38px; font-size: 11px; }
