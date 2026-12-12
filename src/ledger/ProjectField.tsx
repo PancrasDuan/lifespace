@@ -16,15 +16,16 @@ export function ProjectField({ projects, value, onChange, disabled }: ProjectFie
 type ProjectEditorProps = {
   entry: LedgerEntry
   projects: string[]
+  value: string
+  onChange: (value: string) => void
   version: number
   saved: (revision: number) => void
   reload: () => void
 }
 
-export function ProjectEditor({ entry, projects, version, saved, reload }: ProjectEditorProps) {
+export function ProjectEditor({ entry, projects, version, value: project, onChange, saved, reload }: ProjectEditorProps) {
   const identity = useVerifiedIdentity()
   const original = entry.project ?? ''
-  const [project, setProject] = useState(original)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const unchanged = project.trim() === original
@@ -50,7 +51,7 @@ export function ProjectEditor({ entry, projects, version, saved, reload }: Proje
   }
 
   return <form className="lp-project-editor" onSubmit={submit}>
-    <ProjectField projects={projects} value={project} onChange={setProject} disabled={pending} />
+    <ProjectField projects={projects} value={project} onChange={onChange} disabled={pending} />
     <button className="lp-secondary" disabled={pending || unchanged}>{pending ? '正在保存…' : '保存项目'}</button>
     {error && <div role="alert" className="lp-form-error">{error} <button className="lp-secondary" type="button" onClick={reload}>刷新详情</button></div>}
   </form>

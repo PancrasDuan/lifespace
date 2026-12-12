@@ -18,9 +18,9 @@ begin
   refund := (public.ledger_refund(owner_id_test,expense,jsonb_build_object('requestId',gen_random_uuid(),
     'amountCents',300,'occurredAt','2025-01-01T16:00:00Z','note',''),2)->>'entryId')::uuid;
   assert public.ledger_projects(owner_id_test) = '{"projects":["v旅行v"],"version":3}'::jsonb;
-  assert public.ledger_set_project(owner_id_test,refund,'B',null) = '{"version":3,"eligible":false}'::jsonb;
-  assert public.ledger_set_project(other_owner,expense,'B',null) = '{"version":0,"eligible":false}'::jsonb;
-  assert public.ledger_set_project(owner_id_test,expense,'B',null) = '{"version":3,"eligible":true}'::jsonb;
+  assert public.ledger_set_project(owner_id_test,refund,'B',null) = jsonb_build_object('version',3,'entry',jsonb_build_object('parentEntryId',expense,'transferId',null));
+  assert public.ledger_set_project(other_owner,expense,'B',null) = '{"version":0,"entry":null}'::jsonb;
+  assert public.ledger_set_project(owner_id_test,expense,'B',null) = '{"version":3,"entry":{"parentEntryId":null,"transferId":null}}'::jsonb;
   receipt := public.ledger_set_project(owner_id_test,expense,' B ',3);
   assert receipt = jsonb_build_object('entryId',expense,'version',4,'deleted',false);
   assert public.ledger_set_project(owner_id_test,expense,'B',4) = receipt;

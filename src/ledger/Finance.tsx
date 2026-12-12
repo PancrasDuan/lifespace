@@ -149,8 +149,8 @@ export function Finance() {
             </select></label>
           </div>
         </div>
-        {projects.isError && <div role="alert" className="lp-unknown">项目列表读取失败。<button className="lp-secondary" onClick={() => void projects.refetch()}>重试读取项目</button></div>}
-        {entries.isPending ? <p role="status" className="lp-feedback">正在读取流水…</p> : entries.isError ? <div role="alert" className="lp-feedback">读取失败，请重试。<button className="lp-secondary" onClick={() => void entries.refetch()}>重试读取</button></div> : data?.items.length ? <div className="lp-table-wrap"><table className="lp-table"><thead><tr>
+        {projects.isError && entries.isSuccess && !entries.isFetching && <div role="alert" className="lp-unknown">项目列表读取失败。<button className="lp-secondary" onClick={() => void projects.refetch()}>重试读取项目</button></div>}
+        {entries.isPending ? <p role="status" className="lp-feedback">正在读取流水…</p> : entries.isError ? <div role="alert" className="lp-feedback">读取失败，请重试。<button className="lp-secondary" onClick={() => { void entries.refetch(); if (projects.isError) void projects.refetch() }}>重试读取</button></div> : data?.items.length ? <div className="lp-table-wrap"><table className="lp-table"><thead><tr>
           <th>交易时间</th><th>分类 / 备注</th><th>交易账户</th><th>收支类型</th><th>交易状态</th><th className="lp-numeric">交易金额</th><th><span className="lp-sr">查看详情</span></th>
         </tr></thead><tbody>{data.items.map(entry => <tr key={entry.id} onClick={() => openDetail(entry.id)}>
           <td><time><strong>{formatDateTime(entry.occurredAt).slice(0, 10)}</strong><small>{formatDateTime(entry.occurredAt).slice(11)}</small></time></td>
@@ -175,6 +175,7 @@ export function Finance() {
 }
 function EntryDetail({ id, open, refund, remove, projects, refreshEntries }: { projects: string[]; refreshEntries: (revision?: number) => void; remove: () => void; id: string; open: (id: string) => void; refund: (parent: LedgerEntry, remainingCents: number) => void }) {
   const identity = useVerifiedIdentity()
+  const [draft, setDraft] = useState<{ value: string; version: number }>()
   const [projectSavedAt, setProjectSavedAt] = useState<number>()
   const [view, setView] = useState({ page: 1, session: 0 })
   const version = useRef<number | undefined>(undefined)
@@ -196,11 +197,16 @@ function EntryDetail({ id, open, refund, remove, projects, refreshEntries }: { p
     <dl className="lp-detail-fields"><div><dt>交易时间</dt><dd>{formatDateTime(entry.occurredAt)}</dd></div><div><dt>交易账户</dt><dd>{entry.accountName}</dd></div><div><dt>交易分类</dt><dd>{categoryLabel(entry.categoryCode)}</dd></div><div><dt>交易备注</dt><dd>{entry.note || '无备注'}</dd></div></dl>
     {!entry.transferId && (entry.parentEntryId
       ? <dl className="lp-detail-fields"><div><dt>所属项目</dt><dd>{entry.project ?? parentEntry?.project ?? '无'}<small>跟随父流水</small></dd></div></dl>
-      : <ProjectEditor entry={entry} projects={projects} version={detail.data.version} saved={revision => {
+      : <ProjectEditor entry={entry} projects={projects} version={draft?.version ?? detail.data.version}
+        value={draft?.value ?? entry.project ?? ''} onChange={value => {
+          setProjectSavedAt(undefined)
+          setDraft({ value, version: draft?.version ?? detail.data.version })
+        }} saved={revision => {
+          setDraft(undefined)
           version.current = revision
           setProjectSavedAt(revision)
           refreshEntries(revision)
-        }} reload={() => { version.current = undefined; refreshEntries() }} />)}
+        }} reload={() => { setDraft(undefined); version.current = undefined; refreshEntries() }} />)}
     {projectSavedAt === detail.data.version && <p className="lp-applied-range" role="status">项目已保存</p>}
     {parentEntry && <section className="lp-related" aria-label="关联父流水"><h3>关联父流水</h3><button className="lp-related-entry" aria-label="查看父流水" onClick={() => open(parentEntry.id)}><time>{formatDateTime(parentEntry.occurredAt)}</time><Amount entry={parentEntry} /><ChevronRight size={14} /></button></section>}
     {transferEntry && <section className="lp-related" aria-label="关联转账"><h3>关联转账</h3><button className="lp-related-entry" aria-label={`查看关联${categoryLabel(transferEntry.categoryCode)} ${transferEntry.accountName}`} onClick={() => open(transferEntry.id)}><span>{transferEntry.accountName}<small>{categoryLabel(transferEntry.categoryCode)}</small></span><Amount entry={transferEntry} /><ChevronRight size={14} /></button></section>}

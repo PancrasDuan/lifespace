@@ -132,7 +132,7 @@ export async function setLedgerProject(c: LedgerContext) {
   // The caller's version must stay fixed, even if a competing write wins after prepare.
   const facts = await rpc(c, 'ledger_set_project', { ...params, p_version: null }, projectFactsSchema)
   if (facts.version !== input.data.version) throw failure('LIST_CHANGED', '账单已更新，请刷新详情后再修改项目')
-  if (!facts.eligible) throw failure('NOT_FOUND', '未找到可修改项目的普通流水')
+  if (!facts.entry || facts.entry.parentEntryId || facts.entry.transferId) throw failure('NOT_FOUND', '未找到可修改项目的普通流水')
   const receipt = ledgerReceiptSchema.extend({ deleted: z.literal(false) })
   try {
     return c.json(await rpc(c, 'ledger_set_project', { ...params, p_version: input.data.version }, receipt, true, '项目保存结果未确认，请刷新查看流水'))

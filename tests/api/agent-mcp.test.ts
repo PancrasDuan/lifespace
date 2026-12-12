@@ -564,7 +564,7 @@ test.each([[' 旅行 ', '旅行'], ['  ', null]])('修改项目 %s 仅提交本�
     if (!url.endsWith('/rpc/ledger_set_project')) return
     const body = JSON.parse(String(init?.body))
     calls.push(body)
-    return Response.json(body.p_version === null ? { version: 4, eligible: true } : receipt)
+    return Response.json(body.p_version === null ? { version: 4, entry: { parentEntryId: null, transferId: null } } : receipt)
   })
   expect(await (await patchProject({ project, version: 4 })).json()).toEqual(receipt)
   expect(calls).toEqual([null, 4].map(p_version => ({ p_owner: owner, p_id: entryId, p_project: normalized, p_version })))
@@ -572,19 +572,19 @@ test.each([[' 旅行 ', '旅行'], ['  ', null]])('修改项目 %s 仅提交本�
 
 test('项目修改拒绝非法输入、非普通流水和旧版本，提交冲突不自动重放', async () => {
   const versions: unknown[] = []
-  let eligible = false
+  let transferId: string | null = crypto.randomUUID()
   upstream((url, init) => {
     if (!url.endsWith('/rpc/ledger_set_project')) return
     const { p_version } = JSON.parse(String(init?.body))
     versions.push(p_version)
-    return p_version === null ? Response.json({ version: 4, eligible }) : Response.json({ code: 'P0001', message: 'LEDGER_VERSION_CHANGED' }, { status: 400 })
+    return p_version === null ? Response.json({ version: 4, entry: { parentEntryId: null, transferId } }) : Response.json({ code: 'P0001', message: 'LEDGER_VERSION_CHANGED' }, { status: 400 })
   })
   for (const body of [{ version: 4 }, { project: '' }, { project: null, version: 4 }, { project: '长'.repeat(51), version: 4 }, { project: '', version: 4, amountCents: 1 }]) {
     expect((await patchProject(body)).status).toBe(400)
   }
   expect(versions).toEqual([])
   expect((await patchProject({ project: '', version: 4 })).status).toBe(404)
-  eligible = true
+  transferId = null
   for (const version of [3, 4]) {
     const response = await patchProject({ project: '', version })
     expect(response.status).toBe(409)

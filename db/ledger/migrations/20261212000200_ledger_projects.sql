@@ -124,17 +124,18 @@ end $$;
 
 create function public.ledger_set_project(p_owner uuid, p_id uuid, p_project text, p_version bigint) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, public as $$
-declare v bigint; current_project text; eligible boolean; target text := public.ledger_project_trim(p_project);
+declare v bigint; current_project text; parent uuid; transfer uuid; target text := public.ledger_project_trim(p_project);
 begin
   if p_owner is null or p_id is null or octet_length(target) not between 1 and 2048 then raise exception 'INVALID_ENTRY'; end if;
   v := public.ledger_action_revision(p_owner,p_version,false);
   if p_version is not null and p_version is distinct from v then raise exception 'LEDGER_VERSION_CHANGED'; end if;
-  if v is null then return jsonb_build_object('version',0,'eligible',false); end if;
-  select project into current_project from public.ledger_entries
-    where owner_id=p_owner and id=p_id and deleted_at is null and parent_entry_id is null and transfer_id is null;
-  eligible := found;
-  if p_version is null then return jsonb_build_object('version',v,'eligible',eligible); end if;
-  if not eligible then raise exception 'NOT_FOUND'; end if;
+  select project,parent_entry_id,transfer_id into current_project,parent,transfer from public.ledger_entries
+    where owner_id=p_owner and id=p_id and deleted_at is null;
+  if p_version is null then
+    return jsonb_build_object('version',coalesce(v,0),'entry',case when found then
+      jsonb_build_object('parentEntryId',parent,'transferId',transfer) end);
+  end if;
+  if not found or parent is not null or transfer is not null then raise exception 'NOT_FOUND'; end if;
   if current_project is distinct from target then
     update public.ledger_entries set project=target where owner_id=p_owner and id=p_id;
     update public.ledger_owner_revision set revision=revision+1, updated_at=now() where owner_id=p_owner returning revision into v;

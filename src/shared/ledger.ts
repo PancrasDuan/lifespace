@@ -133,8 +133,6 @@ export const ledgerErrors = {
   LEDGER_UNAVAILABLE: [503, '暂时无法读取账单，请稍后重试'],
   SAVE_UNKNOWN: [503, '保存结果未确认，请沿用原请求重试或刷新查看流水'],
 } as const
-export type LedgerProjects = z.infer<typeof ledgerProjectsSchema>
-export type LedgerSetProject = z.infer<typeof ledgerSetProjectSchema>
 export type LedgerEntry = z.infer<typeof ledgerEntrySchema>
 export type LedgerCreate = z.infer<typeof ledgerCreateSchema>
 export type LedgerRefund = z.infer<typeof ledgerRefundSchema>
