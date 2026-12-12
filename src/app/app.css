@@ -40,7 +40,7 @@
   outline-offset: 2px;
 }
 .sage-app ::selection { background: #c9e4cc; color: #173e2b; }
-.sage-app .skip-link {
+.skip-link {
   position: fixed;
   z-index: 100;
   top: 12px;
@@ -51,7 +51,7 @@
   background: var(--sage-surface);
   color: var(--sage-ink);
 }
-.sage-app .skip-link:not(:focus) {
+.skip-link:not(:focus) {
   width: 1px;
   height: 1px;
   padding: 0;
@@ -81,7 +81,6 @@
   align-items: center;
   width: var(--nav-width);
   padding: 23px 8px 18px;
-  overflow-y: auto;
   gap: 24px;
   background: #f8faf5;
   border-right: 1px solid #e6ebe2;
@@ -112,10 +111,10 @@
 .app-navigation .nav-item.active { color: #244d35; font-weight: 610; }
 .app-navigation .nav-item.active .nav-icon { background: #dcebd8; color: #234e35; }
 .app-navigation .nav-item:not(.active):not(:disabled):hover .nav-icon { background: #e5ece2; }
-.app-nav-future { margin-top: 3px; padding-top: 12px; border-top: 1px solid #dfe6dc; }
-.app-nav-future .nav-item { opacity: .42; font-size: 11px; }
+.app-nav-future { flex-shrink: 0; margin-top: 3px; padding-top: 12px; border-top: 1px solid #dfe6dc; }
+.app-navigation .app-nav-future .nav-item { opacity: .42; font-size: 11px; }
 .app-nav-future .material-symbol { font-size: 21px; }
-.app-navigation:has(.auth-avatar[aria-expanded=true]) { z-index: 40; overflow: visible; }
+.app-navigation:has(.auth-avatar[aria-expanded=true]) { z-index: 40; }
 .app-navigation .auth-account {
   position: relative;
   inset: auto;
@@ -146,12 +145,18 @@
   border-radius: var(--sage-field-radius);
   background: var(--sage-surface);
 }
+@media (min-width: 681px) {
+  .app-nav-items:not(.app-nav-future) {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
 @media (max-height: 680px) and (min-width: 681px) {
   .app-navigation { gap: 12px; padding-block: 10px; }
   .app-nav-items { gap: 3px; }
   .app-nav-future { padding-top: 5px; }
-  .app-navigation { overflow: visible; }
-  .app-nav-items:not(.app-nav-future) { overflow-y: auto; min-height: 0; }
   .app-nav-future { display: none; }
   .app-navigation .auth-account-menu {
     position: fixed;
@@ -165,7 +170,7 @@
   .sage-app.lifespace-app { --nav-width: 0px; }
   .sage-app.sage-app .app-main { padding: 0 15px calc(93px + env(safe-area-inset-bottom)); }
   .sage-app .app-main > .route-content:not(.route-home) { padding: 20px 0 12px; }
-  .sage-app .skip-link { left: 12px; }
+  .skip-link { left: 12px; }
   .app-navigation {
     inset: auto 0 0;
     width: 100%;

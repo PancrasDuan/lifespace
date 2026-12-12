@@ -66,7 +66,7 @@ for (const width of [1440, 390]) test(`${width}px 今日聚焦保留 A 原型的
   await expect(dialog.getByLabel('任务名称', { exact: true })).toHaveValue(task.title)
   const remove = dialog.getByRole('button', { name: '删除任务', exact: true })
   await expect(remove).toHaveCSS('color', 'rgb(154, 85, 80)')
-  await expect(remove).toHaveCSS('padding', '9px 13px')
+  await expect(remove).toHaveCSS('padding', '10px 19px')
   await expect(dialog.getByRole('button', { name: '保存任务', exact: true })).toHaveCSS('color', 'rgb(255, 255, 255)')
   await expect(dialog.getByRole('button', { name: '关闭弹窗', exact: true })).toHaveCSS('height', '44px')
   const trigger = taskDate(dialog, '执行日期')

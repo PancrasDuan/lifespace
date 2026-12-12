@@ -63,7 +63,7 @@ export function TaskDateField({ value, onChange, today, originalDate, label = 'æ
     position()
     panel.focus({ preventScroll: true })
 
-    function dismissOutside(event: PointerEvent) {
+    function dismissOutside(event: MouseEvent) {
       const target = event.target as Node
       if (panel?.contains(target) || button?.contains(target)) return
       event.preventDefault()
@@ -91,12 +91,13 @@ export function TaskDateField({ value, onChange, today, originalDate, label = 'æ
       }
     }
 
-    document.addEventListener('pointerdown', dismissOutside, true)
+    // Consume the outside click before it can activate the parent form.
+    document.addEventListener('click', dismissOutside, true)
     document.addEventListener('keydown', handleKeyboard, true)
     window.addEventListener('resize', position)
     window.addEventListener('scroll', position, true)
     return () => {
-      document.removeEventListener('pointerdown', dismissOutside, true)
+      document.removeEventListener('click', dismissOutside, true)
       document.removeEventListener('keydown', handleKeyboard, true)
       window.removeEventListener('resize', position)
       window.removeEventListener('scroll', position, true)
