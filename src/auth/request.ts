@@ -67,6 +67,7 @@ export function authorizedMutation(path: string, body: string, signal: AbortSign
   return sendAuthorized(path, signal, expectedOwner ?? '', {
     method, headers: { ...extraHeaders, 'Content-Type': 'application/json' }, body,
     // The document's no-referrer policy can nullify Origin on same-origin POST/PATCH.
-    referrerPolicy: 'origin', referrer: '',
+    // Send at most the site's origin as Referer, with no page path or query.
+    referrerPolicy: 'origin',
   })
 }

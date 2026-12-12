@@ -50,15 +50,16 @@ test.each([
   ['/api/adventure/tasks/create', 'POST'],
   ['/api/ledger/accounts/fixture', 'PATCH'],
   ['/api/token/registrations/decide', 'POST'],
-] as const)('%s sends a single same-origin %s without a referrer URL', async (path, method) => {
+] as const)('%s sends a single same-origin %s with an origin-only referrer policy', async (path, method) => {
   browser()
   const fetcher = vi.fn(async (_path: string, _init: RequestInit) => Response.json({}))
   vi.stubGlobal('fetch', fetcher)
   await authorizedMutation(path, '{}', new AbortController().signal, first, method)
   expect(fetcher).toHaveBeenCalledExactlyOnceWith(path, expect.objectContaining({
     method, mode: 'same-origin', credentials: 'same-origin', redirect: 'manual',
-    referrerPolicy: 'origin', referrer: '', body: '{}',
+    referrerPolicy: 'origin', body: '{}',
   }))
+  expect(fetcher.mock.calls[0][1]).not.toHaveProperty('referrer')
 })
 
 test('a request-origin 403 preserves the verified owner; a real Access 403 still blocks the page', async () => {
