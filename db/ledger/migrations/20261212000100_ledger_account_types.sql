@@ -332,5 +332,25 @@ begin
   update public.ledger_owner_revision set revision = revision + 1, updated_at = now() where owner_id = p_owner returning revision into v;
   return jsonb_build_object('entryId',p_id,'version',v,'deleted',true);
 end $$;
+
+do $verify$
+declare tbl text; role_name text; fn text;
+begin
+  foreach tbl in array array['ledger_owner_revision','ledger_accounts','ledger_entries','ledger_balance_adjustments'] loop
+    if not exists(select from pg_class where oid=('public.'||tbl)::regclass and relrowsecurity) then raise exception 'LEDGER_RLS'; end if;
+    foreach role_name in array array['anon','authenticated','service_role'] loop
+      if has_table_privilege(role_name,'public.'||tbl,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') then raise exception 'LEDGER_TABLE_ACL'; end if;
+    end loop;
+  end loop;
+  foreach fn in array array['ledger_account_create(uuid,jsonb,bigint)','ledger_account_update(uuid,uuid,jsonb,bigint)',
+    'ledger_create(uuid,jsonb,bigint)','ledger_refund(uuid,uuid,jsonb,bigint)','ledger_transfer(uuid,jsonb,bigint)',
+    'ledger_delete(uuid,uuid,text,bigint)','ledger_account_json(public.ledger_accounts)'] loop
+    foreach role_name in array array['anon','authenticated','service_role'] loop
+      if has_function_privilege(role_name,'public.'||fn,'EXECUTE') <>
+        (role_name='service_role' and fn<>'ledger_account_json(public.ledger_accounts)') then raise exception 'LEDGER_RPC_ACL'; end if;
+    end loop;
+  end loop;
+  if exists(select from public.ledger_accounts where account_type is distinct from 'other') then raise exception 'LEDGER_TYPE_BACKFILL'; end if;
+end $verify$;
 notify pgrst, 'reload schema';
 commit;

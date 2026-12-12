@@ -13,7 +13,7 @@ export function TransferForm({ repayment, fromAccountId, submission, cancel, bal
   const identity = useVerifiedIdentity()
   const accounts = useQuery({ queryKey: ['ledger', identity.ownerId, 'accounts'], queryFn: ({ signal }) => readLedgerAccounts(identity.ownerId, AbortSignal.any([signal, identity.signal])), retry: false, refetchOnWindowFocus: false })
   const [from, setFrom] = useState(fromAccountId ?? ''), [to, setTo] = useState(repayment?.id ?? '')
-  const [amount, setAmount] = useState(!balancesHidden && repayment && repayment.balanceCents < 0 ? (-repayment.balanceCents / 100).toFixed(2) : ''), [time, setTime] = useState(toDateTimeInput), [note, setNote] = useState('')
+  const [editedAmount, setAmount] = useState<string>(), [time, setTime] = useState(toDateTimeInput), [note, setNote] = useState('')
   const { pending, frozen, message } = submission
   const { refetch } = accounts
   useEffect(() => {
@@ -21,17 +21,22 @@ export function TransferForm({ repayment, fromAccountId, submission, cancel, bal
   }, [submission.errorCode, refetch])
   const disabled = pending || frozen, choices = accounts.data?.accounts ?? []
   const source = choices.find(item => item.id === from), target = choices.find(item => item.id === to)
+  const due = !balancesHidden && target && target.id === repayment?.id &&
+    (target.accountType === 'credit_card' || target.accountType === 'consumer_credit') && target.balanceCents < 0
+  const amount = editedAmount ?? (due ? (-target.balanceCents / 100).toFixed(2) : '')
   let cents: number | undefined
   try { cents = yuanToCents(amount) } catch { /* Show validation when submitted. */ }
   const fromBalance = source && cents !== undefined ? source.balanceCents - cents : undefined
   const toBalance = target && cents !== undefined ? target.balanceCents + cents : undefined
-  const overLimit = fromBalance !== undefined && Math.abs(fromBalance) > ledgerLimits.amountCents || toBalance !== undefined && Math.abs(toBalance) > ledgerLimits.amountCents
+  const overLimit = !balancesHidden && (fromBalance !== undefined && Math.abs(fromBalance) > ledgerLimits.amountCents || toBalance !== undefined && Math.abs(toBalance) > ledgerLimits.amountCents)
   function submit(event: FormEvent) {
     event.preventDefault()
     const confirmCredit = !frozen && target?.accountType === 'credit_card' && source && toBalance !== undefined &&
       (balancesHidden || toBalance > 0) && !overLimit
     const prompt = balancesHidden ? '余额已隐藏，超过待还金额的部分将成为溢缴款。确认转入信用卡吗？' : '转入后信用卡将有溢缴款。确认超额还款吗？'
     if (confirmCredit && !window.confirm(prompt)) return
+    // Once submitted, preserve the displayed amount through pending and unknown retries.
+    setAmount(amount)
     void submission.submit(() => {
       const parsed = ledgerTransferSchema.safeParse({ requestId: crypto.randomUUID(), fromAccountId: from, toAccountId: to, amountCents: yuanToCents(amount), occurredAt: fromDateTimeInput(time), note })
       if (!parsed.success) throw new Error(parsed.error.issues[0]?.message)

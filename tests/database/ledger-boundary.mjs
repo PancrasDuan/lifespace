@@ -124,6 +124,8 @@ async function verifyHistory(client, fixture) {
 export async function verifyLedgerAccountTypes(client, fixture, migration) {
   for (const [drift, error] of [
     ['set local role service_role', /LEDGER_RPC_OWNER/],
+    ['alter table public.ledger_accounts disable row level security', /LEDGER_RLS/],
+    ['grant select on public.ledger_accounts to anon', /LEDGER_TABLE_ACL/],
     ['grant execute on function public.ledger_transfer(uuid,jsonb,bigint) to anon', /LEDGER_RPC_ACL/],
     ['grant execute on function public.ledger_account_json(public.ledger_accounts) to service_role', /LEDGER_HELPER_ACL/],
   ]) {
