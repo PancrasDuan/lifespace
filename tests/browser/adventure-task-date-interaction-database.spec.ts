@@ -1,3 +1,4 @@
+import { taskDate } from './task-date'
 import type { Locator } from '@playwright/test'
 import { test, expect, type Page } from './authenticated-test'
 import { localPlanningRpc, planningDatabaseBrowser } from '../support/planning-database-browser'
@@ -6,52 +7,34 @@ const database = planningDatabaseBrowser()
 
 // Use actual clicks and native date-segment keys; only the initial date is filled.
 async function exerciseDatePicker(page: Page, form: Locator, originalDate: string, label: '计划日期' | '执行日期') {
-  const date = form.getByLabel(label, { exact: true })
-  const bar = form.locator('.task-date-field .lp-time-control')
+  const trigger = taskDate(form, label)
   const picker = page.getByRole('dialog', { name: `选择${label}`, exact: true })
-  const icon = form.getByRole('button', { name: `选择${label}`, exact: true }).locator('svg')
-  await expect(date).toHaveValue(originalDate)
+  const date = picker.getByLabel('输入日期', { exact: true })
+  await expect(form.locator('.task-date-field input')).toHaveCount(0)
+  await expect(trigger).toHaveText(originalDate)
 
-  // Click the empty horizontal area between the input and the calendar icon.
-  const inputBox = (await date.boundingBox())!
-  const barBox = (await bar.boundingBox())!
-  const blankStart = inputBox.x + inputBox.width - barBox.x
-  const blankEnd = barBox.width - 44
-  expect(blankEnd).toBeGreaterThan(blankStart)
-  await bar.click({ position: { x: (blankStart + blankEnd) / 2, y: barBox.height / 2 } })
-  await expect(picker).toBeVisible()
-  await picker.getByLabel('显示月份', { exact: true }).fill('2099-06')
-  await picker.getByRole('button', { name: '2099-06-18', exact: true }).click()
+  const { width, height } = (await trigger.boundingBox())!
+  await trigger.click({ position: { x: width / 2, y: height / 2 } })
   await expect(date).toHaveValue(originalDate)
-  await picker.getByRole('button', { name: '取消', exact: true }).click()
-  await expect(picker).toBeHidden()
-  await expect(date).toHaveValue(originalDate)
-
-  // Clicking the visible icon opens the same date-only picker.
-  await icon.click()
-  await expect(picker).toBeVisible()
-  await picker.getByRole('button', { name: '关闭日期选择', exact: true }).click()
-
   await date.fill('2099-06-15')
-  // In en-US the first native segment is month; ArrowRight selects day.
   await date.click({ position: { x: 16, y: 18 } })
-  await expect(picker).toBeVisible()
   await date.press('ArrowRight')
   await date.press('ArrowUp')
   await expect(date).toHaveValue('2099-06-16')
-  await expect(picker.getByLabel('显示月份', { exact: true })).toHaveValue('2099-06')
   await expect(picker.getByRole('button', { name: '2099-06-16', exact: true })).toHaveAttribute('aria-pressed', 'true')
-
   await picker.getByRole('button', { name: '2099-06-18', exact: true }).click()
-  await expect(date).toHaveValue('2099-06-16')
+  await expect(date).toHaveValue('2099-06-18')
   await picker.getByRole('button', { name: '取消', exact: true }).click()
-  await expect(date).toHaveValue('2099-06-16')
-  await icon.click()
-  await expect(picker.getByRole('button', { name: '2099-06-16', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(picker).toBeHidden()
+  await expect(trigger).toHaveText(originalDate)
+  await expect(trigger).toBeFocused()
+
+  await trigger.locator('svg').click()
+  await date.fill('2099-06-17')
   await picker.getByRole('button', { name: '2099-06-19', exact: true }).click()
   await picker.getByRole('button', { name: '确认日期', exact: true }).click()
   await expect(picker).toBeHidden()
-  await expect(date).toHaveValue('2099-06-19')
+  await expect(trigger).toHaveText('2099-06-19')
 }
 
 test.describe('任务日期控件的真实点击、分段键盘与保存', () => {

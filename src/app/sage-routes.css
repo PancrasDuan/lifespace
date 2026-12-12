@@ -1,0 +1,417 @@
+/* Route composition and shared dialog treatment. */
+.route-content:not(.route-home) h1[id=page-title] {
+  color: var(--sage-ink); font-weight: 470; font-size: 36px; letter-spacing: -.025em; line-height: 1.2;
+  margin: 0; text-align: left;
+}
+.route-content:not(.route-home) :is(.page-heading,.masthead,.lp-page-header) {
+  text-align: left; max-width: none; margin: 0 0 24px; padding: 0;
+}
+.route-content:not(.route-home) :is(.page-heading,.masthead,.lp-page-header) > p,
+.route-content:not(.route-home) .lp-page-header p { font-size: 14px; line-height: 1.6; color: var(--sage-muted); margin: 8px 0 0 }
+.route-content:not(.route-home) :is(.page-kicker,.goal-console-kicker,.section-context,.growth-heading .eyebrow,.section-heading .eyebrow) { display: none; }
+.route-content:not(.route-home) :is(button,input,select,textarea) { font-family: inherit; }
+.route-content:not(.route-home) :is(button,a,input,select,textarea):focus-visible { outline: 2px solid var(--sage-primary); outline-offset: 2px; }
+.sage-app:not(.sage-home) :is(.modal,.lp-dialog,.adventure-dialog,.model-dialog,.device-dialog) {
+  background: var(--sage-surface); border: 0; border-radius: var(--sage-dialog-radius); box-shadow: 0 16px 55px #1e392a29; color: var(--sage-ink);
+}
+.sage-app:not(.sage-home) :is(.modal,.lp-dialog,.adventure-dialog,.model-dialog,.device-dialog)::backdrop { background: #20352859; backdrop-filter: blur(3px); }
+.sage-app:not(.sage-home) :is(.modal,.lp-dialog,.adventure-dialog) > header { background: var(--sage-surface); border-bottom: 1px solid #dce5d9; padding: 18px 24px; }
+.sage-app:not(.sage-home) :is(.modal,.lp-dialog,.adventure-dialog) > header h2 { font-size: 22px; font-weight: 530; letter-spacing: 0; }
+.sage-app:not(.sage-home) :is(.modal,.lp-dialog,.adventure-dialog) > header button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #eef2eb; color: #405a48; }
+.sage-app:not(.sage-home) :is(.modal,.lp-dialog,.adventure-dialog) > header button:hover { background: #dce8d6; }
+
+/* NEWS: legible independent feed columns. Ranking is typography rather than decorative badges. */
+.sage-app.sage-news .news-page { padding: 0; max-width: none; }
+.sage-app.sage-news .news-page .masthead { margin: 0 0 22px; padding: 0; }
+.sage-app.sage-news .news-page h1 { font-size: 36px; font-weight: 470; letter-spacing: -.025em; margin: 0; }
+.sage-app.sage-news .news-page .masthead > p { font-size: 14px; margin: 8px 0 0; }
+.sage-app.sage-news .news-toolbar { margin-bottom: 17px; font-size: 14px; flex-wrap: wrap; color: var(--quiet); }
+.sage-app.sage-news .news-toolbar-actions { gap: 9px; }
+.sage-app.sage-news .news-toolbar button,
+.sage-app.sage-news .news-page-state button,
+.sage-app.sage-news .news-order-settings button {
+  border: 0; border-radius: var(--sage-pill); min-height: 44px; padding: 9px 17px; font-size: 14px;
+  color: var(--sage-action); background: #e2ecdf;
+}
+.sage-app.sage-news .news-toolbar button:last-child { color: #fff; background: var(--sage-primary); }
+.sage-app.sage-news .news-toolbar button:hover:not(:disabled) { filter: brightness(.96); }
+.sage-app.sage-news .news-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; row-gap: 24px; align-items: start; }
+.sage-app.sage-news .news-card {
+  background: var(--sage-surface); border: 0; border-radius: 22px; box-shadow: var(--calm-shadow);
+}
+.sage-app.sage-news .news-card-heading { height: 68px; padding: 16px 19px 11px; border-bottom: 1px solid #e5ebe1; }
+.sage-app.sage-news .news-card-heading > div { gap: 10px; min-width: 0; }
+.sage-app.sage-news .news-card-heading h2 { font-size: 15px; font-weight: 550; line-height: 1.4; }
+.sage-app.sage-news .news-source-icon { width: 25px; height: 25px; object-fit: contain; border-radius: 7px; }
+.sage-app.sage-news .news-card-heading button { border: 0; background: #f0f4ed; border-radius: 50%; width: 38px; height: 38px; place-content: center; padding: 0; flex-shrink: 0; }
+.sage-app.sage-news .news-card-heading button:hover { background: #dce9d8; }
+.sage-app.sage-news .news-rank { color: #6c796d; background: transparent; font-size: 13px; font-weight: 450; padding: 0; min-width: 20px; }
+.sage-app.sage-news .news-list li:nth-child(-n+3) .news-rank { color: var(--sage-primary); background: transparent; font-weight: 650; }
+.sage-app.sage-news .news-list { padding: 3px 19px 0; height: 350px; }
+.sage-app.sage-news .news-list li { padding: 13px 0; gap: 10px; border-color: #e5ebe1; align-items: baseline; }
+.sage-app.sage-news .news-list a { color: #26352b; font-size: 14px; line-height: 1.55; }
+.sage-app.sage-news .news-list a:hover { color: var(--sage-primary); }
+.sage-app.sage-news .news-card-footer { padding: 11px 19px 15px; background: #f3f6ef; color: var(--sage-muted); font-size: 11px; line-height: 1.6; border: 0; border-radius: 0 0 22px 22px; }
+.sage-app.sage-news .news-drag-handle { color: #49664d; }
+.sage-app.sage-news .news-drag-handle:before { background: #d7e6d3; border: 0; box-shadow: none; backdrop-filter: none; }
+.sage-app.sage-news .news-drag-handle span { color: #426247; }
+.sage-app.sage-news .news-drag-handle:hover:before { background: #c6ddc3; }
+.sage-app.sage-news .news-source-options label { border: 0; background: #eef3eb; font-size: 13px; min-height: 46px; border-radius: 13px; }
+.sage-app.sage-news .news-source-options label:has(input:checked) { background: #dcead8; }
+.sage-app.sage-news .news-source-options input { width: 44px; height: 26px; border: 2px solid #81917f; background: #e2e9de; }
+.sage-app.sage-news .news-source-options input:before { top: 3px; left: 3px; width: 16px; height: 16px; background: #758473; }
+.sage-app.sage-news .news-source-options input:checked { background: var(--sage-primary); border-color: var(--sage-primary); }
+.sage-app.sage-news .news-source-options input:checked:before { background: white; transform: translateX(18px); }
+
+/* ADVENTURE: one daily planner with a calm growth band and readable action rows. */
+.sage-app.sage-adventure .adventure-page.prototype-page {
+  max-width: none; padding: 0; font-family: inherit; color: var(--sage-ink);
+  --adventure-paper: var(--sage-surface); --adventure-soft: #edf3e9; --adventure-green: var(--sage-primary);
+  --adventure-green-dark: var(--sage-action); --adventure-quiet: var(--sage-muted);
+  --adventure-border: var(--sage-outline); --adventure-border-strong: #c8d5c5;
+  --quiet: var(--sage-muted); --moss: var(--sage-primary);
+}
+.sage-app.sage-adventure .adventure-page.prototype-page .page-heading { text-align: left; padding: 0; margin: 0 0 20px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .page-heading h1 { margin: 0; font-size: 36px; font-weight: 470; letter-spacing: -.025em; }
+.sage-app.sage-adventure .adventure-page.prototype-page .page-heading p { font-size: 14px; margin-top: 8px; }
+.sage-app.sage-adventure .adventure-toolbar { margin: 0 0 16px; }
+.sage-app.sage-adventure .create-intro { color: var(--quiet); }
+.sage-app.sage-adventure .create-intro > strong { font-size: 14px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .new-button { font-size: 14px; border-radius: var(--sage-pill); padding: 11px 18px; border: 0; background: #dfeadd; color: var(--sage-action); }
+.sage-app.sage-adventure .adventure-page.prototype-page .new-button.create-action-primary { background: var(--sage-primary); color: white; }
+.sage-app.sage-adventure .adventure-page.prototype-page .adventure-growth-bar {
+  background: #e7f0e4; border: 0; border-radius: var(--sage-panel-radius); box-shadow: none; padding: 23px 26px; margin: 0 0 20px;
+}
+.sage-app.sage-adventure .growth-bar-level .level-lockup > strong { color: var(--sage-primary); font-weight: 450; font-size: 42px; }
+.sage-app.sage-adventure .growth-bar-level .level-lockup p { color: var(--sage-muted); font-size: 13px; }
+.sage-app.sage-adventure .adventure-growth-bar .growth-numbers dt { color: var(--sage-muted); font-size: 12px; }
+.sage-app.sage-adventure .adventure-growth-bar .growth-numbers dd { font-weight: 480; font-size: 26px; color: #26382c; font-variant-numeric: tabular-nums; }
+.sage-app.sage-adventure .adventure-page.prototype-page .view-tabs {
+  display: flex; align-items: center; width: fit-content; max-width: 100%; gap: 3px; padding: 4px; background: #e7ede2; border: 0; border-radius: var(--sage-pill); margin: 0 0 16px;
+}
+.sage-app.sage-adventure .adventure-page.prototype-page .view-tabs button { border: 0; color: var(--sage-muted); border-radius: var(--sage-pill); min-height: 42px; padding: 9px 22px; font-size: 14px; transition: background .18s ease; white-space: nowrap; }
+.sage-app.sage-adventure .adventure-page.prototype-page .view-tabs button[aria-current=page] { background: var(--sage-surface); color: var(--sage-action); font-weight: 560; box-shadow: 0 1px 4px #234d3310; }
+.sage-app.sage-adventure .adventure-page.prototype-page .view-tabs button::after { display: none; }
+.sage-app.sage-adventure .adventure-page.prototype-page .adventure-proto-workspace { padding-top: 0; gap: 16px; grid-template-columns: minmax(0,1fr) minmax(240px, 290px); }
+.sage-app.sage-adventure .adventure-page.prototype-page .adventure-proto-map { grid-template-columns: minmax(0,1fr); }
+.sage-app.sage-adventure .adventure-page.prototype-page :is(.content-section,.aside-panel,.growth-section,.today-calendar,.today-list,.growth-overview) { background: var(--sage-surface); border: 0; border-radius: var(--sage-panel-radius); box-shadow: var(--calm-shadow); }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-list { margin-top: 12px; }
+.sage-app.sage-adventure .today-calendar-actions button { border-radius: 50%; background: #eef3eb; min-height: 40px; min-width: 40px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-days button { background: transparent; border: 0; border-radius: 15px; color: var(--sage-muted); }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-days button[aria-pressed=true] { background: #dcead8; color: var(--sage-action); }
+.sage-app.sage-adventure .today-days button span,.sage-app.sage-adventure .today-days button small { font-size: 12px; color: var(--sage-muted); }
+.sage-app.sage-adventure .today-calendar-head span,.sage-app.sage-adventure .today-list-heading p { color: var(--sage-muted); font-size: 12px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-search { background: #eff3eb; border: 0; border-radius: var(--sage-pill); color: var(--sage-muted); padding: 10px 14px; width: min(220px,100%); }
+.sage-app.sage-adventure .today-search input { font-size: 13px; }
+.sage-app.sage-adventure .today-task-copy strong { color: #26382c; font-size: 14px; }
+.sage-app.sage-adventure .today-task-copy span,.sage-app.sage-adventure .today-task-dates,.sage-app.sage-adventure .today-task-group h3 span { color: var(--sage-muted); font-size: 12px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-task-edit { color: var(--sage-action); background: #e8f0e4; border: 0; border-radius: var(--sage-pill); min-height: 35px; font-size: 12px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-task-expand { color: var(--sage-muted); }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-task-record.is-completed .today-task-copy strong { color: #5c6c60; }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-task-group h3 { font-size: 13px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-progress > div:first-child { color: var(--sage-muted); font-size: 12px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .adventure-proto-progress span { background: #67946b; }
+.sage-app.sage-adventure .adventure-page.prototype-page .aside-panel { padding: 22px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .milestone-icon { background: #e5eee1; color: var(--sage-primary); }
+.sage-app.sage-adventure .adventure-page.prototype-page .aside-link { border: 0; color: var(--sage-action); background: #e7f0e3; border-radius: var(--sage-pill); min-height: 42px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .goal-console-table { border: 0; }
+.sage-app.sage-adventure .goal-console-head { background: #eef3eb; }
+.sage-app.sage-adventure .adventure-page.prototype-page .goal-console-actions button { border: 0; border-radius: var(--sage-pill); padding: 6px 10px; min-height: 34px; font-size: 12px; background: #edf2e9; }
+.sage-app.sage-adventure .goal-console-status-cell .goal-status-active { background: #e2eddd; color: var(--sage-action); }
+.sage-app.sage-adventure .adventure-page.prototype-page .planning-pagination button { border: 0; border-radius: var(--sage-pill); background: #edf3e9; color: var(--sage-action); min-height: 38px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .growth-heading { padding: 12px 0 6px; text-align: left; }
+.sage-app.sage-adventure .adventure-page.prototype-page .growth-heading h2 { color: #26382c; font-size: 25px; font-weight: 500; }
+.sage-app.sage-adventure .adventure-page.prototype-page .growth-section { padding: 24px; margin: 12px 0 0; }
+.sage-app.sage-adventure .adventure-page.prototype-page .achievement { border: 0; background: #eef3eb; border-radius: 15px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .achievement.is-lit { background: #dcead8; }
+.sage-app.sage-adventure .adventure-dialog form :is(input:not(:where([type=checkbox],.task-date-picker *)),textarea,select) { background: var(--sage-field); border: 1px solid #d8e2d5; border-radius: 12px; min-height: 44px; font-size: 14px; }
+.sage-app.sage-adventure .adventure-dialog .adventure-form-footer button { border-radius: var(--sage-pill); min-height: 44px; padding: 10px 19px; }
+.sage-app.sage-adventure .adventure-dialog .adventure-primary { background: var(--sage-primary); color: white; border-color: var(--sage-primary); }
+
+/* FINANCE: dense account and transaction surfaces, not a dashboard of decorative boxes. */
+.sage-app.sage-finance .lp-workspace { max-width: none; padding-top: 0; }
+.sage-app.sage-finance .lp-page-header { padding: 0; margin: 0 0 24px; }
+.sage-app.sage-finance .lp-page-header h1 { font-size: 36px; font-weight: 470; letter-spacing: -.025em; }
+.sage-app.sage-finance .lp-page-header h1 > span { font-size: 12px; border: 0; border-radius: var(--sage-pill); color: var(--sage-muted); background: #e2ecdf; padding: 5px 10px; }
+.sage-app.sage-finance :is(.lp-primary,.lp-secondary) { min-height: 44px; padding: 10px 18px; border: 0; border-radius: var(--sage-pill); font-size: 13px; font-weight: 520; }
+.sage-app.sage-finance .lp-primary { background: var(--sage-primary); color: white; }
+.sage-app.sage-finance .lp-secondary { background: #e2ecdf; color: var(--sage-action); }
+.sage-app.sage-finance .lp-secondary:hover { background: #d5e6d1; }
+.sage-app.sage-finance .la-accounts { margin-bottom: 20px; }
+.sage-app.sage-finance .la-section-heading { margin-bottom: 13px; }
+.sage-app.sage-finance .la-section-heading h2,.sage-app.sage-finance .la-ledger-heading h2 { font-size: 19px; font-weight: 520; color: #26382c; }
+.sage-app.sage-finance .la-section-heading h2 > span { font-size: 13px; color: var(--sage-muted); }
+.sage-app.sage-finance .la-account-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0; background: var(--sage-surface); border-radius: var(--sage-panel-radius); box-shadow: var(--calm-shadow); overflow: hidden; }
+.sage-app.sage-finance .la-account-card { padding: 22px 24px; border: 0; border-left: 1px solid #e3eae1; border-radius: 0; background: var(--sage-surface); }
+.sage-app.sage-finance .la-account-card:first-child { border-left: 0; }
+.sage-app.sage-finance .la-account-icon { background: transparent; color: var(--sage-primary); width: 25px; height: 25px; }
+.sage-app.sage-finance .la-card-heading h3 { color: #314238; font-size: 15px; font-weight: 510; }
+.sage-app.sage-finance .la-edit { background: #eff3eb; border-radius: 50%; min-height: 38px; min-width: 38px; color: var(--sage-action); }
+.sage-app.sage-finance .la-balance-label { font-size: 13px; color: var(--sage-muted); margin: 15px 0 5px; }
+.sage-app.sage-finance .la-balance { font-size: 30px; font-weight: 450; color: #285537; }
+.sage-app.sage-finance .la-visibility { font-size: 13px; color: var(--sage-action); border-radius: var(--sage-pill); }
+.sage-app.sage-finance .lp-table-surface { border: 0; background: var(--sage-surface); box-shadow: var(--calm-shadow); border-radius: var(--sage-panel-radius); }
+.sage-app.sage-finance .la-ledger-heading { padding: 20px 24px 0; }
+.sage-app.sage-finance .lp-filter-buttons { gap: 4px; padding: 4px; background: #edf2e9; border-radius: 99px; }
+.sage-app.sage-finance .lp-filter-buttons > button { font-size: 13px; padding: 9px 15px; min-height: 39px; border-radius: var(--sage-pill); color: var(--sage-muted); }
+.sage-app.sage-finance .lp-filter-buttons > button.active { background: #d5e5d0; color: var(--sage-action); font-weight: 550; }
+.sage-app.sage-finance .lp-account-filter select { color: var(--sage-action); font-size: 13px; border: 0; border-radius: var(--sage-pill); background: #edf2e9; padding-left: 14px; min-height: 42px; }
+.sage-app.sage-finance .lp-table th { background: #f1f5ee; color: var(--sage-muted); padding-top: 12px; padding-bottom: 12px; border-color: #e2e9df; font-size: 12px; font-weight: 500; }
+.sage-app.sage-finance .lp-table td { padding-top: 16px; padding-bottom: 16px; border-color: #e5ebe3; color: #26382c; font-size: 13px; }
+.sage-app.sage-finance .lp-table time strong,.sage-app.sage-finance .lp-table time small { color: var(--sage-muted); font-size: 12px; }
+.sage-app.sage-finance .lp-table .lp-row-note { font-size: 12px; color: var(--sage-muted); }
+.sage-app.sage-finance .lp-table tbody tr:hover { background: #f2f6ef; }
+.sage-app.sage-finance .lp-status { background: #e7f0e3; border-radius: var(--sage-pill); border: 0; color: var(--sage-primary); padding: 5px 10px; font-size: 12px; }
+.sage-app.sage-finance .lp-amount { font-weight: 530; font-variant-numeric: tabular-nums; }
+.sage-app.sage-finance .lp-amount.income { color: var(--sage-primary); }
+.sage-app.sage-finance .lp-amount.expense { color: #303a34; }
+.sage-app.sage-finance .lp-dialog .lp-field > :is(input,textarea,select) { background: var(--sage-field); border: 1px solid #d8e2d5; border-radius: 12px; min-height: 44px; font-size: 14px; }
+.sage-app.sage-finance .lp-dialog .lp-form-actions button { border-radius: var(--sage-pill); min-height: 44px; }
+.sage-app.sage-finance .lp-dialog .lp-detail-hero { background: #e7f0e3; border: 0; border-radius: 20px; }
+
+/* TOKEN: preserve precision, graph encoding, filter/query and data contracts. */
+.sage-app.sage-token {
+  --page: #f7f8f3; --surface: var(--sage-surface); --ink: var(--sage-ink); --muted: var(--sage-muted);
+  --line: #dce5d9; --accent: var(--sage-primary); --accent-light: #e2edde; --copper: #a17142;
+  --radius: 24px;
+}
+.sage-app.sage-token .proto-route-token { font-variant-numeric: tabular-nums; }
+.sage-app.sage-token .page-heading { margin-bottom: 24px; }
+.sage-app.sage-token h1[id=page-title] { font-size: 36px; font-weight: 470; letter-spacing: -.025em; }
+.sage-app.sage-token .filters {
+  border: 0; background: var(--sage-surface); border-radius: 22px; padding: 18px 21px; box-shadow: var(--calm-shadow);
+}
+.sage-app.sage-token .filters label { gap: 7px; font-size: 12px; color: var(--sage-muted); }
+.sage-app.sage-token .filters select { border: 0; border-radius: var(--sage-pill); min-height: 42px; background-color: #edf3e9; font-size: 13px; color: var(--sage-action); padding-left: 13px; }
+.sage-app.sage-token .reset-button { min-height: 42px; padding: 8px 13px; background: #e7f0e3; color: var(--sage-action); border-radius: var(--sage-pill); font-size: 13px; }
+.sage-app.sage-token .timezone,.sage-app.sage-token .scope-line { font-size: 12px; color: var(--sage-muted); }
+.sage-app.sage-token .scope-line { margin: 15px 0 13px; }
+.sage-app.sage-token .metric-band { background: var(--sage-surface); border: 0; box-shadow: var(--calm-shadow); margin-bottom: 16px; border-radius: var(--sage-panel-radius); padding: 22px 24px; }
+.sage-app.sage-token .metric-label { font-size: 13px; color: var(--sage-muted); }
+.sage-app.sage-token .metric-number strong { font-weight: 465; color: #26382c; }
+.sage-app.sage-token .metric-primary .metric-number strong { font-size: 40px; color: var(--sage-primary); font-weight: 450; }
+.sage-app.sage-token .metric-foot { color: var(--sage-muted); font-size: 12px; }
+.sage-app.sage-token .metric-foot.positive { color: var(--sage-primary); }
+.sage-app.sage-token .metric-number > span { color:var(--sage-muted); font-size:12px; }
+.sage-app.sage-token :is(.analysis-grid,.bottom-grid) { gap: 16px; }
+.sage-app.sage-token .analysis-grid { margin-bottom: 16px; }
+.sage-app.sage-token .panel { background: var(--sage-surface); border: 0; border-radius: var(--sage-panel-radius); box-shadow: var(--calm-shadow); }
+.sage-app.sage-token .panel-heading h2,.sage-app.sage-token h2 { color: #26382c; font-weight: 540; font-size: 17px; letter-spacing: 0; }
+.sage-app.sage-token .panel-heading p,.sage-app.sage-token .small-note { color: var(--sage-muted); font-size: 12px; }
+.sage-app.sage-token .segmented { background: #e5ede1; padding: 4px; border-radius: var(--sage-pill); }
+.sage-app.sage-token .segmented button { border-radius: var(--sage-pill); min-height: 33px; padding: 6px 14px; color: var(--sage-muted); font-size: 13px; }
+.sage-app.sage-token .segmented button[aria-pressed=true] { background: var(--sage-surface); color: var(--sage-action); }
+.sage-app.sage-token .plot .axis-label { font: 12px 'Google Sans Flex', sans-serif; fill: var(--sage-muted); }
+.sage-app.sage-token .plot .chart-grid { stroke: #e0e9de; }
+.sage-app.sage-token .button,.sage-app.sage-token .model-row-action button { border: 0; background: #e2ecdf; border-radius: var(--sage-pill); min-height: 40px; color: var(--sage-action); padding: 9px 15px; font-size: 13px; }
+.sage-app.sage-token .model-row { border-radius: 13px; }
+.sage-app.sage-token .model-row:hover { background: #f0f4ec; }
+.sage-app.sage-token .device-row,.sage-app.sage-token .model-row { color: #26382c; }
+.sage-app.sage-token .heat-cell { border-radius: 4px; }
+.sage-app.sage-token .daily-toggle { min-height: 44px; }
+.sage-app.sage-token .daily-panel { border-radius: var(--sage-panel-radius); }
+
+/* Keep the shared rail and the content column responsive and identical on every route. */
+@media (max-width: 1130px) {
+  .sage-app.sage-news .news-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 940px) {
+  .sage-app.sage-adventure .adventure-page.prototype-page .adventure-proto-workspace { grid-template-columns: minmax(0,1fr); }
+  .sage-app.sage-adventure .adventure-proto-aside { display: grid; grid-template-columns: minmax(0,1fr); }
+  .sage-app.sage-finance .la-account-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .sage-app.sage-finance .la-account-card:nth-child(odd) { border-left: 0; }
+  .sage-app.sage-finance .la-account-card:nth-child(n+3) { border-top: 1px solid #e3eae1; }
+}
+@media (max-width: 680px) {
+  .route-content:not(.route-home) h1[id=page-title],
+  .sage-app.sage-news .news-page h1,
+  .sage-app.sage-adventure .adventure-page.prototype-page .page-heading h1,
+  .sage-app.sage-finance .lp-page-header h1,
+  .sage-app.sage-token h1[id=page-title] { font-size: 30px; }
+  .route-content:not(.route-home) :is(.page-heading,.masthead,.lp-page-header) { margin-bottom: 18px; }
+  .sage-app.sage-news .news-grid { grid-template-columns: 1fr; row-gap: 20px; }
+  .sage-app.sage-news .news-toolbar { gap: 10px; }
+  .sage-app.sage-news .news-toolbar-actions { width: 100%; display: flex; }
+  .sage-app.sage-news .news-toolbar-actions > button { flex: 1; padding: 8px 12px; }
+  .sage-app.sage-news .news-list { height: 330px; }
+  .sage-app.sage-news .news-card-heading { height: 60px; }
+  .sage-app.sage-adventure .adventure-toolbar { flex-wrap: wrap; gap: 12px; }
+  .sage-app.sage-adventure .adventure-page.prototype-page .new-button { min-height: 44px; padding: 8px 12px; font-size: 13px; }
+  .sage-app.sage-adventure .adventure-page.prototype-page .adventure-growth-bar { padding: 18px; }
+  .sage-app.sage-adventure .adventure-page.prototype-page .view-tabs { width: 100%; }
+  .sage-app.sage-adventure .adventure-page.prototype-page .view-tabs button { flex: 1; padding: 9px 9px; }
+  .sage-app.sage-adventure .adventure-page.prototype-page .today-list { padding: 15px; }
+  .sage-app.sage-adventure .adventure-page.prototype-page .today-search { width: 100%; }
+  .sage-app.sage-adventure .today-task-copy strong { font-size: 13px; }
+  .sage-app.sage-adventure .today-task-dates,.sage-app.sage-adventure .today-task-copy span { font-size: 11px; }
+  .sage-app.sage-finance .lp-page-header { margin-bottom: 19px; }
+  .sage-app.sage-finance .lp-secondary { padding: 9px 12px; font-size: 12px; }
+  .sage-app.sage-finance .la-section-heading h2 { flex-basis: auto; font-size: 17px; }
+  .sage-app.sage-finance .la-account-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .sage-app.sage-finance .la-account-card { padding: 15px; }
+  .sage-app.sage-finance .la-account-card.la-wide-balance { border-left: 0; }
+  .sage-app.sage-finance .la-card-heading { padding-bottom: 0; }
+  .sage-app.sage-finance .la-card-heading h3 { font-size: 13px; }
+  .sage-app.sage-finance .la-edit { position: static; min-height: 33px; min-width: 33px; }
+  .sage-app.sage-finance .la-balance { font-size: 23px; }
+  .sage-app.sage-finance .la-balance-label { font-size: 12px; margin-top: 9px; }
+  .sage-app.sage-finance .la-ledger-heading { padding: 16px 15px 0; }
+  .sage-app.sage-finance .lp-filter-buttons { border-radius: 16px; gap: 2px; width: 100%; }
+  .sage-app.sage-finance .lp-filter-buttons > button { min-height: 38px; font-size: 12px; padding: 8px 9px; }
+  .sage-app.sage-finance .lp-table td { padding: 0; font-size: 13px; }
+  .sage-app.sage-finance .lp-table time strong,.sage-app.sage-finance .lp-table time small { font-size: 11px; }
+  .sage-app.sage-finance .lp-table .lp-row-note { font-size: 12px; }
+  .sage-app.sage-token .filters { padding: 16px; border-radius: 20px; }
+  .sage-app.sage-token .metric-band { border-radius: 20px; padding: 16px; }
+  .sage-app.sage-token .metric-label,.sage-app.sage-token .metric-foot { font-size: 12px; }
+  .sage-app.sage-token .metric-primary .metric-number strong { font-size: 31px; }
+  .sage-app.sage-token .metric-number strong { font-size: 24px; }
+  .sage-app.sage-token .metric-number.pair strong { font-size: 19px; }
+  .sage-app.sage-token .panel { border-radius: 20px; }
+  .sage-app.sage-token .panel-heading h2,.sage-app.sage-token h2 { font-size: 16px; }
+  .sage-app:not(.sage-home) :is(.modal,.lp-dialog,.adventure-dialog) > header { padding: 14px 18px; }
+}
+@media (max-width: 360px) {
+  .sage-app.sage-finance .la-account-grid { grid-template-columns: 1fr; }
+  .sage-app.sage-finance .la-account-card { border-left: 0; border-top: 1px solid #e3eae1; }
+  .sage-app.sage-finance .la-account-card:first-child { border-top: 0; }
+}
+
+.sage-app.sage-finance.lp-app { background: var(--sage-background); }
+.sage-app.sage-token.token-page { background: var(--sage-background); }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-task-copy strong { font-size: 14px; color: #26382c; }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-task-record.is-completed .today-task-copy strong { color: #556858; }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-task-copy span,
+.sage-app.sage-adventure .adventure-page.prototype-page .today-task-dates,
+.sage-app.sage-adventure .adventure-page.prototype-page .today-list-heading p,
+.sage-app.sage-adventure .adventure-page.prototype-page .today-calendar-head span { font-size: 12px; color: var(--sage-muted); }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-task-row { padding-block: 12px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-task-check { color: #648468; }
+.sage-app.sage-adventure .adventure-page.prototype-page .aside-link { padding: 10px 16px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .milestone-line p { color: var(--sage-muted); }
+.sage-app.sage-adventure .adventure-page.prototype-page .growth-numbers dt { color: var(--sage-muted); }
+.sage-app.sage-token .device-text strong { font-size: 14px; font-weight: 520; }
+.sage-app.sage-token .device-text small { font-size: 12px; color: var(--sage-muted); }
+.sage-app.sage-token .model-row-values strong { font-size: 16px; font-weight: 500; }
+.sage-app.sage-token .model-name { font-size: 13px; }
+.sage-app.sage-token .model-share { font-size: 12px; }
+.sage-app.sage-finance .la-balance.negative { color: #905a3c; }
+@media (max-width: 680px) {
+  .sage-app.sage-adventure .adventure-page.prototype-page .today-task-copy strong { font-size: 13px; }
+  .sage-app.sage-adventure .adventure-page.prototype-page .today-task-copy span,
+  .sage-app.sage-adventure .adventure-page.prototype-page .today-task-dates { font-size: 11px; }
+  .sage-app.sage-finance .la-card-heading h3 { font-size: 13px; }
+}
+
+/* Compact achievement lists and the body-mounted recurring task dialog. */
+.sage-app.sage-adventure .adventure-page.prototype-page .achievement-list { border-top: 0; gap: 7px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .achievement { padding: 12px; opacity: 1; }
+.sage-app.sage-adventure .adventure-page.prototype-page .achievement.is-lit { background: #e6efe2; }
+.sage-app.sage-adventure .adventure-page.prototype-page .achievement strong { font-size: 13px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .achievement :is(p,small) { font-size: 11px; color: var(--sage-muted); }
+.sage-app.sage-adventure .adventure-page.prototype-page :is(.growth-heading,.section-heading) .eyebrow { display: none; }
+.sage-app.sage-adventure .adventure-page.prototype-page .recurring-row > .adventure-primary { border-radius: var(--sage-pill); background: var(--sage-primary); color: #fff; }
+@media (min-width: 941px) {
+  .sage-app.sage-adventure .adventure-page.prototype-page .achievement-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (min-width: 1131px) {
+  .sage-app.sage-adventure :is(.goal-console-head,.goal-console-row) { grid-template-columns: minmax(0,1fr) 105px 150px 65px 80px 300px; }
+  .sage-app.sage-adventure .goal-console-head { font-size: 12px; }
+}
+@media (max-width: 940px) {
+  .sage-app.sage-finance .la-account-card:last-child:nth-child(odd) { grid-column: 1/-1; }
+}
+body:has(.sage-app.sage-adventure) > .recurring-dialog.adventure-dialog {
+  font-family: var(--sage-font);
+  background: var(--sage-surface); color: #26382c; border-radius: var(--sage-dialog-radius); box-shadow: 0 20px 70px #243d3333;
+}
+body:has(.sage-app.sage-adventure) > .recurring-dialog::backdrop { backdrop-filter: blur(3px); }
+body:has(.sage-app.sage-adventure) > .recurring-dialog > header h2 { font-size: 22px; font-weight: 500; }
+body:has(.sage-app.sage-adventure) > .recurring-dialog > header button { border: 0; border-radius: 50%; width: 44px; height: 44px; background: #edf3e9; }
+body:has(.sage-app.sage-adventure) > .recurring-dialog :is(.recurring-detail-actions,.adventure-form-footer) button { border-radius: var(--sage-pill); min-height: 44px; padding: 10px 16px; }
+body:has(.sage-app.sage-adventure) > .recurring-dialog .adventure-primary { background: var(--sage-primary); border-color: var(--sage-primary); color: white; }
+body:has(.sage-app.sage-adventure) > .recurring-dialog :is(input:not(:where(.task-date-picker *,[type=checkbox])),textarea,select) { border: 1px solid #d8e2d5; border-radius: 12px; background: var(--sage-field); min-height: 44px; }
+
+/* The task form has a single date trigger. Date entry lives in its calendar. */
+body:has(.sage-app.sage-adventure) .adventure-dialog .task-date-field .task-date-trigger {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid #d8e2d5;
+  border-radius: 12px;
+  background: var(--sage-field);
+  color: #26382c;
+  cursor: pointer;
+  font: inherit;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+body:has(.sage-app.sage-adventure) .adventure-dialog .task-date-trigger svg { color: var(--sage-primary); flex-shrink: 0; }
+body:has(.sage-app.sage-adventure) .adventure-dialog .task-date-trigger:is(:hover:not(:disabled),[aria-expanded=true]) {
+  border-color: #67946b;
+  background: #e8f0e4;
+}
+body:has(.sage-app.sage-adventure) .adventure-dialog .task-date-trigger:focus-visible {
+  outline: 2px solid #557c53;
+  outline-offset: 2px;
+}
+body:has(.sage-app.sage-adventure) .adventure-dialog .task-date-trigger:disabled { opacity: .55; cursor: default; }
+
+.task-date-picker .task-date-entry {
+  display: grid;
+  gap: 6px;
+  padding: 12px 18px 0;
+}
+.task-date-picker.lp-time-popover .task-date-entry label { margin: 0; font-size: 13px; }
+.task-date-picker .task-date-entry input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #d8e2d5;
+  border-radius: 12px;
+  background: var(--sage-field);
+  color: #26382c;
+  font-size: 16px;
+}
+.task-date-picker .task-date-entry input::-webkit-calendar-picker-indicator { display: none; }
+.task-date-picker .task-date-entry input[aria-invalid=true] { border-color: #914f43; }
+.task-date-picker .task-date-actions { justify-content: flex-end; }
+/* Preserve usability in the small labels identified in the prototype audit. */
+.sage-app.sage-adventure .adventure-page.prototype-page .today-days button[aria-pressed] > small,
+.sage-app.sage-adventure .adventure-page.prototype-page .today-task-group h3 span,
+.sage-app.sage-adventure .adventure-page.prototype-page .recurring-copy > small,
+.sage-app.sage-finance .lp-list-heading b,
+.sage-app.sage-finance .lp-pagination,
+.sage-app.sage-token .device-text p { color: var(--sage-muted); font-size: 12px; }
+.sage-app.sage-adventure .adventure-page.prototype-page .today-search input::placeholder { color: var(--sage-muted); }
+.sage-app.sage-adventure .adventure-page.prototype-page .milestone-line.is-muted { opacity: 1; }
+.sage-app.sage-adventure .adventure-page.prototype-page .milestone-line.is-muted :is(strong,p) { color: var(--sage-muted); }
+
+.sage-app .task-date-picker .lp-tp-header > button,
+.sage-app .task-date-picker .lp-tp-month-nav > button,
+body:has(.sage-app.sage-adventure) .task-date-picker :is(.lp-tp-header > button,.lp-tp-month-nav > button,.lp-tp-footer > button) {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+@media (max-width: 360px) {
+  .sage-app.sage-finance .lp-pagination { flex-wrap: wrap; }
+}
+
+
+body:has(.sage-app.sage-adventure) .adventure-dialog .task-date-picker[popover]:focus {
+  outline: none;
+}
+.task-date-picker .task-date-error {
+  margin: 0;
+  color: #914f43;
+  font-size: 12px;
+}

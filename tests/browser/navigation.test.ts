@@ -6,6 +6,7 @@ const pages = [
   { path: '/news', name: '新闻' },
   { path: '/adventure', name: '人生冒险' },
   { path: '/finance', name: '财务' },
+  { path: '/token', name: 'Token' },
 ] as const
 
 test.beforeEach(async ({ context }) => {
@@ -79,6 +80,7 @@ for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
       await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1)
       await expect(navigation.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page')
       await expect(navigation.locator('button.nav-item:disabled')).toHaveCount(3)
+      expect(baseline.sidebar.width).toBe(width <= 680 ? width : 92)
       expect.soft(await navigationSnapshot(page), `${path} 应与首页使用同一导航`).toEqual(baseline)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       await expect(page.getByRole('button', { name: '打开设置', exact: true })).toHaveCount(0)
@@ -89,13 +91,13 @@ for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
       expect(avatar.y).toBeGreaterThan(844)
 
       if (width === 1440 || width === 390) {
-        await navigation.getByRole('link', { name: 'LifeSpace 首页', exact: true }).focus()
-        for (const destination of pages) {
+        const home = navigation.getByRole('link', { name: '首页', exact: true })
+        if (width <= 680) await home.focus()
+        else await navigation.getByRole('link', { name: 'LifeSpace 首页', exact: true }).focus()
+        for (const destination of width <= 680 ? pages.slice(1) : pages) {
           await page.keyboard.press('Tab')
           await expect(navigation.getByRole('link', { name: destination.name, exact: true })).toBeFocused()
         }
-        await page.keyboard.press('Tab')
-        await expect(navigation.getByRole('link', { name: 'Token', exact: true })).toBeFocused()
         // 禁用占位不能截住键盘焦点。
         await page.keyboard.press('Tab')
         await expect(account).toBeFocused()
@@ -103,7 +105,8 @@ for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
         const menu = page.getByRole('menu', { name: '账户', exact: true })
         await expect(menu).toContainText('demo@example.com')
         const box = (await menu.boundingBox())!
-        expect(box.x).toBeGreaterThan(baseline.sidebar.width)
+        if (width > 680) expect(box.x).toBeGreaterThan(baseline.sidebar.width)
+        else expect(box.y + box.height).toBeLessThan(avatar.y)
         expect(box.x + box.width).toBeLessThanOrEqual(width)
         expect(box.y).toBeGreaterThanOrEqual(0)
         expect(box.y + box.height).toBeLessThanOrEqual(avatar.y + avatar.height)
@@ -135,8 +138,9 @@ for (const [width, height] of [[1440, 360], [390, 360], [320, 240]]) {
       const account = navigation.getByRole('button', { name: '账户菜单' })
       const avatar = (await account.boundingBox())!
       await expect(account).toBeInViewport()
-      const nav = (await navigation.locator('nav').boundingBox())!
-      expect(nav.y + nav.height).toBeLessThanOrEqual(avatar.y)
+      const nav = (await navigation.locator('nav.app-nav-items').first().boundingBox())!
+      if (width > 680) expect(nav.y + nav.height).toBeLessThanOrEqual(avatar.y)
+      else expect(nav.x + nav.width).toBeLessThanOrEqual(avatar.x)
       for (const name of ['财务', '首页']) {
         const link = navigation.getByRole('link', { name, exact: true })
         await link.focus()

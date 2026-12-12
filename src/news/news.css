@@ -43,7 +43,7 @@
 .news-sortable>.news-card{position:relative;overflow:visible}
 .news-sortable .news-card-footer,.news-drag-overlay .news-card-footer{border-radius:0 0 20px 20px}
 .news-handle-lane{position:absolute;z-index:2;top:-22px;left:0;right:0;height:44px;display:flex;justify-content:center;pointer-events:none}
-.news-drag-handle{position:relative;pointer-events:auto;display:flex;align-items:center;justify-content:center;gap:0;width:48px;height:44px;padding:0;border:0;background:none;color:#f8fbf5;touch-action:none;cursor:grab;isolation:isolate;transition:width .3s cubic-bezier(.2,.9,.25,1.15),gap .25s}
+.news-drag-handle{position:relative;pointer-events:auto;display:flex;align-items:center;justify-content:center;gap:0;width:48px;height:44px;padding:0;border:0;background:none;color:#f8fbf5;touch-action:none;cursor:grab;isolation:isolate;transition:width .3s cubic-bezier(.2,.8,.25,1),gap .25s}
 .news-drag-handle:before{content:'';position:absolute;inset:10px 0;z-index:-1;border:1px solid rgba(255,255,255,.28);border-radius:99px;background:rgba(104,132,99,.9);box-shadow:0 7px 20px rgba(73,103,71,.16),inset 0 1px 0 rgba(255,255,255,.28);backdrop-filter:blur(10px) saturate(1.08);transition:background .18s}
 .news-drag-handle span{max-width:0;overflow:hidden;opacity:0;white-space:nowrap;font-size:10px;color:#f1f7ee;transition:max-width .3s,opacity .2s}
 @media(hover:hover){.news-drag-handle:hover{width:102px;gap:7px}.news-drag-handle:hover span{max-width:65px;opacity:1}.news-drag-handle:hover:before{background:rgba(81,111,80,.95)}}

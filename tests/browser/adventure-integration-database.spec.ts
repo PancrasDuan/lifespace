@@ -1,3 +1,4 @@
+import { setTaskDate } from './task-date'
 import { adventureWriteRoute, browserActionEnvelope } from '../support/adventure-actions'
 import { openRecordActions } from './adventure-record-helpers'
 import { test, expect } from './authenticated-test'
@@ -21,7 +22,7 @@ test.describe('跨功能交付与真实提交恢复验收（受控身份）', ()
     await expect(card).toBeVisible()
     await openRecordActions(card)
     await card.getByRole('button', { name: '编辑任务', exact: true }).click()
-    await page.getByLabel('执行日期', { exact: true }).fill((await snapshot()).today)
+    await setTaskDate(page, page, '执行日期', (await snapshot()).today)
     const before = await snapshot('?taskRange=past')
     await page.getByRole('button', { name: '保存任务', exact: true }).focus()
     await page.keyboard.press('Enter')

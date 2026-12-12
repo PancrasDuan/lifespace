@@ -1,3 +1,4 @@
+import { taskDate } from './task-date'
 import { openRecordActions } from './adventure-record-helpers'
 import { test, expect } from './authenticated-test'
 import { allowed, later, planningFixture, withGoal } from './adventure-fixture'
@@ -72,7 +73,7 @@ test('一次性任务创建编辑完成、直接撤销与再次完成；刷新�
   await page.goto('/adventure')
   await page.getByRole('button', { name: '新建行动', exact: true }).click()
   await page.getByLabel('任务名称', { exact: true }).fill('取回耳机')
-  await expect(page.getByLabel('执行日期', { exact: true })).toHaveValue(base.today)
+  await expect(taskDate(page, '执行日期')).toHaveText(base.today)
   await page.getByLabel('任务说明', { exact: true }).fill('修理店')
   const destination = page.getByLabel('任务归属', { exact: true })
   await expect(destination).toHaveValue('')

@@ -1,112 +1,74 @@
 ---
-name: "Token 正式界面"
-description: "仅适用于正式 Token 路由；继承已确认 LifeSpace 绿色世界与共享源码。"
+name: LifeSpace Material Sage Calm
+description: LifeSpace 五页工作台共用的视觉与交互规则
 colors:
-  page: "#f2f6ef"
-  surface: "#ffffff"
-  ink: "#263f34"
-  muted: "#65766b"
-  line: "#e3e9df"
-  nav: "#ebf3e7"
-  nav-text: "#65766b"
-  accent: "#365d45"
-  comparison: "#7a8971"
-  accent-light: "#e7efe1"
-  copper: "#a77543"
-  positive: "#377553"
-  warning: "#8d651c"
-  model-teal: "#4b817a"
-  model-sand: "#a87943"
-  model-unknown: "#84917b"
-  heat-0: "#edf2e8"
-  heat-1: "#d9e6c9"
-  heat-2: "#b5cf9b"
-  heat-3: "#84a867"
-  heat-4: "#527a4f"
-  rail-surface: "#ebf3e7d4"
-  filter-surface: "#ffffffd9"
-  metric-surface: "#ffffffed"
-  tooltip-surface: "#304d39"
-  tooltip-ink: "#f9fcf6"
+  page: "#f7f8f3"
+  ambient: "#dcebdd"
+  surface: "#fffefa"
+  ink: "#202b25"
+  muted: "#526259"
+  primary: "#356948"
+  action-text: "#315b42"
+  primary-soft: "#e3eee2"
+  field: "#f1f5ec"
+  outline: "#dbe4d9"
+  outline-strong: "#bccbbd"
+  rail: "#f8faf5"
 typography:
-  headline: {"fontFamily": "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif", "fontSize": "30px", "fontWeight": 600, "lineHeight": 1.25, "letterSpacing": "-.025em"}
-  title: {"fontFamily": "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif", "fontSize": "15px", "fontWeight": 620, "lineHeight": 1.5, "letterSpacing": "-.01em"}
-  body: {"fontFamily": "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif", "fontSize": "14px"}
-  label: {"fontFamily": "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif", "fontSize": "11px"}
-  metric: {"fontFamily": "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif", "fontSize": "29px", "fontWeight": 550, "lineHeight": 1.45, "letterSpacing": "-.035em"}
-  metric-total: {"fontFamily": "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif", "fontSize": "40px", "fontWeight": 550, "lineHeight": 1.05, "letterSpacing": "-.035em"}
-  metric-pair: {"fontFamily": "'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif", "fontSize": "22px", "fontWeight": 550, "lineHeight": 1.45, "letterSpacing": "-.025em"}
+  body: {fontFamily: "Google Sans Flex, Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif", fontSize: "14px"}
+  page-title: {fontSize: "36px", fontWeight: 470, letterSpacing: "-0.025em", lineHeight: 1.2}
+  label: {fontSize: "12px"}
 rounded:
-  panel: "14px"
-  control: "7px"
-  segment: "5px"
-  heat-cell: "3px"
-  model-marker: "2px"
-  button: "8px"
-  app-nav: "12px"
-  tooltip: "10px"
+  surface: "24px"
+  dialog: "25px"
+  field: "12px"
+  pill: "999px"
 spacing:
-  control-gap: "8px"
-  filter-gap: "12px"
-  panel-gap: "20px"
-  panel-block: "22px"
-  panel-inline: "23px"
-  calendar-gap: "3px"
+  page-gutter: "40px"
+  mobile-gutter: "15px"
+  desktop-nav: "92px"
+  mobile-nav: "65px"
 components:
-  daily-disclosure: {"backgroundColor": "transparent", "textColor": "{colors.ink}", "rounded": "{rounded.panel}", "padding": "20px 23px"}
-  calendar-tooltip: {"backgroundColor": "{colors.tooltip-surface}", "textColor": "{colors.tooltip-ink}", "rounded": "{rounded.tooltip}", "padding": "14px 16px"}
-  button-secondary: {"backgroundColor": "{colors.surface}", "textColor": "#3d5845", "rounded": "{rounded.button}", "padding": "9px 15px"}
-  button-reset: {"backgroundColor": "transparent", "textColor": "#52694d", "padding": "7px 4px"}
-  button-text: {"backgroundColor": "transparent", "textColor": "{colors.accent}", "padding": "8px 0"}
-  filter-select: {"backgroundColor": "{colors.surface}", "textColor": "{colors.muted}", "rounded": "{rounded.control}", "padding": "8px 26px 8px 11px"}
-  panel-standard: {"backgroundColor": "{colors.surface}", "rounded": "{rounded.panel}", "padding": "22px 23px"}
-  segmented-button: {"backgroundColor": "transparent", "textColor": "#52694d", "rounded": "{rounded.segment}", "padding": "5px 11px"}
-  heat-cell: {"backgroundColor": "{colors.heat-0}", "rounded": "{rounded.heat-cell}", "width": "13px", "height": "13px"}
-  heat-legend-marker: {"backgroundColor": "{colors.heat-0}", "rounded": "{rounded.model-marker}", "width": "10px", "height": "10px"}
+  button-primary: {backgroundColor: "{colors.primary}", textColor: "#ffffff", rounded: "{rounded.pill}", height: "44px"}
+  field-standard: {backgroundColor: "{colors.field}", textColor: "{colors.ink}", rounded: "{rounded.field}"}
+  panel-standard: {backgroundColor: "{colors.surface}", rounded: "{rounded.surface}"}
+  dialog-standard: {backgroundColor: "{colors.surface}", rounded: "{rounded.dialog}"}
 ---
-
-# Design System: Token 正式界面
 
 ## Overview
 
-继承用户已确认的 LifeSpace 绿色世界。本文件仅规范正式 Token 路由，依据原型最终 copy-refinement 与本分支 React/CSS，不推广为全站重新设计。原型源目录保持只读，方向契约见 `.impeccable/surfaces/src-token-tokendashboard-tsx.md`。
+Material Sage Calm 是两位使用者的日常工作台。导航、页面层级和可操作状态保持稳定，各页面按任务安排信息密度。正式实现和验收依据见 [落地方案](docs/design/material-sage-calm-rollout.md)。
 
 ## Colors
 
-森林绿用于文字、日柱和选中控件；灰绿用于次要信息；暖棕用于选中日柱与日期指针；模型依次使用森林绿、青绿、暖棕与灰绿；日历使用既定五阶强度。薄荷／奶油渐变浅底上放白色细边框面板。
-
-**The Semantic Series Rule.** 日柱总量、日期选择和模型构成色各有含义，不能因指标切换混淆。
+鼠尾草绿环境渐变置于页面背景。暖白表面承载内容，深绿承载主要操作与选中状态。彩色状态同时给出文本或图形线索。辅助文字、占位文字与普通正文达到 4.5:1 对比度。
 
 ## Typography
 
-沿用 DM Sans 前置的系统 fallback 栈，不请求网络字体。基础字号14px，页标题30px/600，手机24px；面板标题15px/620，手机14px；辅助文字11px。数字使用 tabular-nums，总量40px、普通指标29px、输入/输出22px，断点按正式 CSS 收敛。
-
-**The Numerical Alignment Rule.** 完整计数与精确金额仍可查看；缩写仅是显示格式，未知和未报告不替换成0。
+自托管 Google Sans Flex，中文优先使用本地 CJK 字体。页面标题按用途分级，金额、日期与计数使用表格数字。关键辅助文字优先使用 12px 或以上，信息密集处按语义与可读性验收。
 
 ## Layout
 
-共享 AppLayout/AppNavigation 提供76px桌面和54px手机栏，原L标识与真实账户菜单。主内容最大1360px含内边距，桌面31px 40px 32px；≤1200px水平28px；≤720px为24px 16px。趋势/模型2.35:1，≤1200px为2:1，≤980px单列；手机筛选及指标两列，底部设备/明细单列。日历和表格独立滚动，不隐藏全局溢出。
+桌面共用左侧栏，手机共用底栏与安全区。五个主目的地顺序稳定，账户入口可用。页面主体使用一致边距，按内容重排列数。桌面 1440px 和手机 390px 对照关键状态，补查 952px、320px 的换行、滚动和操作区域。
 
 ## Elevation & Depth
 
-**The Flat Panel Rule.** 面板使用白底、细线和间距分层。选中分段有轻微阴影，日期提示使用深绿底与柔和投影；共享侧栏沿用透明浅绿和模糊。过渡160ms，reduced-motion关闭过渡。
+环境光只出现在背景，卡片使用暖白表面和轻阴影。卡片内部以间距和细分隔线组织关系。浮层需要清楚的焦点、关闭方式和返回位置。减少动态效果时仍可识别状态。
 
 ## Shapes
 
-面板14px、按钮8px、select7px、分段按钮5px、热图单元3px、日期提示10px。表单使用原生控件，不添加装饰性素材。
+内容面板使用较柔和圆角，输入框边界连续，主次操作和短筛选采用胶囊形。触控主操作目标至少 44px，密集控件需保留可区分的点击区域。
 
 ## Components
 
-- 趋势图（#241）：仅 Token / 费用两项，单日主汇总实心柱、暖棕选中日；移除趋势常驻图例和上一周期折线，保留指标带周期对比。日期悬停、轻触或键盘查看时，显示对齐该日的深绿浮动明细提示，模型在所有视口逐行纵向排列，不占布局空间、不改变趋势卡片高度，始终在柱图上方或下方、短视口内部滚动，不遮挡柱与轴；仅显示当日所选指标的前五个模型和剩余已报告模型「其他」。
-- 日期提示：hover/focus/tap打开，支持hint Popover、auto及manual fixed回退；可移入阅读，Escape/外部激活关闭，完整日期名预先存在，不抢焦点或重复live播报。
-- 明细：h2内button配近旁箭头，aria-expanded、hidden=until-found和beforematch同步；不支持beforematch时初始展开。表内显示真实摘要，完整分页读取状态明确。
-- 模型：行内箭头、hover、选中勾选和恢复入口。未知费用仍保留Token统计。
-- 设备：真实账户、接收时间、平台、周期、正常/逾期/停用；内联确认停用，重绑勾选旧凭据失效与历史保留。
-- 状态：加载、无记录、错误、重试、权限和结果未知均可用；不制造演示值或假成功。
+- 导航采用固定顺序、文字标签、图标与清楚的当前页状态。桌面禁用占位随正式导航显示，手机优先给实际可用目的地留空间。
+- 主要和次要操作用颜色角色和位置区分，表单有可访问名称、焦点和错误反馈。
+- 人生冒险日期在任务表单上是一个入口。弹窗内直接输入或点选，确认回填，取消和 Escape 保留原值。日期合法范围及编辑权限仍由业务约束定义。
+- 图表、账单、榜单和任务列表按数据类型组织。Token 的色阶与精确数值规则见 [Token 前端文档](docs/token-frontend.md)。
 
 ## Do's and Don'ts
 
-- Do 保留已确认布局、必要时区与费用含义；精确值不反写为显示舍入值。
-- Do 区分同样本模拟视觉、真实本地链路、真实设备和生产验收。
-- Don't 添加导出、页内分区导航、3D、常驻日历详情、每日预览或重复教学文案。
-- Don't 将部分/未知估算称为完整实际账单。
+- 复用 [共享样式中的语义变量](src/app/sage-tokens.css) 与已有组件。新增全站角色时同步文档与实现。
+- 保留加载、空态、错误、禁用和键盘焦点。版式校验覆盖真实文案长度和手机可操作性。
+- 主题、字体和资产采用本地实现。Material 3 提供组件参考，设计验收使用 LifeSpace 的规则和基准。
+- 业务页面的例外写入相应业务文档，原则变更记录进评审证据。

@@ -10,7 +10,7 @@ const achievements = [1, 10, 40, 100, 1, 3, 10].map((threshold, index) => ({
 const state = { ...withGoal, capabilities: { ...withGoal.capabilities, createTask: allowed }, growth: { ...withGoal.growth, level: 4, totalXp: 79, actions: 12, achievedGoals: 2, remaining: 14, achievements } }
 const growth = { version: state.version + 1, growth: state.growth, items: [], total: 0, pageSize: 10, nextCursor: null }
 
-for (const width of [1440, 390]) test(`${width}px 三个页签共享页面上方区域与 0b14 基线一致`, async ({ page, context }) => {
+for (const width of [1440, 390]) test(`${width}px 三个页签共享页面上方区域维持相同的方案 A 布局`, async ({ page, context }) => {
   await planningFixture(context, state)
   await context.route('**/api/adventure/growth**', route => route.fulfill({ json: growth }))
   await page.setViewportSize({ width, height: 844 })
@@ -21,10 +21,10 @@ for (const width of [1440, 390]) test(`${width}px 三个页签共享页面上方
     await expect(page.getByRole('button', { name: '新建目标', exact: true })).toHaveCount(1)
     await expect(page.getByRole('button', { name: '新建行动', exact: true })).toHaveCount(1)
     await expect(page.getByRole('complementary', { name: '主导航' })).toBeVisible()
-    await expect(page.locator('.page-heading')).toHaveCSS('text-align', 'center')
+    await expect(page.locator('.page-heading')).toHaveCSS('text-align', 'left')
     await expect(page.locator('.adventure-toolbar')).toBeVisible()
     await expect(page.getByRole('region', { name: '经验概览' })).toBeVisible()
-    await expect(page.locator('.sidebar')).toHaveCSS('width', width === 390 ? '54px' : '76px')
+    await expect(page.locator('.app-navigation')).toHaveCSS('width', width === 390 ? '390px' : '92px')
     await expect(page.getByRole('button', { name: '打开导航' })).toHaveCount(0)
     if (view === 'growth') await expect(page.getByRole('region', { name: '经验概览' })).toContainText('累计经验79')
     else await expect(page.getByRole('button', { name: '新建行动', exact: true }).first()).toBeEnabled()
@@ -36,7 +36,7 @@ for (const width of [1440, 390]) test(`${width}px 三个页签共享页面上方
         const bounds = element.getBoundingClientRect(), style = getComputedStyle(element)
         return { text: element.innerText.replace(/\s+/g, ' ').trim(), visible: bounds.width > 0 && bounds.height > 0 && style.display !== 'none', x: Math.round(bounds.x), y: Math.round(bounds.y), width: Math.round(bounds.width), height: Math.round(bounds.height), font: style.fontSize, align: style.textAlign }
       }
-      return { heading: measure('.page-heading'), title: measure('.page-heading h1'), intro: measure('.page-heading p'), toolbar: measure('.adventure-toolbar'), growth: measure('.adventure-growth-bar'), tabs: measure('.view-tabs'), sidebar: measure('.sidebar'), newGoal: measure('.heading-actions .new-button'), mobileNavigation: measure('.goal-mobile-navigation') }
+      return { heading: measure('.page-heading'), title: measure('.page-heading h1'), intro: measure('.page-heading p'), toolbar: measure('.adventure-toolbar'), growth: measure('.adventure-growth-bar'), tabs: measure('.view-tabs'), sidebar: measure('.app-navigation'), newGoal: measure('.heading-actions .new-button'), mobileNavigation: measure('.goal-mobile-navigation') }
     })
   }
   expect(snapshots.planning).toEqual(snapshots.overview)

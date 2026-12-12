@@ -1,3 +1,4 @@
+import { setTaskDate } from './task-date'
 import { adventureWriteRoute, browserActionEnvelope } from '../support/adventure-actions'
 import { mkdir } from 'node:fs/promises'
 import { Temporal } from '@js-temporal/polyfill'
@@ -231,7 +232,7 @@ test.describe('周期集成：真实浏览器 → Node app.request Worker → HT
     await expect(dialog(page).getByText('尚未开始', { exact: true })).toBeVisible()
     await dialog(page).getByRole('button', { name: '编辑任务', exact: true }).click()
     const moved = Temporal.PlainDate.from(future).add({ days: 1 }).toString()
-    await dialog(page).getByLabel('开始日期', { exact: true }).fill(moved)
+    await setTaskDate(page, dialog(page), '开始日期', moved)
     await dialog(page).getByRole('button', { name: '保存任务', exact: true }).click(); await saved(page)
     expect((await parent(next)).startOn).toBe(moved)
     await choose(page, moved); await open(page, '未来开始')

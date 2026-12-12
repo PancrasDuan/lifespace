@@ -1,3 +1,4 @@
+import { taskDate } from './task-date'
 import { Temporal } from '@js-temporal/polyfill'
 import { test, expect } from './authenticated-test'
 import { openRecordActions } from './adventure-record-helpers'
@@ -22,7 +23,7 @@ test.describe('今日聚焦评审修复的真实数据流程', () => {
     await page.getByRole('button', { name: '一次性任务', exact: true }).click()
     await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('')
     await expect(page.getByLabel('任务说明', { exact: true })).toHaveValue('')
-    await expect(page.getByLabel('计划日期', { exact: true })).toHaveValue(today)
+    await expect(taskDate(page, '计划日期')).toHaveText(today)
     await expect(page.getByLabel('任务归属', { exact: true })).toHaveValue('')
     await page.getByLabel('任务名称', { exact: true }).fill('目标入口的独立任务')
     await page.getByRole('button', { name: '创建任务', exact: true }).click()

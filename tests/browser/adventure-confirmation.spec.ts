@@ -1,3 +1,4 @@
+import { taskDate } from './task-date'
 import { adventureWriteRoute } from '../support/adventure-actions'
 import { test, expect, type Page } from './authenticated-test'
 import { openRecordActions } from './adventure-record-helpers'
@@ -239,7 +240,7 @@ test('关闭删除确认后迟到的重新预览不能影响下一次编辑', as
     await expect(page.getByRole('button', { name: '新建目标', exact: true })).toBeEnabled()
     await openRecordActions(page.locator('.adventure-proto-task').first())
     await page.getByRole('button', { name: '编辑任务', exact: true }).click()
-    await expect(page.getByLabel('执行日期', { exact: true })).toHaveValue(initial.today)
+    await expect(taskDate(page, '执行日期')).toHaveText(initial.today)
     await expect(page.getByRole('dialog', { name: '编辑任务', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '确认删除', exact: true })).toHaveCount(0)
     expect(server.envelopes).toHaveLength(1)

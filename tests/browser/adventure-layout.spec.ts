@@ -69,11 +69,11 @@ for (const width of [1440, 957, 390]) test(`${width}px 公共布局：今日任�
       background: getComputedStyle(document.querySelector('.lifespace-app')!).backgroundImage,
     }
   })
-  expect(shell.mainLeft).toBe(width > 720 ? 76 : 54)
+  expect(shell.mainLeft).toBe(width > 680 ? 92 : 0)
   expect(shell.background).toContain('radial-gradient')
-  await expect(page.locator('.sidebar .brand-mark img')).toHaveAttribute('src', '/favicon.svg')
+  await expect(page.locator('.app-navigation .brand-mark img')).toHaveAttribute('src', '/favicon.svg')
   await expect(page.locator('.proto-mobile-settings')).toHaveCount(0)
-  const font = await page.locator('body').evaluate(element => getComputedStyle(element).fontFamily)
+  const font = await page.locator('.sage-app').evaluate(element => getComputedStyle(element).fontFamily)
   await expect(page.getByRole('heading', { name: '人生冒险', exact: true })).toHaveCSS('font-family', font)
   if (width <= 720) {
     const avatar = (await page.locator('.auth-avatar').boundingBox())!
@@ -103,12 +103,12 @@ for (const width of [1440, 957, 390]) test(`${width}px 公共布局：今日任�
   await page.screenshot({ path: `.cache/adventure-ui-planning-${width}.png`, fullPage: true })
 })
 
-for (const width of [721, 720]) test(`${width}px 冒险沿用全站侧栏断点`, async ({ page, context }) => {
+for (const width of [681, 680]) test(`${width}px 冒险沿用全站侧栏断点`, async ({ page, context }) => {
   await planningFixture(context, state)
   await page.setViewportSize({ width, height: 954 })
   await page.goto('/adventure')
-  const navigationWidth = width > 720 ? 76 : 54
-  await expect(page.locator('.sidebar')).toHaveCSS('width', `${navigationWidth}px`)
+  const navigationWidth = width > 680 ? 92 : 0
+  await expect(page.locator('.app-navigation')).toHaveCSS('width', `${navigationWidth || width}px`)
   expect((await page.locator('.lifespace-app main').boundingBox())!.x).toBe(navigationWidth)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })

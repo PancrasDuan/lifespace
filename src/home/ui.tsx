@@ -1,16 +1,33 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Activity, CalendarDays, ChevronRight, Clock3, CloudSun, Globe, Maximize2, Minimize2, RotateCw, Sparkles, X } from 'lucide-react'
+import { Maximize2, Minimize2, Sparkles, X } from 'lucide-react'
+import { MaterialIcon } from '../app/MaterialIcon'
 
 export type CardKind = 'time' | 'weather' | 'calendar' | 'domains' | 'ai' | 'horoscope'
-const titles = { time: '世界时间', weather: '今日天气', calendar: '日期与黄历', domains: 'DNSHE 域名', ai: '服务状态', horoscope: '星座运势' }
+const panels = {
+  time: ['世界时间', 'globe'],
+  weather: ['今日天气', 'sunny'],
+  calendar: ['日期与黄历', 'calendar_month'],
+  domains: ['DNSHE 域名', 'language'],
+  ai: ['服务状态', 'monitoring'],
+  horoscope: ['星座运势', 'auto_awesome'],
+} as const
+
 export function Panel({ kind, children, footer, open, refresh, loading, actions }: { kind: CardKind; children: ReactNode; footer?: ReactNode; open?: () => void; refresh?: () => void; loading?: boolean; actions?: ReactNode }) {
-  const Icon = { time: Clock3, weather: CloudSun, calendar: CalendarDays, domains: Globe, ai: Activity, horoscope: Sparkles }[kind]
-  return <article className={`info-panel panel-${kind}`}>
-    <div className="panel-heading"><span><Icon size={17} /><h2>{titles[kind]}</h2></span>{actions ? <div className="panel-heading-actions">{actions}</div> : open ? <ChevronRight size={15} /> : null}</div>
-    {open ? <button className="panel-open" aria-label={`查看${titles[kind]}详情`} onClick={open}>{children}</button> : <div className="panel-open">{children}</div>}
-    {footer && <div className="panel-footer"><span>{footer}</span>{refresh && <button onClick={refresh} aria-label={`刷新${titles[kind]}`} disabled={loading}><RotateCw size={14} className={loading ? 'spinning' : ''} /></button>}</div>}
+  const [title, icon] = panels[kind]
+  return <article className={`info-panel home-panel panel-${kind}`} aria-label={title}>
+    <div className="panel-heading">
+      {open ? <h2><button className="home-panel-title" type="button" aria-label={`查看${title}详情`} onClick={open}>
+        <MaterialIcon name={icon} /><span>{title}</span><MaterialIcon name="chevron_right" className="panel-chevron" />
+      </button></h2> : <span><Sparkles aria-hidden="true" /><h2>{title}</h2></span>}
+      {actions && <div className="panel-heading-actions">{actions}</div>}
+    </div>
+    <div className="panel-open">{children}</div>
+    {(footer || refresh) && <div className="panel-footer"><span>{footer}</span>{refresh && <button type="button" onClick={refresh} aria-label={`刷新${title}`} disabled={loading}>
+      <MaterialIcon name="refresh" className={loading ? 'spinning' : ''} />
+    </button>}</div>}
   </article>
 }
+
 export function Modal({ title, children, close, description, className = '', expandable = false }: { title: string; children: ReactNode; close: () => void; description?: string; className?: string; expandable?: boolean }) {
   const [expanded, setExpanded] = useState(false)
   const ref = useRef<HTMLDialogElement>(null)
