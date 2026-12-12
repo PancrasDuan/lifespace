@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, customFetch, errors, jwtVerify } from 'jose'
 import { z } from 'zod'
+import { requestOriginError } from '../src/shared/request-origin-error'
 import { ApiError } from './upstream'
 import { traceUpstreamFailure, traceUpstreamStatus, upstreamFailureType } from './trace'
 
@@ -96,9 +97,11 @@ export function verifyRequestBoundary(env: AuthEnv, request: Request, identity: 
   const origin = verifyTargetOrigin(env, request)
   const suppliedOrigin = request.headers.get('Origin')
   const site = request.headers.get('Sec-Fetch-Site')
-  if ((suppliedOrigin !== null && suppliedOrigin !== origin) || (site !== null && site !== 'same-origin')) throw denied()
-  const write = !['GET', 'HEAD'].includes(request.method)
-  if (!mcp && write && suppliedOrigin !== origin) throw denied()
+  const requiresOrigin = !mcp && !['GET', 'HEAD'].includes(request.method)
+  const invalidOrigin = suppliedOrigin !== origin && (requiresOrigin || suppliedOrigin !== null)
+  if (invalidOrigin || (site !== null && site !== 'same-origin')) {
+    throw mcp ? denied() : new ApiError(requestOriginError.code, requestOriginError.message, 403)
+  }
   // Existing route parsers still require JSON and preserve their business-specific errors.
   if (!me && !mcp && request.headers.get(ownerHeader) !== identity.id) {
     throw new ApiError('AUTH_IDENTITY_CHANGED', '账户已变化，请重新验证后重新操作', 401)
