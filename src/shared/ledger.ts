@@ -18,7 +18,7 @@ export const ledgerStorage = { amountCents: Number.MAX_SAFE_INTEGER, accountName
 const boundedText = (bytes: number) => z.string().refine(value => !value.includes('\0') && new TextEncoder().encode(value).length <= bytes)
 const storedCategory = boundedText(ledgerStorage.categoryBytes).refine(value => value.length > 0 && value === value.trim())
 const storedAccountName = z.string().trim().pipe(boundedText(ledgerStorage.accountNameBytes)).refine(value => value.length > 0)
-const projectText = z.string().trim().pipe(boundedText(ledgerStorage.projectBytes))
+const projectText = z.string().trim().refine(value => !/[\r\n]/.test(value), '项目名称不能换行。').pipe(boundedText(ledgerStorage.projectBytes))
 const storedProject = projectText.refine(value => value.length > 0)
 const project = projectText.refine(value => [...value].length <= ledgerLimits.project, `项目名称最多 ${ledgerLimits.project} 个字符。`)
 const storedNote = z.string().trim().pipe(boundedText(ledgerStorage.noteBytes))

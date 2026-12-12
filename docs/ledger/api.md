@@ -21,7 +21,7 @@
 
 账户列表（含 MCP）返回 `accountType`。类型取值、余额限制与旧数据处理见 [ADR 0030](../adr/0030-ledger-account-types.md)。还款复用转账，向信用卡转入后余额为正时，须提交确认时的目标账户原余额 `confirmedBalanceCents`（整数分）。未确认或余额已变化且仍超额时返回 `OVERPAYMENT`，重读账户并再次确认。退款无需此字段。
 
-[流水项目](../adr/0031-ledger-project.md) 可在网页新建普通流水时填写，或在详情逐笔修改。去首尾空白后最多 50 个字符，空串清除。没有项目时省略返回字段。退款跟随原支出，转账排除。历史建议按本人未删除流水中的当前名称去重。筛选按完整名称匹配，`netCents` 为范围内跨页净支出（整数分）。PATCH 核对详情版本，冲突返回 409，刷新确认后再操作。MCP 支持读取和筛选，未新增写入能力。
+[流水项目](../adr/0031-ledger-project.md) 可在网页新建普通流水时填写，或在详情逐笔修改。去首尾空白后限单行，最多 50 个字符，空串清除。没有项目时省略返回字段。退款跟随原支出，转账排除。历史建议按本人未删除流水中的当前名称去重。筛选按完整名称匹配，`netCents` 为范围内跨页净支出（整数分）。PATCH 核对详情版本，冲突返回 409，刷新确认后再操作。MCP 支持读取和筛选，未新增写入能力。
 
 流水字段为 `id`、`accountId`、可空 `transferId`、`direction`、`amountCents`、`occurredAt`、`accountName`、`categoryCode`、`note`、可选 `project`、`parentEntryId`、`createdAt`、派生 `status`。`accountName` 读取账户当前名称；新流水只保存账户标识，未归属旧流水隐藏。`transferEntry` 为同组对侧完整流水，普通流水为 `null`；转账不可退款，任意一侧删除均同时撤销两侧余额，重复请求不重复变化。详见 [转账实施与升级](../financial-accounts/transfer-implementation.md)。普通流水的 `parentEntryId` 为 `null`；退款由收入与非空父关联识别。详情返回本人未删除父流水及独立分页的有效退款链接，每条链接只含 `id`、`occurredAt`、`amountCents`；完整备注、账户等通过单笔详情读取。关联按 `occurredAt DESC, id DESC`，每页最多 30 条，全部关联均可翻页访问，不依赖外层列表范围／页码。`refundCount`／`refundedCents` 为全部有效退款的总笔数／整数分金额，非父支出为 0；可退额使用原支出绝对值减去该全量金额。普通支出按全部有效退款派生 `completed`、`partial-refund`、`full-refund`，普通收入及退款始终 `completed`；原金额不变。列表按 `occurredAt DESC, id DESC`，总数、列表、状态和版本在同一事务锁内读取；空账户为版本 0，不创建元数据。首次写入安全建立版本行。
 

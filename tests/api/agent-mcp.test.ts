@@ -527,6 +527,7 @@ test('普通流水项目按码点校验并规范化，MCP 不开放项目写入'
   expect((await restRequest('/api/ledger/entries', { ...input, project: ' ' + name + ' ' })).status).toBe(200)
   expect((await restRequest('/api/ledger/entries', { ...blank, project: '  ' })).status).toBe(200)
   expect((await restRequest('/api/ledger/entries', { ...input, project: name + '超' })).status).toBe(400)
+  expect((await restRequest('/api/ledger/entries', { ...input, project: '春\n游' })).status).toBe(400)
   const denied = await fixture.mcp(accessToken, 'create_ledger_entry', { ...input, project: '旅行' })
   expect(await denied.json()).toMatchObject({ result: { isError: true, structuredContent: { error: { code: 'INVALID_ENTRY' } } } })
   expect(commits).toStrictEqual([{ ...input, project: name }, blank])
@@ -579,7 +580,7 @@ test('项目修改拒绝非法输入、非普通流水和旧版本，提交冲�
     versions.push(p_version)
     return p_version === null ? Response.json({ version: 4, entry: { parentEntryId: null, transferId } }) : Response.json({ code: 'P0001', message: 'LEDGER_VERSION_CHANGED' }, { status: 400 })
   })
-  for (const body of [{ version: 4 }, { project: '' }, { project: null, version: 4 }, { project: '长'.repeat(51), version: 4 }, { project: '', version: 4, amountCents: 1 }]) {
+  for (const body of [{ version: 4 }, { project: '' }, { project: null, version: 4 }, { project: '长'.repeat(51), version: 4 }, { project: '春\r游', version: 4 }, { project: '', version: 4, amountCents: 1 }]) {
     expect((await patchProject(body)).status).toBe(400)
   }
   expect(versions).toEqual([])
