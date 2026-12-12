@@ -183,6 +183,7 @@
   .sage-app.sage-home .world-clock:last-of-type { padding: 12px 0 0 15px; }
   .sage-app.sage-home .local-clock > strong { font-size: 58px; }
   .sage-app.sage-home .clock-label { flex-wrap: nowrap; }
+  .sage-app.sage-home .clock-label { align-self: stretch; }
   .sage-app.sage-home .clock-label small { font-size: 11px; margin-left: auto; }
   .sage-app.sage-home .calendar-content { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); gap: 12px; align-items: start; }
   .sage-app.sage-home .panel-calendar .calendar-day > strong { width: 48px; height: 54px; font-size: 29px; }

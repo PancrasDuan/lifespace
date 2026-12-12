@@ -99,6 +99,9 @@ test('手机显示较长城市名称时，地点与 UTC 时差仍为单行', asy
   expect(city).not.toBeNull(); expect(offset).not.toBeNull()
   expect(city!.height).toBeLessThan(20)
   expect(Math.abs(city!.y - offset!.y)).toBeLessThan(6)
+  const label = page.locator('.clock-label').filter({ hasText: '加尔各答' })
+  const bounds = (await label.boundingBox())!
+  expect(bounds.x + bounds.width - offset!.x - offset!.width).toBeLessThan(1)
 })
 
 test('纽约夏令时开始后，UTC 时差和当地时钟同步前进一小时', async ({ page }) => {
