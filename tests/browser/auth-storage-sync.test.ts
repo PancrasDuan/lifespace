@@ -122,3 +122,17 @@ test('revalidation suspends global modal dismissal without discarding an edit dr
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
 })
+
+test('a date-task request-origin rejection leaves the verified Adventure page available', async ({ page, context }) => {
+  const { recurringFixture } = await import('./adventure-recurring-fixture')
+  await recurringFixture(context)
+  await page.route('**/api/adventure/date-tasks/list', route => route.fulfill({
+    status: 403,
+    json: { error: { code: 'REQUEST_ORIGIN_REJECTED', message: '请求来源校验失败，请刷新页面后重试。' } },
+  }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/adventure')
+  await expect(page.getByText('请求来源校验失败，请刷新页面后重试。', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '账户菜单' })).toBeVisible()
+  await expect(page.getByText('暂时无法进入', { exact: true })).toHaveCount(0)
+})

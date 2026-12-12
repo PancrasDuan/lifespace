@@ -43,3 +43,40 @@ test('revocation of the verified owner aborts delayed responses even without cal
   resolve(Response.json({ private: 'old-fixture' }))
   await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
 })
+
+test.each([
+  ['/api/adventure/date-tasks/list', 'POST'],
+  ['/api/adventure/recurring/list', 'POST'],
+  ['/api/adventure/tasks/create', 'POST'],
+  ['/api/ledger/accounts/fixture', 'PATCH'],
+  ['/api/token/registrations/decide', 'POST'],
+] as const)('%s sends a single same-origin %s without a referrer URL', async (path, method) => {
+  browser()
+  const fetcher = vi.fn(async (_path: string, _init: RequestInit) => Response.json({}))
+  vi.stubGlobal('fetch', fetcher)
+  await authorizedMutation(path, '{}', new AbortController().signal, first, method)
+  expect(fetcher).toHaveBeenCalledExactlyOnceWith(path, expect.objectContaining({
+    method, mode: 'same-origin', credentials: 'same-origin', redirect: 'manual',
+    referrerPolicy: 'origin', referrer: '', body: '{}',
+  }))
+})
+
+test('a request-origin 403 preserves the verified owner; a real Access 403 still blocks the page', async () => {
+  const { dispatchEvent } = browser()
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json({ error: { code: 'REQUEST_ORIGIN_REJECTED' } }, { status: 403 }))
+    .mockResolvedValueOnce(Response.json({}))
+    .mockResolvedValueOnce(Response.json({ error: { code: 'AUTH_DENIED' } }, { status: 403 }))
+  vi.stubGlobal('fetch', fetcher)
+  const signal = new AbortController().signal
+  const response = await authorizedMutation('/api/adventure/recurring/list', '{}', signal, first)
+  expect(response.status).toBe(403)
+  expect(dispatchEvent).not.toHaveBeenCalled()
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  expect((await authorizedFetch('/api/adventure', signal, first)).ok).toBe(true)
+  expect(fetcher.mock.calls[1][1]).not.toHaveProperty('referrerPolicy')
+  await authorizedFetch('/api/adventure', signal, first)
+  expect(dispatchEvent).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    type: 'lifespace-auth-rejected', detail: 403,
+  }))
+})

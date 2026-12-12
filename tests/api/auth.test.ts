@@ -93,11 +93,18 @@ test('REST owner header is mandatory and stale page cannot read or write new own
 })
 test('browser unsafe requests require approved origin, JSON and owner; MCP rejects a foreign browser origin', async () => {
   vi.stubGlobal('fetch', async () => testJwks())
+  const { Origin: _origin, ...withoutOrigin } = testAccessHeaders()
   for (const headers of [
     { ...testAccessHeaders(), Origin: 'https://foreign.example' },
     { ...testAccessHeaders(), 'Sec-Fetch-Site': 'same-site' },
     { ...testAccessHeaders(), Origin: '' },
-  ]) expect((await app.request('/api/ledger/accounts', { method: 'POST', headers, body: '{}' }, env)).status).toBe(403)
+    { ...testAccessHeaders(), Origin: 'null', 'Sec-Fetch-Site': 'same-origin' },
+    withoutOrigin,
+  ]) {
+    const response = await app.request('/api/ledger/accounts', { method: 'POST', headers, body: '{}' }, env)
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ error: { code: 'REQUEST_ORIGIN_REJECTED' } })
+  }
   expect((await app.request('/api/ledger/accounts', { method: 'POST', headers: { ...testAccessHeaders(), 'Content-Type': 'text/plain' }, body: '{}' }, env)).status).toBe(400)
   expect((await app.request('/api/agent/mcp', { method: 'POST', headers: { ...testAccessHeaders(), Origin: 'https://foreign.example' }, body: '{}' }, env)).status).toBe(403)
   expect((await app.request('/api/auth/me', { headers: { ...testAccessHeaders(), Origin: testOrigin } }, env)).status).toBe(200)

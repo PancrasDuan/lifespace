@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { requestOriginError } from '../shared/request-origin-error'
 
 const failureSchema = z.object({ error: z.object({ code: z.string() }) })
 let verifiedOwner: { id: string; signal: AbortSignal } | undefined
@@ -36,6 +37,7 @@ async function readResponse(response: Response, signal: AbortSignal) {
     const parsed = failureSchema.safeParse(await response.clone().json().catch(() => null))
     signal.throwIfAborted()
     if (parsed.success && parsed.data.error.code === 'AUTH_IDENTITY_CHANGED') return changedIdentity()
+    if (response.status === 403 && parsed.success && parsed.data.error.code === requestOriginError.code) return response
     if (response.status === 401 || response.status === 403 || (parsed.success && parsed.data.error.code.startsWith('AUTH_')))
       window.dispatchEvent(new CustomEvent('lifespace-auth-rejected', { detail: response.status }))
   }
@@ -62,5 +64,9 @@ export function authorizedFetch(path: string, signal: AbortSignal, expectedOwner
 // The Worker compares the page owner with the verified assertion atomically.
 export function authorizedMutation(path: string, body: string, signal: AbortSignal, expectedOwner: string,
   method: 'POST' | 'PATCH' = 'POST', extraHeaders: Record<string, string> = {}): Promise<Response> {
-  return sendAuthorized(path, signal, expectedOwner ?? '', { method, headers: { ...extraHeaders, 'Content-Type': 'application/json' }, body })
+  return sendAuthorized(path, signal, expectedOwner ?? '', {
+    method, headers: { ...extraHeaders, 'Content-Type': 'application/json' }, body,
+    // The document's no-referrer policy can nullify Origin on same-origin POST/PATCH.
+    referrerPolicy: 'origin', referrer: '',
+  })
 }
