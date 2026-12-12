@@ -1,0 +1,247 @@
+.home-header { display: flex; gap: 24px; align-items: center; justify-content: space-between; padding: 36px 0 28px; }
+.home-intro { min-width: 0; }
+.home-intro h1 { font-size: 39px; line-height: 1.1; font-weight: 440; letter-spacing: -.035em; margin: 0; }
+.home-intro h1 span { color: var(--accent); }
+.home-intro p { font-size: 14px; margin: 8px 0 0; line-height: 1.5; color: var(--quiet); }
+.home-intro-dot { margin: 0 4px; }
+.home-header-actions { display: flex; gap: 12px; align-items: center; width: min(48%, 480px); }
+.sage-app.sage-home .search-box { width: 100%; min-width: 0; flex: 1; height: 52px; border: 0; padding: 0 13px 0 17px; gap: 12px; margin: 0; border-radius: 99px; background: var(--sage-surface); box-shadow: 0 3px 13px #24402b12; color: var(--quiet); }
+.sage-app.sage-home .search-box input { font-size: 15px; }
+.sage-app.sage-home .search-box button { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #e7efe2; color: var(--sage-action); padding: 0; }
+.sage-app.sage-home .search-box button:hover { background: #cddfc7; }
+.sage-app.sage-home .search-box:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+.home-settings { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border: 0; color: var(--accent); background: #e2ecde; border-radius: 50%; }
+.home-settings:hover { background: #ccdfc8; }
+
+.day-overview, .operations-overview { display: grid; gap: 0; }
+.day-overview { grid-template-columns: minmax(0,1.35fr) minmax(0,.8fr) minmax(0,.95fr); }
+.operations-overview { grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); margin-top: 20px; }
+.zodiac-overview { margin-top: 20px; }
+.sage-app.sage-home :is(.day-overview,.operations-overview,.zodiac-overview) { background: var(--surface); border-radius: var(--sage-panel-radius); box-shadow: 0 2px 10px #234d3310; }
+.sage-app.sage-home .info-panel {
+  --quiet: var(--sage-muted);
+  --card-accent: var(--accent);
+  --card-edge: #d9e3d8;
+  box-shadow: none; transform: none; border: 0; background: transparent; overflow: visible; min-width: 0; border-radius: 0;
+  padding: var(--panel-padding); transition: none;
+  display: flex; flex-direction: column; gap: 12px;
+  grid-column: auto; grid-row: auto;
+}
+.sage-app.sage-home .day-overview > .info-panel + .info-panel,
+.sage-app.sage-home .operations-overview > .info-panel + .info-panel { border-left: 1px solid #e2e8df; }
+.sage-app.sage-home .panel-heading { padding: 0; gap: 8px; align-items: center; min-height: 38px; }
+.sage-app.sage-home .panel-heading h2 { color: inherit; font-size: 16px; font-weight: 560; line-height: 1.4; margin: 0; min-width: 0; }
+.sage-app.sage-home .home-panel .panel-heading h2 { flex: 1; }
+.home-panel-title { display: flex; gap: 9px; align-items: center; justify-content: flex-start; width: 100%; border: 0; background: transparent; padding: 7px 5px; margin-left: -5px; min-height: 44px; border-radius: 12px; color: inherit; font-size: inherit; text-align: left; }
+.home-panel-title > span:first-child { color: var(--card-accent); font-size: 23px; }
+.home-panel-title .panel-chevron { margin-left: auto; font-size: 20px; opacity: .8; }
+.home-panel-title::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.home-panel-title:hover { background: #69846914; }
+.home-panel-title:active { background: #69846925; }
+.sage-app.sage-home .home-panel:has(.home-panel-title:hover) > .panel-heading h2 button { background: #69846913; }
+.sage-app.sage-home .panel-heading-actions,.sage-app.sage-home .panel-footer { position: relative; z-index: 1; }
+.sage-app.sage-home .panel-heading > span:first-child { gap: 9px; }
+.sage-app.sage-home .panel-heading > span:first-child svg { background: transparent; color: var(--accent); width: 23px; height: 23px; padding: 0; border-radius: 0; }
+.sage-app.sage-home .panel-open { padding: 0; flex: 0; min-width: 0; text-align: left; font: inherit; color: inherit; }
+.sage-app.sage-home .panel-footer { display: flex; gap: 8px; margin: auto 0 0; padding: 6px 0 0; min-height: 32px; border: 0; font-size: 12px; color: var(--quiet); }
+.sage-app.sage-home .panel-footer > span { line-height: 1.6; }
+.sage-app.sage-home .panel-footer button { display: grid; place-items: center; color: var(--quiet); background: transparent; border-radius: 50%; min-width: 36px; min-height: 36px; padding: 0; }
+.sage-app.sage-home .panel-footer button .material-symbol { font-size: 21px; }
+.sage-app.sage-home .panel-footer button:hover:not(:disabled) { background: #6984691a; }
+.sage-app.sage-home .panel-footer a { text-decoration: none; }
+.sage-app.sage-home .panel-footer a:hover { text-decoration: underline; }
+
+/* Time: its local reading and two secondary times are content, not separate nested cards. */
+.sage-app.sage-home .time-content { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: auto auto; align-items: stretch; gap: 0; height: auto; }
+.sage-app.sage-home .clock-column { display: flex; flex-direction: column; min-width: 0; border: 0; border-radius: 0; background: transparent; padding: 0; gap: 5px; justify-content: flex-start; }
+.sage-app.sage-home .clock-label { font-size: 13px; font-weight: 470; gap: 5px; min-width: 0; color: inherit; }
+.sage-app.sage-home .clock-label svg { color: var(--quiet); width: 14px; height: 14px; }
+.sage-app.sage-home .clock-label small { margin-left: 0; font-size: 11px; font-weight: 400; color: var(--quiet); }
+.sage-app.sage-home .clock-column p { order: 2; font-size: 12px; line-height: 1.5; margin: 0; color: var(--quiet); }
+.sage-app.sage-home .local-clock { grid-column: 1 / -1; padding: 1px 0 14px; border-bottom: 1px solid #dce5db; }
+.sage-app.sage-home .local-clock > strong { font-size: 61px; font-weight: 400; letter-spacing: -.04em; line-height: 1; margin: 0; color: inherit; }
+.sage-app.sage-home .world-clock { padding: 14px 8px 0 0; }
+.sage-app.sage-home .world-clock:last-of-type { padding-left: 16px; border-left: 1px solid #dce5db; }
+.sage-app.sage-home .world-clock > strong { font-size: 31px; line-height: 1.16; font-weight: 470; color: inherit; margin: 0; }
+.sage-app.sage-home .world-more { position: static; grid-column: 1 / -1; padding: 9px 0 0; margin-top: 10px; font-size: 12px; white-space: normal; }
+.sage-app.sage-home .location { font-size: 13px; color: var(--quiet); }
+.sage-app.sage-home .location > span { font-size: 13px; color: #85552b; }
+.sage-app.sage-home .weather-content { padding: 0; }
+.sage-app.sage-home .weather-hero { margin: 8px 0 2px; }
+.sage-app.sage-home .weather-hero > strong { font-size: 60px; font-weight: 410; letter-spacing: -.04em; color: inherit; }
+.sage-app.sage-home .weather-hero sup { font-size: 27px; color: inherit; }
+.sage-app.sage-home .weather-symbol { color: #bf802c; margin: 0; }
+.sage-app.sage-home .weather-symbol svg { width: 61px; height: 61px; }
+.sage-app.sage-home .weather-range { margin: 6px 0 15px; font-size: 13px; color: var(--quiet); }
+.sage-app.sage-home .rain-note { border-radius: 14px; border: 0; color: #435e51; background: #edf3ee; padding: 10px 11px; font-size: 13px; }
+.sage-app.sage-home .rain-note svg,.sage-app.sage-home .rain-note strong { color: #3c6e69; }
+.sage-app.sage-home .calendar-content { display: flex; flex-direction: column; align-items: stretch; gap: 15px; }
+.sage-app.sage-home .calendar-day { grid-template-columns: auto 1fr; gap: 4px 11px; }
+.sage-app.sage-home .panel-calendar .calendar-day > strong { display: grid; place-items: center; width: 65px; height: 65px; border: 0; border-radius: 18px; background: var(--sage-primary-soft); color: var(--sage-action); font-weight: 450; font-size: 36px; }
+.sage-app.sage-home .calendar-day > span,.sage-app.sage-home .calendar-day > p { font-size: 14px; }
+.sage-app.sage-home .lunar-summary { min-width: 0; }
+.sage-app.sage-home .lunar-summary > span { font-size: 14px; font-weight: 520; }
+.sage-app.sage-home .panel-calendar .lunar-summary p { font-size: 12px; }
+.sage-app.sage-home .lunar-summary b { font-size: 11px; padding: 2px 5px; }
+.sage-app.sage-home .year-rhythm { width: 100%; padding-top: 5px; margin-top: auto; }
+.sage-app.sage-home .year-rhythm-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 12px; color: var(--sage-muted); font-variant-numeric: tabular-nums; }
+.sage-app.sage-home .year-rhythm-head strong { color: var(--sage-primary); }
+.sage-app.sage-home .year-rhythm-track { background: #d9e7d6; height: 6px; border-radius: var(--sage-pill); overflow: hidden; }
+.sage-app.sage-home .year-rhythm-track > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.sage-app.sage-home .service-primary-content .ai-overall { gap: 8px; justify-content: flex-start; border: 0; background: #e4efe1; border-radius: 99px; width: fit-content; min-width: 128px; padding: 8px 14px; margin: 0 0 6px; }
+.sage-app.sage-home .service-primary-content .ai-overall.ai-state-abnormal { color: #8b4a13; background: #fbe5c7; }
+.sage-app.sage-home .service-primary-content .ai-overall.ai-state-unknown { color: #4e5a52; background: #e8ece6; }
+.sage-app.sage-home .service-primary-content .ai-overall > strong { font-size: 16px; font-weight: 520; }
+.sage-app.sage-home .service-primary-content .ai-overall::before { content: ''; width: 8px; height: 8px; background: currentColor; border-radius: 50%; }
+.sage-app.sage-home .service-status-row { padding: 9px 0; border-color: #e1e7dc; }
+.sage-app.sage-home .service-status-row > strong { font-size: 14px; font-weight: 500; }
+.sage-app.sage-home .service-status-row > .ai-state { background: transparent; padding: 0; font-size: 13px; }
+.sage-app.sage-home .service-settings-button { background: transparent; border: 0; color: var(--accent); padding: 8px 10px; min-height: 40px; font-size: 13px; border-radius: 99px; }
+.sage-app.sage-home .service-settings-button .material-symbol { font-size: 19px; }
+.sage-app.sage-home .service-settings-button:hover { background: var(--accent-tint); }
+.sage-app.sage-home .domain-content { display: grid; grid-template-columns: minmax(82px,.38fr) minmax(0,1fr); gap: 20px; align-items: center; }
+.sage-app.sage-home .domain-summary { display: flex; gap: 2px; min-width: 0; align-items: flex-start; justify-content: center; padding: 0; border: 0; background: none; color: var(--accent); text-align: left; }
+.sage-app.sage-home .domain-summary > strong { font-size: 55px; font-weight: 420; color: var(--accent); }
+.sage-app.sage-home .domain-summary > span { font-size: 13px; font-weight: 400; color: var(--quiet); }
+.sage-app.sage-home .domain-list { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.sage-app.sage-home .domain-row { display: flex; align-items: center; flex-direction: row; justify-content: space-between; gap: 8px 14px; border: 0; border-radius: 0; background: transparent; padding: 9px 0; border-bottom: 1px solid #e2e8df; }
+.sage-app.sage-home .domain-row:last-of-type { border-bottom: 0; }
+.sage-app.sage-home .domain-row strong { font-size: 14px; font-weight: 490; min-width: 0; overflow-wrap: anywhere; }
+.sage-app.sage-home .domain-row span { font-size: 12px; color: var(--quiet); white-space: nowrap; }
+.sage-app.sage-home .domain-website { color: var(--accent); }
+.sage-app.sage-home .panel-horoscope { gap: 4px; padding-bottom: 18px; }
+.sage-app.sage-home .zodiac-grid { grid-template-columns: repeat(12,minmax(0,1fr)); gap: 2px; }
+.sage-app.sage-home .zodiac-grid button { background: transparent; border: 0; min-height: 78px; border-radius: 16px; font-size: 13px; gap: 8px; color: var(--ink); font-weight: 470; transition: background-color .16s ease; }
+.sage-app.sage-home .zodiac-grid button span { font-size: 27px; font-weight: 400; color: #426c51; }
+.sage-app.sage-home .zodiac-grid button:hover,.sage-app.sage-home .zodiac-grid button:focus-visible { transform: none; background: #e4ede0; border: 0; }
+.sage-app.sage-home .page-note { margin-top: 22px; padding-bottom: 12px; color: var(--quiet); font-size: 12px; }
+/* Shared detail controls are styled once, while keeping their functional DOM. */
+.sage-app.sage-home .modal { --ink: #253329; --quiet: var(--sage-muted); --accent: var(--sage-primary); --line: #dce5d9; background: var(--sage-surface); border: 0; border-radius: var(--sage-dialog-radius); box-shadow: 0 18px 58px #1e392a29; }
+.sage-app.sage-home .modal::backdrop { background: #20352859; backdrop-filter: blur(3px); }
+.sage-app.sage-home .modal > header { padding: 20px 24px 15px; background: var(--sage-surface); }
+.sage-app.sage-home .modal > header .eyebrow { display: none; }
+.sage-app.sage-home .modal > header h2 { font-size: 23px; font-weight: 530; }
+.sage-app.sage-home .modal > header button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #eef2eb; color: #405a48; }
+.sage-app.sage-home .modal > header button:hover { background: #dce8d6; }
+.sage-app.sage-home .calendar-month-panel,.sage-app.sage-home .calendar-almanac { border: 0; border-radius: 20px; background: #f5f7f1; }
+.sage-app.sage-home .calendar-controls > button,.sage-app.sage-home .calendar-controls > label { border: 0; min-height: 44px; border-radius: 99px; background: #e7eee2; color: #465c4a; }
+.sage-app.sage-home .calendar-controls > button { min-width: 44px; }
+.sage-app.sage-home .calendar-date { border-radius: 40%; }
+.sage-app.sage-home .calendar-date.outside { opacity: 1; color: #657368; }
+.sage-app.sage-home .calendar-date > span:not(.calendar-holiday-badge) { color: var(--sage-muted); }
+.sage-app.sage-home .calendar-date.today { background: var(--sage-primary); border-color: var(--sage-primary); color: white; }
+.sage-app.sage-home .calendar-date.today > span:not(.calendar-holiday-badge) { color: white; }
+.sage-app.sage-home .calendar-date.selected:not(.today) { background: #dcebd7; }
+.sage-app.sage-home .calendar-month-watermark { display: none; }
+.sage-app.sage-home .fortune-face { background: var(--sage-surface); }
+.sage-app.sage-home .fortune-identity .eyebrow { display: none; }
+.sage-app.sage-home .fortune-symbol { background: #e5eddf; border: 0; color: #456b4e; }
+.sage-app.sage-home .fortune-footer { background: #f2f5ed; }
+.sage-app.sage-home .horoscope-action,.sage-app.sage-home .primary-button { background: var(--sage-primary); color: white; border: 0; border-radius: 99px; min-height: 44px; }
+.sage-app.sage-home .horoscope-action:hover,.sage-app.sage-home .primary-button:hover { background: #264e36; }
+.sage-app.sage-home .zone-options label,.sage-app.sage-home .service-selection-options label { border: 0; border-radius: 14px; background: #f0f4eb; font-size: 14px; }
+.sage-app.sage-home .zone-options label:has(input:checked),.sage-app.sage-home .service-selection-options label:has(input:checked) { background: #dae9d6; }
+.sage-app.sage-home .service-selection-options input[role=switch] { appearance: none; position: relative; width: 46px; height: 26px; border: 2px solid #7d8e7e; border-radius: 99px; background: #e0e7db; margin: 0; }
+.sage-app.sage-home .service-selection-options input[role=switch]::before { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #718071; transition: transform .18s ease; }
+.sage-app.sage-home .service-selection-options input[role=switch]:checked { border-color: var(--sage-primary); background: var(--sage-primary); }
+.sage-app.sage-home .service-selection-options input[role=switch]:checked::before { transform: translateX(20px); background: #fff; }
+@media (max-width: 1130px) {
+  .sage-app.sage-home { --panel-padding: 18px; }
+  .sage-app.sage-home .clock-label { flex-wrap: wrap; }
+  .sage-app.sage-home .domain-row { align-items: flex-start; flex-direction: column; gap: 3px; }
+  .sage-app.sage-home .zodiac-grid { grid-template-columns: repeat(6,minmax(0,1fr)); }
+}
+@media (max-width: 935px) {
+  .sage-app.sage-home .day-overview { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .sage-app.sage-home .panel-time { grid-column: 1 / -1; }
+  .sage-app.sage-home .day-overview > .panel-weather { border-left: 0; }
+  .sage-app.sage-home .day-overview > :is(.panel-weather,.panel-calendar) { border-top: 1px solid #e2e8df; }
+  .sage-app.sage-home .time-content { grid-template-columns: 1.2fr 1fr 1fr; }
+  .sage-app.sage-home .local-clock { grid-column: auto; border-bottom: 0; padding: 0 14px 0 0; border-right: 1px solid #dce5db; }
+  .sage-app.sage-home .world-clock { padding: 0 14px; }
+  .sage-app.sage-home .world-clock:last-of-type { padding: 0 0 0 14px; }
+  .sage-app.sage-home .clock-label { flex-wrap: nowrap; }
+  .sage-app.sage-home .local-clock > strong { font-size: 50px; }
+  .sage-app.sage-home .operations-overview { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+}
+@media (max-width: 680px) {
+  .sage-app.sage-home { --panel-padding: 18px; }
+  .home-header { flex-direction: column; align-items: stretch; gap: 14px; padding: 22px 0 19px; }
+  .home-intro h1 { font-size: 34px; }
+  .home-intro p { font-size: 13px; }
+  .home-header-actions { width: 100%; gap: 9px; }
+  .sage-app.sage-home .search-box { height: 48px; padding-left: 13px; gap: 8px; }
+  .sage-app.sage-home .search-box input { font-size: 14px; }
+  .home-settings { width: 46px; height: 46px; }
+  .sage-app.sage-home .day-overview { grid-template-columns: 1fr; }
+  .sage-app.sage-home .panel-time { grid-column: auto; }
+  .sage-app.sage-home .day-overview > .info-panel + .info-panel,.sage-app.sage-home .operations-overview > .info-panel + .info-panel { border-left: 0; border-top: 1px solid #dfe7dc; }
+  .sage-app.sage-home .operations-overview { grid-template-columns: 1fr; margin-top: 15px; }
+  .sage-app.sage-home .time-content { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .sage-app.sage-home .local-clock { grid-column: 1/-1; border-right: 0; border-bottom: 1px solid #dce5db; padding: 0 0 14px; }
+  .sage-app.sage-home .world-clock { padding: 12px 12px 0 0; }
+  .sage-app.sage-home .world-clock:last-of-type { padding: 12px 0 0 15px; }
+  .sage-app.sage-home .local-clock > strong { font-size: 58px; }
+  .sage-app.sage-home .clock-label { flex-wrap: nowrap; }
+  .sage-app.sage-home .clock-label { align-self: stretch; }
+  .sage-app.sage-home .clock-label small { font-size: 11px; margin-left: auto; }
+  .sage-app.sage-home .calendar-content { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); gap: 12px; align-items: start; }
+  .sage-app.sage-home .panel-calendar .calendar-day > strong { width: 48px; height: 54px; font-size: 29px; }
+  .sage-app.sage-home .calendar-day { gap: 3px 8px; }
+  .sage-app.sage-home .calendar-day > span,.sage-app.sage-home .calendar-day > p { font-size: 12px; }
+  .sage-app.sage-home .lunar-summary > span { font-size: 13px; }
+  .sage-app.sage-home .year-rhythm { grid-column: 1/-1; }
+  .sage-app.sage-home .domain-content { grid-template-columns: 58px minmax(0,1fr); gap: 15px; }
+  .sage-app.sage-home .domain-summary > strong { font-size: 42px; }
+  .sage-app.sage-home .domain-row { flex-direction: row; align-items: start; flex-wrap: wrap; gap: 4px; }
+  .sage-app.sage-home .domain-row span { white-space: normal; }
+  .sage-app.sage-home .zodiac-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .sage-app.sage-home .zodiac-grid button { min-height: 67px; font-size: 12px; }
+  .sage-app.sage-home .zodiac-overview { margin-top: 15px; }
+  .sage-app.sage-home .modal { max-height: calc(100dvh - 24px); border-radius: var(--sage-panel-radius); }
+  .sage-app.sage-home .modal > header { padding: 14px 18px; }
+  .sage-app.sage-home .modal > header h2 { font-size: 21px; }
+  .sage-app.sage-home .calendar-date { padding: 6px 2px; border-radius: 12px; }
+}
+@media (max-width: 360px) {
+  .sage-app.sage-home .clock-label { gap: 3px; }
+  .sage-app.sage-home .clock-label svg { display: none; }
+  .sage-app.sage-home .calendar-content { grid-template-columns: 1fr; }
+  .sage-app.sage-home .panel-calendar .calendar-day > strong { width: 56px; height: 56px; }
+}
+.sage-app.sage-home { --panel-padding: 20px; }
+.sage-app.sage-home .home-header { padding-top: 29px; padding-bottom: 22px; }
+.sage-app.sage-home .info-panel { gap: 8px; }
+.sage-app.sage-home .panel-footer { padding-top: 0; min-height: 36px; }
+.sage-app.sage-home .service-status-row { padding: 7px 0; }
+.sage-app.sage-home .domain-summary { flex-direction: column; }
+.sage-app.sage-home .domain-summary > span { white-space: nowrap; }
+.sage-app.sage-home .fortune-stage { height: min(485px, calc(100dvh - 150px)); }
+.sage-app.sage-home .calendar-controls :is(.calendar-year,.calendar-month-select) {
+  min-height: 44px; border: 0; border-radius: 99px; background: #e7eee2; color: #465c4a;
+}
+.sage-app.sage-home .calendar-date.selected:not(.today) { border: 0; background: #dcebd7; }
+.sage-app.sage-home .modal .calendar-date.outside > strong { font-weight: 410; }
+@media (max-width: 1130px) and (min-width: 681px) {
+  .sage-app.sage-home { --panel-padding: 18px; }
+}
+@media (max-width: 680px) {
+  .sage-app.sage-home { --panel-padding: 16px; }
+  .sage-app.sage-home .home-header { padding: 20px 0 17px; }
+  .sage-app.sage-home .domain-content { grid-template-columns: 66px minmax(0,1fr); gap: 10px; }
+  .sage-app.sage-home .domain-summary { flex-direction: column; gap: 2px; }
+  .sage-app.sage-home .domain-summary > span { font-size: 12px; white-space: nowrap; }
+  .sage-app.sage-home .panel-footer button { min-width: 44px; min-height: 44px; }
+  .sage-app.sage-home .service-settings-button { min-height: 44px; }
+  .sage-app.sage-home .weather-hero > strong { font-size: 54px; }
+  .sage-app.sage-home .weather-hero { margin-top: 5px; }
+  .sage-app.sage-home .weather-range { margin-bottom: 10px; }
+}
+.sage-app.sage-home .service-primary-content .ai-overall.ai-state-normal { color: var(--sage-primary); }
+.sage-app.sage-home .home-panel { position: relative; }
+.sage-app.sage-home .home-header .search-box { display: flex; align-items: center; }
+
+/* Keep the smallest time-zone and footer text readable on the warm surface. */
+.sage-app.sage-home .clock-label > small,
+.sage-app.sage-home .page-note { color: var(--sage-muted); opacity: 1; }
+.sage-app.sage-home .day-overview, .sage-app.sage-home .operations-overview { min-width: 0; }

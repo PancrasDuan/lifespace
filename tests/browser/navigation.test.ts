@@ -6,6 +6,7 @@ const pages = [
   { path: '/news', name: '新闻' },
   { path: '/adventure', name: '人生冒险' },
   { path: '/finance', name: '财务' },
+  { path: '/token', name: 'Token' },
 ] as const
 
 test.beforeEach(async ({ context }) => {
@@ -67,6 +68,7 @@ async function navigationSnapshot(page: Page) {
 
 for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
   test(`${width}px 各页面共用相同导航结构、品牌和布局`, async ({ page }) => {
+    test.setTimeout(45_000)
     await page.setViewportSize({ width, height: 954 })
     await page.goto('/')
     await expect(page.getByRole('button', { name: '账户菜单', exact: true })).toBeEnabled()
@@ -79,6 +81,7 @@ for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
       await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1)
       await expect(navigation.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page')
       await expect(navigation.locator('button.nav-item:disabled')).toHaveCount(3)
+      expect(baseline.sidebar.width).toBe(width <= 680 ? width : 92)
       expect.soft(await navigationSnapshot(page), `${path} 应与首页使用同一导航`).toEqual(baseline)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
       await expect(page.getByRole('button', { name: '打开设置', exact: true })).toHaveCount(0)
@@ -89,13 +92,13 @@ for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
       expect(avatar.y).toBeGreaterThan(844)
 
       if (width === 1440 || width === 390) {
-        await navigation.getByRole('link', { name: 'LifeSpace 首页', exact: true }).focus()
-        for (const destination of pages) {
+        const home = navigation.getByRole('link', { name: '首页', exact: true })
+        if (width <= 680) await home.focus()
+        else await navigation.getByRole('link', { name: 'LifeSpace 首页', exact: true }).focus()
+        for (const destination of width <= 680 ? pages.slice(1) : pages) {
           await page.keyboard.press('Tab')
           await expect(navigation.getByRole('link', { name: destination.name, exact: true })).toBeFocused()
         }
-        await page.keyboard.press('Tab')
-        await expect(navigation.getByRole('link', { name: 'Token', exact: true })).toBeFocused()
         // 禁用占位不能截住键盘焦点。
         await page.keyboard.press('Tab')
         await expect(account).toBeFocused()
@@ -103,7 +106,8 @@ for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
         const menu = page.getByRole('menu', { name: '账户', exact: true })
         await expect(menu).toContainText('demo@example.com')
         const box = (await menu.boundingBox())!
-        expect(box.x).toBeGreaterThan(baseline.sidebar.width)
+        if (width > 680) expect(box.x).toBeGreaterThan(baseline.sidebar.width)
+        else expect(box.y + box.height).toBeLessThan(avatar.y)
         expect(box.x + box.width).toBeLessThanOrEqual(width)
         expect(box.y).toBeGreaterThanOrEqual(0)
         expect(box.y + box.height).toBeLessThanOrEqual(avatar.y + avatar.height)
@@ -126,8 +130,9 @@ for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
   })
 }
 
-for (const [width, height] of [[1440, 360], [390, 360], [320, 240]]) {
+for (const [width, height] of [[1280, 681], [1440, 360], [390, 360], [320, 240]]) {
   test(`${width}×${height} 矮视口中导航可滚动且不遮挡底部账户`, async ({ page }) => {
+    test.setTimeout(45_000)
     for (const { path } of pages) {
       await page.setViewportSize({ width, height })
       await page.goto(path)
@@ -135,8 +140,9 @@ for (const [width, height] of [[1440, 360], [390, 360], [320, 240]]) {
       const account = navigation.getByRole('button', { name: '账户菜单' })
       const avatar = (await account.boundingBox())!
       await expect(account).toBeInViewport()
-      const nav = (await navigation.locator('nav').boundingBox())!
-      expect(nav.y + nav.height).toBeLessThanOrEqual(avatar.y)
+      const nav = (await navigation.locator('nav.app-nav-items').first().boundingBox())!
+      if (width > 680) expect(nav.y + nav.height).toBeLessThanOrEqual(avatar.y)
+      else expect(nav.x + nav.width).toBeLessThanOrEqual(avatar.x)
       for (const name of ['财务', '首页']) {
         const link = navigation.getByRole('link', { name, exact: true })
         await link.focus()
@@ -162,15 +168,15 @@ test('导航切页、刷新和浏览器前进后退正确标识当前页面', as
   for (const { path, name } of pages.slice(1)) {
     await page.getByLabel('主导航', { exact: true }).getByRole('link', { name, exact: true }).click()
     await expect(page).toHaveURL(path)
-    await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveText(name)
+    await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName(name)
   }
   await page.reload()
-  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveText('财务')
+  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('Token')
   await page.goBack()
-  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveText('人生冒险')
+  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('财务')
   await page.goForward()
-  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveText('财务')
+  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('Token')
   await page.getByRole('link', { name: 'LifeSpace 首页', exact: true }).click()
   await expect(page).toHaveURL('/')
-  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveText('首页')
+  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('首页')
 })

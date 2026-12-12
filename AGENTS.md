@@ -11,5 +11,5 @@
 - **分级授权与门禁**：绿灯变更在用户已有持续授权范围内自动合并、部署与只读核验；红灯变更（动数据、写语义、鉴权、公开接口契约、安全/CI/规范自身或影响无法核实）及超出已有授权的生产操作须获用户明确批准。有代码 PR 须最终 `HEAD` 的 CI `validate` 全绿且包含最新 `main`；Issue 授权不等于当前会话已拥有外部平台工具权限。
 
 ## 业务真相与开发流程
-- 领域术语：[CONTEXT.md](CONTEXT.md)；Token 界面专用契约（不推广全站）：[DESIGN.md](DESIGN.md)；重大决策：[docs/adr/](docs/adr/)；任务跟踪：`PancrasDuan/lifespace` GitHub Issues（沿用既有 5 标签：`needs-triage` / `needs-info` / `ready-for-agent` / `ready-for-human` / `wontfix`）。
+- 领域术语：[CONTEXT.md](CONTEXT.md)；全站设计规范：[DESIGN.md](DESIGN.md)；重大决策：[docs/adr/](docs/adr/)；任务跟踪：`PancrasDuan/lifespace` GitHub Issues（沿用既有 5 标签：`needs-triage` / `needs-info` / `ready-for-agent` / `ready-for-human` / `wontfix`）。
 - **开发与交付流程**：加载项目级 Skill `.agents/skills/lifespace-workflow/SKILL.md`；若当前宿主未自动发现，直接按相对路径读取该文件，涉及红灯发布或迁移时同时读取 `.agents/skills/lifespace-workflow/release-6-stages.json`。

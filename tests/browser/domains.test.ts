@@ -17,7 +17,7 @@ test('登录页独立跳转，摘要显示数量，无提醒且详情完整只�
   await page.route('**/api/domains', route => route.fulfill({ json: result }))
   await context.route('https://my.dnshe.com/clientarea.php', route => route.fulfill({ body: 'DNSHE 登录' }))
   await page.goto('/')
-  const card = page.getByRole('button', { name: '查看DNSHE 域名详情' })
+  const card = page.getByRole('article', { name: 'DNSHE 域名', exact: true })
   await expect(card).toContainText('04')
   await expect(card).not.toContainText('需关注到期')
   await expect(card).toContainText('剩余 14 天')
@@ -29,7 +29,7 @@ test('登录页独立跳转，摘要显示数量，无提醒且详情完整只�
   await popup.waitForURL('https://my.dnshe.com/clientarea.php')
   await popup.close()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await card.click()
+  await card.getByRole('button', { name: '查看DNSHE 域名详情', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'DNSHE 域名' })
   await expect(dialog).toContainText('unknown.cc.cd')
   await expect(dialog).toContainText('已暂停')
@@ -43,7 +43,7 @@ test('登录页独立跳转，摘要显示数量，无提醒且详情完整只�
 test('未配置与空列表不同，登录入口始终可用', async ({ page }) => {
   await page.route('**/api/domains', route => route.fulfill({ status: 503, json: { error: { code: 'DOMAINS_NOT_CONFIGURED', message: 'DNSHE 信息尚未接入' } } }))
   await page.goto('/')
-  const card = page.getByRole('button', { name: '查看DNSHE 域名详情' })
+  const card = page.getByRole('article', { name: 'DNSHE 域名', exact: true })
   await expect(card).toContainText('DNSHE 信息尚未接入')
   await expect(page.getByRole('link', { name: 'DNSHE 登录' })).toHaveAttribute('href', 'https://my.dnshe.com/clientarea.php')
   await page.route('**/api/domains', route => route.fulfill({ json: { ...result, domains: [] } }))
@@ -55,7 +55,7 @@ test('刷新失败保留旧数据，跨午夜更新剩余天数', async ({ page 
   let failed = false
   await page.route('**/api/domains', route => route.fulfill(failed ? { status: 502, json: { error: { code: 'SOURCE_UNAVAILABLE', message: '域名获取失败' } } } : { json: result }))
   await page.goto('/')
-  const card = page.getByRole('button', { name: '查看DNSHE 域名详情' })
+  const card = page.getByRole('article', { name: 'DNSHE 域名', exact: true })
   await expect(card).toContainText('剩余 14 天')
   failed = true
   await page.getByRole('button', { name: '刷新DNSHE 域名' }).click()
@@ -73,7 +73,7 @@ test('电脑和手机的长域名摘要与详情无横向溢出', async ({ page 
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 954 })
     await page.goto('/')
-    await expect(page.getByRole('button', { name: '查看DNSHE 域名详情' })).toContainText(longDomain.name)
+    await expect(page.getByRole('article', { name: 'DNSHE 域名', exact: true })).toContainText(longDomain.name)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
     await page.getByRole('button', { name: '查看DNSHE 域名详情' }).click()
     expect(await page.getByRole('dialog').evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true)

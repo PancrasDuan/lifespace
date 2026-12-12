@@ -30,7 +30,7 @@ test('天气刷新失败保留最后成功数据，其他卡片仍可用', async
   let failed = false
   await page.route('**/api/weather/detail?**', route => route.fulfill(failed ? { status: 502, json: { error: { code: 'SOURCE_UNAVAILABLE', message: '数据源暂时不可用' } } } : { json: weather }))
   await page.goto('/')
-  const card = page.getByRole('button', { name: '查看今日天气详情' })
+  const card = page.getByRole('article', { name: '今日天气', exact: true })
   await expect(card).toContainText('23')
   await expect(card).toContainText('65%')
   failed = true
@@ -52,10 +52,10 @@ test('选择城市后天气切换，浏览器刷新保留城市设置', async ({
   await page.clock.runFor(400)
   await page.getByRole('option', { name: '选择北京 北京市 · 中国' }).click()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: '查看今日天气详情' })).toContainText('北京')
-  await expect(page.getByRole('button', { name: '查看今日天气详情' })).toContainText('18')
+  await expect(page.getByRole('article', { name: '今日天气', exact: true })).toContainText('北京')
+  await expect(page.getByRole('article', { name: '今日天气', exact: true })).toContainText('18')
   await page.reload()
-  await expect(page.getByRole('button', { name: '查看今日天气详情' })).toContainText('北京')
+  await expect(page.getByRole('article', { name: '今日天气', exact: true })).toContainText('北京')
 })
 
 test('天气按天气城市日期跨日刷新，不受首页地区影响', async ({ page }) => {
@@ -69,7 +69,7 @@ test('天气按天气城市日期跨日刷新，不受首页地区影响', async
   await page.clock.runFor(400)
   await page.getByRole('option', { name: '选择纽约 纽约州 · 美国' }).click()
   await page.keyboard.press('Escape')
-  const weatherCard = page.getByRole('button', { name: '查看今日天气详情' })
+  const weatherCard = page.getByRole('article', { name: '今日天气', exact: true })
   await expect(weatherCard).toContainText('10°')
   cityTemperature = 18
   await page.clock.fastForward(120000)
@@ -77,6 +77,6 @@ test('天气按天气城市日期跨日刷新，不受首页地区影响', async
   weatherDate = '2026-10-06'
   await page.clock.fastForward(11 * 3600000 + 59 * 60000)
   await expect(weatherCard).toContainText('18°')
-  await weatherCard.click()
+  await weatherCard.getByRole('button', { name: '查看今日天气详情', exact: true }).click()
   await expect(page.getByRole('dialog')).toContainText('2026-10-06')
 })

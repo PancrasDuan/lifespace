@@ -12,3 +12,6 @@
 @keyframes auth-skeleton-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
 @media(max-width:720px){.skeleton-card-content{padding:22px 18px;min-height:165px}.auth-loading .panel-time .skeleton-card-content{min-height:200px}}
 @media(prefers-reduced-motion:reduce){.skeleton-bar{animation:none}}
+
+.auth-home-skeleton .skeleton-caption { width: 155px; }
+.auth-home-skeleton .skeleton-card-content { padding-inline: 0; }

@@ -40,12 +40,14 @@ for (const width of [1440, 390]) test(`${width}px 目标控制台和关系卡与
   const category = page.getByRole('row', { name: /完成一项目标/ }).getByText('健康', { exact: true })
   await expect.poll(() => category.evaluate(element => parseFloat(getComputedStyle(element).borderRadius))).toBeGreaterThan(8)
   await expect.poll(() => category.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
-  await expect(page.getByText('阶段成果')).toBeVisible()
+  await expect(page.getByText('阶段成果', { exact: true })).toBeHidden()
+  await expect(page.locator('.goal-console-heading').getByRole('heading', { name: /^目标/ })).toBeVisible()
   await expect(page.locator('.goal-console-status-cell')).toContainText('进行中')
   await expect(page.locator('.goal-console-heading')).toContainText('查看目标及其关联任务的进度')
   await expect(page.locator('.adventure-proto-goal-section > .planning-pagination')).toContainText('共 1 个目标 · 第 1 / 1 页')
   await expect(page.locator('.adventure-proto-goal-section > .planning-pagination').getByRole('button', { name: '下一页' })).toBeDisabled()
-  expect(metrics.section?.width).toBe(metrics.view?.width)
+  if (width === 390) expect(metrics.section?.width).toBe(metrics.view?.width)
+  else expect(metrics.section!.width).toBeGreaterThan(metrics.view!.width)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
 
@@ -68,7 +70,7 @@ for (const width of [1440, 390]) test(`${width}px 多目标、长标签和空态
   await page.screenshot({ path: `.cache/scope-correction/final-${width}-empty.png`, fullPage: true })
 })
 
-test('手机目标页保留侧栏和唯一的新建入口，切换页签后仍可使用', async ({ page, context }) => {
+test('手机目标页保留底部导航和唯一的新建入口，切换页签后仍可使用', async ({ page, context }) => {
   await planningFixture(context, { ...withGoal, capabilities: { ...withGoal.capabilities, createTask: allowed } })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/adventure?view=planning')

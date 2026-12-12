@@ -1,3 +1,4 @@
+import { taskDate } from './task-date'
 import { adventureWriteRoute } from '../support/adventure-actions'
 import { test, expect, type Page } from './authenticated-test'
 import { recurringFixture, today } from './adventure-recurring-fixture'
@@ -17,7 +18,7 @@ for (const mode of ['once', 'recurring', 'unstarted', 'legacy'] as const) test(`
   const label = mode === 'legacy' ? '执行日期' : mode === 'once' ? '计划日期' : '开始日期'
   const value = mode === 'unstarted' ? '2026-12-01' : today
   const draft = mode === 'unstarted' ? '2026-12-02' : '2026-11-17'
-  const date = form.getByLabel(label, { exact: true }), trigger = form.getByRole('button', { name: `选择${label}`, exact: true })
+  const date = taskDate(form, label), trigger = form.getByRole('button', { name: `选择${label}`, exact: true })
   const picker = page.getByRole('dialog', { name: `选择${label}`, exact: true })
   const checkDisabled = async (denyEdit = false) => {
     await trigger.click()
@@ -26,13 +27,12 @@ for (const mode of ['once', 'recurring', 'unstarted', 'legacy'] as const) test(`
     await expect(date).toBeDisabled()
     await expect(picker).toHaveCount(0)
     await expect(trigger).toHaveAttribute('aria-expanded', 'false')
-    // The horizontal control is a div, so fieldset.disabled alone cannot block it.
-    await form.locator('.lp-time-control').evaluate(element => (element as HTMLElement).click())
+    await trigger.evaluate(element => (element as HTMLButtonElement).click())
     await expect(picker).toHaveCount(0)
     await disableProbe(page, false, denyEdit)
     await expect(date).toBeEnabled()
     await expect(picker).toHaveCount(0)
-    await expect(date).toHaveValue(value)
+    await expect(date).toHaveText(value)
     await trigger.press('Enter')
     await expect(picker.getByRole('button', { name: value, exact: true })).toHaveAttribute('aria-pressed', 'true')
     await page.keyboard.press('Escape')
@@ -49,7 +49,7 @@ for (const legacy of [false, true]) test(`${legacy ? '旧编辑' : '统一新建
   if (legacy) await page.getByRole('article', { name: '任务：出门散步三十分钟', exact: true }).getByRole('button', { name: '编辑任务', exact: true }).click()
   else await page.getByRole('button', { name: '新建行动', exact: true }).click()
   const label = legacy ? '执行日期' : '开始日期'
-  const date = page.getByLabel(label, { exact: true }), trigger = page.getByRole('button', { name: `选择${label}`, exact: true })
+  const date = taskDate(page, label), trigger = page.getByRole('button', { name: `选择${label}`, exact: true })
   const picker = page.getByRole('dialog', { name: `选择${label}`, exact: true })
   await trigger.click()
   await picker.getByRole('button', { name: '2026-11-17', exact: true }).click()
@@ -65,7 +65,7 @@ for (const legacy of [false, true]) test(`${legacy ? '旧编辑' : '统一新建
   const form = page.locator('.adventure-dialog').filter({ has: date })
   await form.getByRole('button', { name: '重新读取', exact: true }).click()
   await expect(date).toBeEnabled()
-  await expect(date).toHaveValue(today)
+  await expect(date).toHaveText(today)
   await expect(picker).toHaveCount(0)
   await trigger.click()
   await expect(picker.getByRole('button', { name: today, exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -84,7 +84,7 @@ for (const legacy of [false, true]) test(`${legacy ? '旧编辑' : '统一新建
   const form = page.locator('.adventure-dialog').filter({ has: page.getByLabel('任务名称', { exact: true }) })
   if (!legacy) await form.getByLabel('任务名称', { exact: true }).fill('提交中合成行动')
   const label = legacy ? '执行日期' : '开始日期'
-  const date = form.getByLabel(label, { exact: true }), trigger = form.getByRole('button', { name: `选择${label}`, exact: true })
+  const date = taskDate(form, label), trigger = form.getByRole('button', { name: `选择${label}`, exact: true })
   const picker = page.getByRole('dialog', { name: `选择${label}`, exact: true })
   await trigger.click()
   await picker.getByRole('button', { name: '2026-11-17', exact: true }).click()
@@ -99,7 +99,7 @@ for (const legacy of [false, true]) test(`${legacy ? '旧编辑' : '统一新建
     await expect(picker).toHaveCount(0)
   } finally { release() }
   await expect(date).toBeEnabled()
-  await expect(date).toHaveValue(today)
+  await expect(date).toHaveText(today)
   await expect(picker).toHaveCount(0)
   await expect.poll(() => fixture.envelopes.length).toBe(1)
   expect(fixture.envelopes[0].command).toMatchObject(legacy ? { plannedOn: today } : { startOn: today })

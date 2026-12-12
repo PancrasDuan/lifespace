@@ -1,3 +1,4 @@
+import { taskDate, setTaskDate } from './task-date'
 import { Temporal } from '@js-temporal/polyfill'
 import { test, expect } from './authenticated-test'
 import { openRecordActions } from './adventure-record-helpers'
@@ -30,7 +31,7 @@ test.describe('真实任务事务的桌面与手机浏览器验收（受控身�
     await page.getByRole('button', { name: '新建行动', exact: true }).click()
     await page.getByRole('button', { name: '一次性任务', exact: true }).click()
     await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('')
-    await expect(page.getByLabel('计划日期', { exact: true })).toHaveValue(before.today)
+    await expect(taskDate(page, '计划日期')).toHaveText(before.today)
     await expect(page.getByLabel('任务归属', { exact: true })).toHaveValue('')
     await page.getByLabel('任务名称', { exact: true }).fill('隔离行动')
     await page.getByLabel('任务说明', { exact: true }).fill('原始说明')
@@ -200,17 +201,17 @@ test.describe('真实任务事务的桌面与手机浏览器验收（受控身�
     const today = (await snapshot()).today, tomorrow = Temporal.PlainDate.from(today).add({ days: 1 }).toString()
     await page.goto('/adventure')
     await edit(page, '保留原行动')
-    await expect(page.getByLabel('执行日期', { exact: true })).toHaveValue('2020-01-01')
-    await page.getByLabel('执行日期', { exact: true }).fill(tomorrow)
+    await expect(taskDate(page, '执行日期')).toHaveText('2020-01-01')
+    await setTaskDate(page, page, '执行日期', tomorrow)
     await page.getByRole('button', { name: '取消', exact: true }).click()
     expect((await snapshot('?taskRange=past')).tasks[0].plannedOn).toBe('2020-01-01')
     await edit(page, '保留原行动')
-    await page.getByLabel('执行日期', { exact: true }).fill(tomorrow)
+    await setTaskDate(page, page, '执行日期', tomorrow)
     await save(page)
     await chooseDay(page, tomorrow)
     await expect(card(page, '保留原行动').locator('.today-task-dates span').first()).toHaveAttribute('title', tomorrow)
     await edit(page, '保留原行动')
-    await page.getByLabel('执行日期', { exact: true }).fill(today)
+    await setTaskDate(page, page, '执行日期', today)
     await save(page)
     await page.getByRole('button', { name: '回到今天', exact: true }).click()
     await complete(page, '保留原行动')

@@ -12,15 +12,15 @@ async function fixture(page: Page) {
 }
 test('天气详情切城同步一级卡片并持久化，不修改首页地区', async ({ page }) => {
   await fixture(page); await page.goto('/')
-  const card = page.getByRole('button', { name: '查看今日天气详情' })
-  await expect(card).toContainText('北京'); await card.click()
+  const card = page.getByRole('article', { name: '今日天气', exact: true })
+  await expect(card).toContainText('北京'); await card.getByRole('button', { name: '查看今日天气详情', exact: true }).click()
   const input = page.getByRole('combobox', { name: '天气城市' })
   await input.fill('上海'); await page.clock.runFor(400)
   await page.getByRole('option', { name: '选择上海 上海市 · 中国' }).click()
   await expect(page.getByRole('dialog')).toContainText('28°')
   await page.keyboard.press('Escape')
   await expect(card).toContainText('上海'); await expect(card).toContainText('28°')
-  await expect(page.getByRole('button', { name: '查看世界时间详情' }).locator('.local-clock')).toContainText('北京')
+  await expect(page.getByRole('article', { name: '世界时间', exact: true }).locator('.local-clock')).toContainText('北京')
   await page.reload(); await expect(card).toContainText('上海')
   await page.route('**/api/weather/locations?**', route => route.fulfill({ json: { locations: [{ ...shanghai, id: 'ny', name: '纽约', region: '美国', latitude: 40.71, longitude: -74, timeZone: 'America/New_York' }] } }))
   await page.getByRole('button', { name: '首页设置', exact: true }).click()
@@ -33,8 +33,8 @@ test('天气详情切城同步一级卡片并持久化，不修改首页地区',
 
 test('详情预报选择与刷新失败保留一致快照，AQI 失败不影响天气', async ({ page }) => {
   await fixture(page); await page.goto('/')
-  const card = page.getByRole('button', { name: '查看今日天气详情' })
-  await card.click(); const dialog = page.getByRole('dialog')
+  const card = page.getByRole('article', { name: '今日天气', exact: true })
+  await card.getByRole('button', { name: '查看今日天气详情', exact: true }).click(); const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('region', { name: '未来24小时预报，可横向滚动' })).toBeVisible()
   await expect(dialog.getByRole('button', { name: /查看2026-10-.*预报/ })).toHaveCount(7)
   await dialog.getByRole('button', { name: '查看2026-10-07预报' }).click()
@@ -47,7 +47,7 @@ test('详情预报选择与刷新失败保留一致快照，AQI 失败不影响�
   await expect(dialog.locator('.weather-now')).toContainText('23°')
   await dialog.getByRole('button', { name: '关闭详情' }).click()
   await expect(card).toContainText('23°'); await expect(card).toContainText('上次结果')
-  await expect(card).toBeFocused()
+  await expect(card.getByRole('button', { name: '查看今日天气详情', exact: true })).toBeFocused()
 })
 
 test('手机详情横向浏览预报，空气质量明确口径和时间', async ({ page }) => {
@@ -104,8 +104,8 @@ async function weatherPosition(page: Page, attempt = 0) {
 }
 test('手动天气城市可切回当前位置，定位独立保存且刷新重新定位', async ({ page }) => {
   await locationFixture(page); await page.goto('/')
-  const card = page.getByRole('button', { name: '查看今日天气详情' })
-  await expect(card).toContainText('上海'); await card.click()
+  const card = page.getByRole('article', { name: '今日天气', exact: true })
+  await expect(card).toContainText('上海'); await card.getByRole('button', { name: '查看今日天气详情', exact: true }).click()
   const input = page.getByRole('combobox', { name: '天气城市' })
   await input.click()
   await expect(page.getByRole('option', { name: '使用当前位置', exact: true })).toBeVisible()
@@ -114,12 +114,12 @@ test('手动天气城市可切回当前位置，定位独立保存且刷新重�
   await expect(page.locator('.weather-place')).toContainText('当前位置')
   await expect(page.getByRole('dialog')).toContainText('Asia/Tokyo')
   await page.keyboard.press('Escape'); await expect(card).toContainText('当前位置')
-  await expect(page.getByRole('button', { name: '查看世界时间详情' })).toContainText('首页地区')
+  await expect(page.getByRole('article', { name: '世界时间', exact: true })).toContainText('首页地区')
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }))
   expect(stored).not.toContain('35.68'); expect(stored).not.toContain('139.77')
   await page.reload(); await weatherPosition(page)
   await expect(card).toContainText('当前位置')
-  await card.click(); await expect(page.getByRole('button', { name: '展开天气窗口' })).toHaveCount(0)
+  await card.getByRole('button', { name: '查看今日天气详情', exact: true }).click(); await expect(page.getByRole('button', { name: '展开天气窗口' })).toHaveCount(0)
 })
 
 test('天气定位拒绝后可重新定位，手动切换使迟到定位失效', async ({ page }) => {
@@ -136,7 +136,7 @@ test('天气定位拒绝后可重新定位，手动切换使迟到定位失效',
   await page.getByRole('option', { name: '选择上海 上海市 · 中国' }).click()
   await weatherPosition(page, 2)
   await expect(page.locator('.weather-place')).toContainText('上海')
-  await expect(page.getByRole('button', { name: '查看世界时间详情' })).toContainText('首页地区')
+  await expect(page.getByRole('article', { name: '世界时间', exact: true })).toContainText('首页地区')
 })
 
 test('天气定位八秒超时后迟到成功不会替换回退城市', async ({ page }) => {
@@ -148,5 +148,5 @@ test('天气定位八秒超时后迟到成功不会替换回退城市', async ({
   await weatherPosition(page)
   await expect(page.locator('.weather-place')).toContainText('北京')
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: '查看今日天气详情' })).toContainText('定位超时，已使用北京')
+  await expect(page.getByRole('article', { name: '今日天气', exact: true })).toContainText('定位超时，已使用北京')
 })

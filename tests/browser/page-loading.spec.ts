@@ -49,7 +49,7 @@ for (const width of [1440, 390]) test(`${width}px 四个页面可用键盘跳过
     await page.keyboard.press('Enter')
     await expect(page.locator('h1#page-title')).toBeFocused()
     await page.keyboard.press('Tab')
-    expect(await page.locator('.sidebar :focus').count()).toBe(0)
+    expect(await page.locator('.app-navigation :focus').count()).toBe(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
 })

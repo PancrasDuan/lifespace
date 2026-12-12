@@ -50,7 +50,8 @@ CI 在 PR 上始终产生 `validate`：仅 [明确允许的历史索引/研究 M
 | 每日首页与新闻 | [src/home](src/home/)、[src/news](src/news/)、[服务状态来源](docs/service-status-sources.md) |
 | 人生冒险 | [现行契约](docs/adventure/README.md)、[src/adventure](src/adventure/) |
 | 财务 | [现行契约](docs/ledger/README.md)、[src/ledger](src/ledger/) |
-| Token | [文档入口](docs/token.md)、[src/token](src/token/)、[Token 专用设计](DESIGN.md) |
+| 全站设计 | [LifeSpace 设计规范](DESIGN.md) |
+| Token | [文档入口](docs/token.md)、[src/token](src/token/)、[Token 前端设计](docs/token-frontend.md) |
 | 网页及 MCP 鉴权 | [Access](docs/auth-setup.md)、[MCP 工具](docs/agent-mcp.md) |
 | 共享契约、Worker、数据库与测试 | [src/shared](src/shared/)、[worker](worker/)、[db](db/)、[tests](tests/) |
 | 决策与历史证据 | [ADR](docs/adr/)、[历史索引](docs/history.md)、[视觉与验收证据](docs/evidence/) |

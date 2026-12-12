@@ -24,4 +24,4 @@ Cloudflare Access 统一网页及 MCP 准入，首页与 Token 展示共享；�
 
 ## Evidence on Hand
 
-[CONTEXT.md](CONTEXT.md)、[项目导航](README.md)、[决策](docs/adr/)。[Token DESIGN](DESIGN.md) 只适用于 Token；其他领域沿用已确认视觉依据，见各领域文档与 [历史索引](docs/history.md)。
+[CONTEXT.md](CONTEXT.md)、[项目导航](README.md)、[决策](docs/adr/)。[全站设计规范](DESIGN.md) 适用于五个主页面。专属规则见各领域文档与 [历史索引](docs/history.md)。

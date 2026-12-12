@@ -1,6 +1,6 @@
 # Token 用量
 
-正式页面 `/token`。领域语言见 [CONTEXT.md](../CONTEXT.md#token-用量术语)，界面契约见 [DESIGN.md](../DESIGN.md)（仅限 Token）。
+正式页面 `/token`。领域语言见 [CONTEXT.md](../CONTEXT.md#token-用量术语)，界面见[全站设计规范](../DESIGN.md)与 [Token 专属约定](token-frontend.md)。
 
 - [设备安装与接入](token-device-onboarding.md)：真实设备的安装、授权、升级与对账。
 - [采集器协议](token-collector.md) 与 [安装包说明](../tools/token-collector/README.md)：默认六 Agent、Tokscale 已记录用量、本地队列、严格回执及重试；以当前包版本为准。

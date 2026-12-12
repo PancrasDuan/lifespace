@@ -1,3 +1,4 @@
+import { taskDate } from './task-date'
 import { test, expect } from './authenticated-test'
 import { openRecordActions } from './adventure-record-helpers'
 import { localPlanningRpc, planningDatabaseBrowser } from '../support/planning-database-browser'
@@ -18,9 +19,9 @@ test.describe('统一任务编辑的真实浏览器流程', () => {
     await expect(card.getByRole('button', { name: '改期', exact: true })).toHaveCount(0)
     await expect(card.getByRole('button', { name: '迁移任务', exact: true })).toHaveCount(0)
     await card.getByRole('button', { name: '编辑任务', exact: true }).click()
-    await expect(page.getByLabel('执行日期', { exact: true })).toHaveValue(today)
+    await expect(taskDate(page, '执行日期')).toHaveText(today)
     await expect(page.getByLabel('任务归属', { exact: true })).toHaveValue(goal)
-    await page.getByLabel('执行日期', { exact: true }).click()
+    await taskDate(page, '执行日期').click()
     await expect(page.getByRole('dialog', { name: '选择执行日期', exact: true })).toBeVisible()
     await page.getByRole('button', { name: '关闭日期选择', exact: true }).click()
     await page.getByLabel('任务名称', { exact: true }).fill('新任务')
@@ -32,7 +33,7 @@ test.describe('统一任务编辑的真实浏览器流程', () => {
     expect(state.tasks[0]).toMatchObject({ title: '新任务', description: '新说明', plannedOn: today, independent: true })
     await page.getByRole('button', { name: '新建行动', exact: true }).click()
     await page.getByRole('button', { name: '一次性任务', exact: true }).click()
-    await expect(page.getByLabel('计划日期', { exact: true })).toHaveValue(today)
+    await expect(taskDate(page, '计划日期')).toHaveText(today)
     await expect(page.getByLabel('任务归属', { exact: true })).toHaveValue('')
     await expect(page.getByLabel('任务名称', { exact: true })).toHaveValue('')
     await page.getByLabel('任务名称', { exact: true }).fill('取消不保存')

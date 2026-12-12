@@ -93,7 +93,7 @@ for (const entry of entries) {
     if (entry.weather) await expect(page.locator('.weather-place')).toContainText('纽约')
     else {
       await expect(dialog.locator('.selected-city')).toContainText('纽约')
-      await expect(page.getByRole('button', { name: '查看世界时间详情' }).locator('.local-clock')).toContainText('北京')
+      await expect(page.getByRole('article', { name: '世界时间', exact: true }).locator('.local-clock')).toContainText('北京')
     }
   })
 
