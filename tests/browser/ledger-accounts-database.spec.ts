@@ -278,8 +278,20 @@ test.describe('正式财务页账户 → Worker → 隔离数据库', () => {
     await edit.getByRole('button', { name: '保存修改', exact: true }).click()
     await expect(edit.getByRole('alert')).toContainText('保存结果未确认')
     expect((await patch(id, { balanceCents: 80000, expectedBalanceCents: 90000 })).status).toBe(200)
-    await edit.getByRole('button', { name: '重试原请求', exact: true }).click()
+    let rejectedInput: unknown
+    await page.route(`**/api/ledger/accounts/${id}`, route => {
+      if (route.request().method() !== 'PATCH' || rejectedInput !== undefined) return route.fallback()
+      rejectedInput = route.request().postDataJSON()
+      return route.fulfill({ status: 403, json: {
+        error: { code: 'REQUEST_ORIGIN_REJECTED', message: '请求来源校验失败，请稍后重试。' },
+      } })
+    })
+    const retry = edit.getByRole('button', { name: '重试原请求', exact: true })
+    await retry.click()
+    await expect(edit.getByRole('alert')).toContainText('请求来源校验失败')
+    await retry.click()
     await expect(edit).toBeHidden()
+    expect(rejectedInput).toEqual(writes[3].body)
     expect(writes[3].body).toEqual(writes[4].body)
     await page.reload()
     await expect(page.getByRole('article', { name: '零钱', exact: true })).toContainText('800.00')

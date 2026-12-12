@@ -1,6 +1,7 @@
 import { useMemo, useRef, useSyncExternalStore } from 'react'
 import { useVerifiedIdentity } from '../auth/identity'
 import { ledgerAccountCreateSchema, type LedgerAccount, type LedgerAccountCreate, type LedgerAccountUpdate } from '../shared/ledger'
+import { requestOriginError } from '../shared/request-origin-error'
 import { LedgerError, readLedgerAccounts, saveLedgerAccount } from './api'
 
 type Command = { id?: undefined; input: LedgerAccountCreate } | { id: string; input: LedgerAccountUpdate }
@@ -36,9 +37,11 @@ function accountSubmission(owner: string, signal: AbortSignal, onSaved: () => vo
       await saveLedgerAccount(owner, session.command.input, signal, session.command.id)
     } catch (error) {
       if (!signal.aborted) {
-        // A known rejection settles the formerly unknown attempt. In particular,
-        // BALANCE_CHANGED means the correction was not recorded, so it can be rechecked.
-        session.frozen = error instanceof LedgerError && error.code === 'SAVE_UNKNOWN'
+        // An origin rejection occurs before the receipt can be checked. Keep
+        // the original request frozen if an earlier attempt is still unconfirmed.
+        session.frozen = error instanceof LedgerError && (
+          error.code === 'SAVE_UNKNOWN' || (session.frozen && error.code === requestOriginError.code)
+        )
         session.message = error instanceof Error ? error.message : '保存失败，请重试'
         if (!session.frozen) session.command = undefined
         if (error instanceof LedgerError && error.code === 'BALANCE_CHANGED') {
