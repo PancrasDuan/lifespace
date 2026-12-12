@@ -203,7 +203,7 @@
 .sage-app.sage-token .plot .axis-label { font: 12px 'Google Sans Flex', sans-serif; fill: var(--sage-muted); }
 .sage-app.sage-token .plot .chart-grid { stroke: #e0e9de; }
 .sage-app.sage-token .button,.sage-app.sage-token .model-row-action button { border: 0; background: #e2ecdf; border-radius: var(--sage-pill); min-height: 40px; color: var(--sage-action); padding: 9px 15px; font-size: 13px; }
-.sage-app.sage-token .registration-panel .button { min-height: 44px; }
+.sage-app.sage-token :is(.registration-panel, .device-confirm) .button { min-height: 44px; }
 .sage-app.sage-token .registration-panel form .button { background: var(--sage-primary); color: white; }
 .sage-app.sage-token .button:hover:enabled { filter: brightness(.94); }
 .sage-app.sage-token .button:active:enabled { filter: brightness(.87); }

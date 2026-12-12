@@ -347,6 +347,7 @@ test('disable is explicitly confirmed; error stays recoverable; history remains'
   await page.setViewportSize({ width: 320, height: 844 })
   await page.getByRole('button', { name: '停用', exact: true }).first().click()
   await page.getByRole('button', { name: '确认停用', exact: true }).scrollIntoViewIfNeeded()
+  expect((await page.getByRole('button', { name: '确认停用', exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await captureTokenViewport(page, tokenScreenshotPath('device-disable.png'))
   expect(calls).toBe(0)
   await page.getByRole('button', { name: '取消', exact: true }).click(); expect(calls).toBe(0)

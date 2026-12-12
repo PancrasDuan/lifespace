@@ -158,7 +158,8 @@
 .lp-tp-day.is-today { border-color: #b3c6a4; }
 .lp-tp-day.is-selected { border-color: #365d45; background: #365d45; color: #fff; }
 .lp-tp-day.is-selected:hover:not(:disabled) { background: #284e36; }
-.lp-tp-day:disabled { color: #a1ae99; }
+.lp-tp-day:disabled, .lp-tp-roller .lp-tp-option:disabled { color: var(--sage-muted); text-decoration: line-through; }
+.lp-tp-day.is-selected:disabled, .lp-tp-roller .lp-tp-option.is-selected:disabled { color: white; }
 .lp-tp-time { min-width: 0; padding: 19px 15px 17px; border-left: 1px solid #e4ebdc; }
 .lp-tp-time h4 { margin: 0 0 13px; font-size: 12px; font-weight: 500; }
 .lp-tp-rollers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
@@ -201,7 +202,6 @@
 }
 .lp-tp-option:hover:not(:disabled) { background: #e4eddc; }
 .lp-tp-roller .lp-tp-option.is-selected { background: #365d45; color: #fff; font-weight: 600; }
-.lp-tp-roller .lp-tp-option:disabled { color: #a1ae99; }
 .lp-tp-roller .lp-tp-option:focus-visible { outline-offset: -3px; }
 .lp-tp-footer {
   position: sticky;
