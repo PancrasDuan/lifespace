@@ -7,7 +7,7 @@
 .home-header-actions { display: flex; gap: 12px; align-items: center; width: min(48%, 480px); }
 .sage-app.sage-home .search-box { width: 100%; min-width: 0; flex: 1; height: 52px; border: 0; padding: 0 13px 0 17px; gap: 12px; margin: 0; border-radius: 99px; background: var(--sage-surface); box-shadow: 0 3px 13px #24402b12; color: var(--quiet); }
 .sage-app.sage-home .search-box input { font-size: 15px; }
-.sage-app.sage-home .search-box button { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #e7efe2; color: var(--sage-action); padding: 0; }
+.sage-app.sage-home .search-box button { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%; background: #e7efe2; color: var(--sage-action); padding: 0; }
 .sage-app.sage-home .search-box button:hover { background: #cddfc7; }
 .sage-app.sage-home .search-box:focus-within { box-shadow: 0 0 0 2px var(--accent); }
 .home-settings { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border: 0; color: var(--accent); background: #e2ecde; border-radius: 50%; }
@@ -116,7 +116,7 @@
 .sage-app.sage-home .zodiac-grid button:hover,.sage-app.sage-home .zodiac-grid button:focus-visible { transform: none; background: #e4ede0; border: 0; }
 .sage-app.sage-home .page-note { margin-top: 22px; padding-bottom: 12px; color: var(--quiet); font-size: 12px; }
 /* Shared detail controls are styled once, while keeping their functional DOM. */
-.sage-app.sage-home .modal { --ink: #253329; --quiet: var(--sage-muted); --accent: var(--sage-primary); --line: #dce5d9; background: var(--sage-surface); border: 0; border-radius: var(--sage-dialog-radius); box-shadow: 0 18px 58px #1e392a29; }
+.sage-app.sage-home .modal { --ink: var(--sage-ink); --quiet: var(--sage-muted); --accent: var(--sage-primary); --line: var(--sage-outline); background: var(--sage-surface); border: 0; border-radius: var(--sage-dialog-radius); box-shadow: 0 18px 58px #1e392a29; }
 .sage-app.sage-home .modal::backdrop { background: #20352859; backdrop-filter: blur(3px); }
 .sage-app.sage-home .modal > header { padding: 20px 24px 15px; background: var(--sage-surface); }
 .sage-app.sage-home .modal > header .eyebrow { display: none; }
@@ -127,16 +127,14 @@
 .sage-app.sage-home .calendar-controls > button,.sage-app.sage-home .calendar-controls > label { border: 0; min-height: 44px; border-radius: 99px; background: #e7eee2; color: #465c4a; }
 .sage-app.sage-home .calendar-controls > button { min-width: 44px; }
 .sage-app.sage-home .calendar-date { border-radius: 40%; }
-.sage-app.sage-home .calendar-date.outside { opacity: 1; color: #657368; }
+.sage-app.sage-home .calendar-date.outside { opacity: 1; color: var(--sage-muted); }
 .sage-app.sage-home .calendar-date > span:not(.calendar-holiday-badge) { color: var(--sage-muted); }
 .sage-app.sage-home .calendar-date.today { background: var(--sage-primary); border-color: var(--sage-primary); color: white; }
 .sage-app.sage-home .calendar-date.today > span:not(.calendar-holiday-badge) { color: white; }
 .sage-app.sage-home .calendar-date.selected:not(.today) { background: #dcebd7; }
 .sage-app.sage-home .calendar-month-watermark { display: none; }
-.sage-app.sage-home .fortune-face { background: var(--sage-surface); }
 .sage-app.sage-home .fortune-identity .eyebrow { display: none; }
 .sage-app.sage-home .fortune-symbol { background: #e5eddf; border: 0; color: #456b4e; }
-.sage-app.sage-home .fortune-footer { background: #f2f5ed; }
 .sage-app.sage-home .horoscope-action,.sage-app.sage-home .primary-button { background: var(--sage-primary); color: white; border: 0; border-radius: 99px; min-height: 44px; }
 .sage-app.sage-home .horoscope-action:hover,.sage-app.sage-home .primary-button:hover { background: #264e36; }
 .sage-app.sage-home .zone-options label,.sage-app.sage-home .service-selection-options label { border: 0; border-radius: 14px; background: #f0f4eb; font-size: 14px; }

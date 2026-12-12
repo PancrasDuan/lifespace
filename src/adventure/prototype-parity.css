@@ -51,7 +51,7 @@
 
 .adventure-page.prototype-page .eyebrow {
   display: block;
-  color: #89937f;
+  color: var(--sage-muted);
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 2.3px;
@@ -86,7 +86,7 @@
   grid-template-columns: auto auto;
   gap: 0 8px;
   align-items: baseline;
-  color: #778374;
+  color: var(--sage-muted);
   font-size: 10px;
   text-align: right;
 }
@@ -101,7 +101,7 @@
 }
 
 .adventure-page.prototype-page .level-note small {
-  color: #96a08f;
+  color: var(--sage-muted);
   font-size: 9px;
 }
 
@@ -194,7 +194,7 @@
 
 .adventure-page.prototype-page .view-tabs > span {
   margin-left: auto;
-  color: #919b8d;
+  color: var(--sage-muted);
   font-size: 9px;
   letter-spacing: 0.4px;
 }
@@ -238,7 +238,7 @@
 
 .adventure-page.prototype-page .adventure-proto-day-note p {
   margin: 0;
-  color: #7e8b7a;
+  color: var(--sage-muted);
   font-size: 11px;
 }
 
@@ -279,11 +279,11 @@
 }
 
 .adventure-page.prototype-page .section-heading h2 svg {
-  color: #7f946f;
+  color: var(--sage-muted);
 }
 
 .adventure-page.prototype-page .section-count {
-  color: #939d8f;
+  color: var(--sage-muted);
   font-size: 10px;
 }
 
@@ -295,7 +295,7 @@
 
 .adventure-page.prototype-page .quiet-filter button, .adventure-page.prototype-page .date-filter button {
   padding: 2px 0 4px;
-  color: #899383;
+  color: var(--sage-muted);
   font-size: 10px;
   border: 0;
   border-bottom: 1px solid transparent;
@@ -359,7 +359,7 @@
   place-items: center;
   width: 27px;
   height: 27px;
-  color: #728768;
+  color: var(--sage-muted);
   border-radius: 8px;
   background: #eef2e7;
 }
@@ -376,7 +376,7 @@
   align-items: center;
   gap: 7px;
   overflow: hidden;
-  color: #899385;
+  color: var(--sage-muted);
   font-size: 9px;
   line-height: 1.4;
   text-overflow: ellipsis;
@@ -385,7 +385,7 @@
 
 .adventure-page.prototype-page .record-kicker em {
   padding: 1px 4px;
-  color: #5f7956;
+  color: var(--sage-muted);
   font-size: 8px;
   font-style: normal;
   border-radius: 3px;
@@ -404,7 +404,7 @@
 
 .adventure-page.prototype-page .record-copy small {
   overflow: hidden;
-  color: #919b8e;
+  color: var(--sage-muted);
   font-size: 9px;
   line-height: 1.45;
   text-overflow: ellipsis;
@@ -414,13 +414,13 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #8b9588;
+  color: var(--sage-muted);
   font-size: 9px;
   white-space: nowrap;
 }
 
 .adventure-page.prototype-page .record-meta svg {
-  color: #9ea89a;
+  color: var(--sage-muted);
   transition: transform 150ms ease;
 }
 
@@ -436,19 +436,19 @@
 .adventure-page.prototype-page .record-details > .planning-detail {
   padding: 10px 0 2px;
   border-top: 1px solid rgba(68, 91, 69, 0.1);
-  color: #6b7d68;
+  color: var(--sage-muted);
   font-size: 10px;
 }
 
 .adventure-page.prototype-page .record-details .planning-pagination {
   padding-top: 9px;
-  color: #929c8e;
+  color: var(--sage-muted);
   font-size: 9px;
 }
 
 .adventure-page.prototype-page .record-details .planning-pagination button {
   padding: 2px 5px;
-  color: #6e8269;
+  color: var(--sage-muted);
   font-size: 9px;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -458,7 +458,7 @@
 .adventure-page.prototype-page .record-details .planning-detail h3,
 .adventure-page.prototype-page .record-details .planning-detail h4 {
   margin: 5px 0;
-  color: #6d8068;
+  color: var(--sage-muted);
   font-size: 10px;
 }
 
@@ -469,7 +469,7 @@
 
 .adventure-page.prototype-page .record-details .planning-detail p {
   margin: 5px 0;
-  color: #7c8b78;
+  color: var(--sage-muted);
   font-size: 9px;
 }
 
@@ -499,7 +499,7 @@
 
 .adventure-page.prototype-page .plain-facts dt {
   margin-bottom: 4px;
-  color: #929c8e;
+  color: var(--sage-muted);
   font-size: 8px;
 }
 
@@ -521,7 +521,7 @@
 
 .adventure-page.prototype-page .details-columns h3 {
   margin: 0 0 7px;
-  color: #6d8068;
+  color: var(--sage-muted);
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.5px;
@@ -529,14 +529,14 @@
 
 .adventure-page.prototype-page .details-columns p {
   margin: 0;
-  color: #61725e;
+  color: var(--sage-muted);
   font-size: 10px;
   line-height: 1.65;
 }
 
 .adventure-page.prototype-page .details-columns p.muted {
   margin-top: 5px;
-  color: #929b8f;
+  color: var(--sage-muted);
   font-size: 9px;
 }
 
@@ -579,7 +579,7 @@
 
 .adventure-page.prototype-page .record-actions button, .adventure-page.prototype-page .more-actions > div button {
   padding: 2px 0;
-  color: #637a60;
+  color: var(--sage-muted);
   font-size: 9px;
   line-height: 1.5;
   border: 0;
@@ -618,7 +618,7 @@
 
 .adventure-page.prototype-page .more-actions > button {
   padding: 2px 0;
-  color: #7d8978;
+  color: var(--sage-muted);
   font-size: 9px;
   line-height: 1.5;
   list-style: none;
@@ -655,7 +655,7 @@
 .adventure-page.prototype-page .reward-details { padding: 12px 5px 18px; border-bottom: 1px solid var(--line); }
 .adventure-page.prototype-page .reward-details h3, .adventure-page.prototype-page .reward-details h4 { font-size: 12px; color: #496548; }
 .adventure-page.prototype-page .reward-details p { font-size: 12px; line-height: 1.8; }
-.adventure-page.prototype-page .reward-details .muted { color: #758173; }
+.adventure-page.prototype-page .reward-details .muted { color: var(--sage-muted); }
 
 .adventure-page.prototype-page .goal-progress-line {
   display: flex;
@@ -692,7 +692,7 @@
   align-items: center;
   gap: 12px;
   padding: 3px 0 8px;
-  color: #8c9687;
+  color: var(--sage-muted);
   font-size: 9px;
 }
 
@@ -712,7 +712,7 @@
   gap: 6px;
   width: min(190px, 100%);
   padding: 4px 0;
-  color: #9aa393;
+  color: var(--sage-muted);
   border-bottom: 1px solid var(--line);
 }
 
@@ -726,7 +726,7 @@
 }
 
 .adventure-page.prototype-page .task-tools input::placeholder {
-  color: #a4aca0;
+  color: var(--sage-muted);
 }
 
 .adventure-page.prototype-page .task-state {
@@ -735,7 +735,7 @@
   width: 15px;
   height: 15px;
   margin-left: 5px;
-  color: #809274;
+  color: var(--sage-muted);
   border: 1px solid #bcc6b5;
   border-radius: 50%;
 }
@@ -746,13 +746,13 @@
 }
 
 .adventure-page.prototype-page .adventure-proto-task.is-completed .record-copy strong {
-  color: #7e8a79;
+  color: var(--sage-muted);
 }
 
 .adventure-page.prototype-page .task-detail-copy p {
   margin: 0;
   padding: 9px 0 2px;
-  color: #5f715c;
+  color: var(--sage-muted);
   font-size: 10px;
   line-height: 1.7;
 }
@@ -765,7 +765,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #71836a;
+  color: var(--sage-muted);
   font-size: 9px;
 }
 
@@ -811,7 +811,7 @@
 
 .adventure-page.prototype-page .level-lockup p {
   margin: 4px 0 0;
-  color: #919a8e;
+  color: var(--sage-muted);
   font-size: 9px;
   line-height: 1.55;
 }
@@ -827,13 +827,13 @@
 }
 
 .adventure-page.prototype-page .growth-numbers dt {
-  color: #9aa296;
+  color: var(--sage-muted);
   font-size: 8px;
 }
 
 .adventure-page.prototype-page .growth-numbers dd {
   margin: 5px 0 0;
-  color: #5b7158;
+  color: var(--sage-muted);
   font-family: inherit;
   font-size: 20px;
 }
@@ -864,7 +864,7 @@
   width: 27px;
   height: 27px;
   flex-shrink: 0;
-  color: #9a8552;
+  color: #74511d;
   border-radius: 50%;
   background: #f1ead7;
 }
@@ -877,14 +877,14 @@
 
 .adventure-page.prototype-page .milestone-line p {
   margin: 3px 0 0;
-  color: #98a094;
+  color: var(--sage-muted);
   font-size: 8px;
 }
 
 .adventure-page.prototype-page .aside-link {
   justify-self: start;
   padding: 1px 0;
-  color: #768874;
+  color: var(--sage-muted);
   font-size: 9px;
   border: 0;
   border-bottom: 1px solid rgba(118, 136, 116, 0.35);
@@ -894,7 +894,7 @@
 
 .adventure-page.prototype-page .adventure-proto-aside blockquote {
   margin: 6px 6px 0;
-  color: #97a08f;
+  color: var(--sage-muted);
   font-family: inherit;
   font-size: 11px;
   line-height: 1.9;
@@ -919,7 +919,7 @@
 
 .adventure-page.prototype-page .growth-heading p {
   margin: 0;
-  color: #7e8a7a;
+  color: var(--sage-muted);
   font-size: 11px;
 }
 
@@ -933,7 +933,7 @@
 }
 
 .adventure-page.prototype-page .growth-overview span {
-  color: #8b9588;
+  color: var(--sage-muted);
   font-size: 9px;
 }
 
@@ -949,7 +949,7 @@
 
 .adventure-page.prototype-page .growth-overview p {
   margin: 0;
-  color: #7a8876;
+  color: var(--sage-muted);
   font-size: 10px;
 }
 
@@ -984,12 +984,12 @@
 
 .adventure-page.prototype-page .achievement p {
   margin: 3px 0 0;
-  color: #8b9588;
+  color: var(--sage-muted);
   font-size: 9px;
 }
 
 .adventure-page.prototype-page .achievement small {
-  color: #879282;
+  color: var(--sage-muted);
   font-size: 9px;
 }
 
@@ -999,7 +999,7 @@
   gap: 15px;
   align-items: center;
   padding: 13px 5px;
-  color: #7f8b7c;
+  color: var(--sage-muted);
   text-align: left;
   border: 0;
   border-bottom: 1px solid var(--line);
@@ -1012,7 +1012,7 @@
 }
 
 .adventure-page.prototype-page .reward-row > span:first-child {
-  color: #98a095;
+  color: var(--sage-muted);
   font-size: 9px;
 }
 
@@ -1026,12 +1026,12 @@
 .adventure-page.prototype-page .reward-row small {
   display: block;
   margin-top: 4px;
-  color: #919a8e;
+  color: var(--sage-muted);
   font-size: 9px;
 }
 
 .adventure-page.prototype-page .reward-row > strong:last-child {
-  color: #587551;
+  color: var(--sage-primary);
   font-family: inherit;
   font-size: 20px;
   font-weight: 500;

@@ -39,7 +39,12 @@ test.describe('目标控制台真实数据库', () => {
     await page.getByLabel('目标名称').fill('运动')
     await page.getByLabel('完成标准 1', { exact: true }).fill('跑步')
     await page.getByRole('button', { name: '创建目标', exact: true }).click()
-    await page.getByRole('button', { name: '调整目标 运动 的顺序，使用上下方向键' }).focus()
+    // The new row can render while the save still blocks keyboard reordering.
+    await expect(page.getByRole('dialog')).toBeHidden()
+    const reorder = page.getByRole('button', { name: '调整目标 运动 的顺序，使用上下方向键' })
+    await expect(reorder).toBeEnabled()
+    await reorder.focus()
+    await expect(reorder).toBeFocused()
     await page.keyboard.press('ArrowUp')
     await expect(page.locator('.goal-console-row').first()).toContainText('运动')
     await page.getByRole('button', { name: '变更目标 阅读' }).click()

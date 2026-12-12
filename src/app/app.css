@@ -15,6 +15,7 @@
   background: var(--sage-background);
   color: var(--sage-ink);
   font: 14px/1.5 var(--sage-font);
+  font-variant-numeric: tabular-nums;
 }
 .sage-app.sage-app::before { content: none; }
 .sage-app.sage-app .app-main {
@@ -35,7 +36,12 @@
 }
 .sage-app .app-main > .route-home { padding: 0; }
 .sage-app :is(button, input, select, textarea) { font-family: inherit; }
-.sage-app :is(a, button, input, select, textarea):focus-visible {
+.sage-app :is(input, textarea)::placeholder,
+.adventure-dialog :is(input, textarea)::placeholder {
+  color: var(--sage-muted);
+  opacity: 1;
+}
+.sage-app :is(a, button, input, select, textarea, summary, [tabindex="0"]):focus-visible {
   outline: 2px solid var(--sage-primary);
   outline-offset: 2px;
 }
@@ -112,8 +118,8 @@
 .app-navigation .nav-item.active .nav-icon { background: #dcebd8; color: #234e35; }
 .app-navigation .nav-item:not(.active):not(:disabled):hover .nav-icon { background: #e5ece2; }
 .app-nav-future { flex-shrink: 0; margin-top: 3px; padding-top: 12px; border-top: 1px solid #dfe6dc; }
-.app-navigation .app-nav-future .nav-item { opacity: .42; font-size: 11px; }
-.app-nav-future .material-symbol { font-size: 21px; }
+.app-navigation .app-nav-future .nav-item { opacity: 1; color: #637166; font-size: 11px; cursor: not-allowed; }
+.app-nav-future .material-symbol { font-size: 21px; opacity: .5; }
 .app-navigation:has(.auth-avatar[aria-expanded=true]) { z-index: 40; }
 .app-navigation .auth-account {
   position: relative;

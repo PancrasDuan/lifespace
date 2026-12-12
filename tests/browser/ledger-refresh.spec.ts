@@ -1,3 +1,4 @@
+import { expectTextContrast } from './text-contrast'
 import { test, expect, type Page } from './authenticated-test'
 import type { BrowserContext } from '@playwright/test'
 
@@ -121,4 +122,17 @@ test('已有数据的刷新失败后立即恢复可见仍重试，成功的查�
   await visibility(page)
   await expect(page.getByRole('article', { name: '银行卡' })).toBeVisible()
   expect(server.counts).toEqual({ accounts: 3, entries: 2 })
+})
+
+test('流水和转账的金额占位符与表单提示可读', async ({ page, context }) => {
+  await fixture(context)
+  await page.goto('/finance')
+  await expect(page.getByText('暂无流水')).toBeVisible()
+  for (const name of ['新建流水', '账户转账']) {
+    await page.locator('.la-ledger-heading, .la-heading-actions').getByRole('button', { name, exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await expectTextContrast(dialog.locator('.lp-amount-field input'), true)
+    await expectTextContrast(dialog.locator('.lp-amount-field small, .lp-field small, .lp-optional'))
+    await page.keyboard.press('Escape')
+  }
 })

@@ -321,7 +321,7 @@
 .goal-console-row { border-top: 1px solid #dde6dc; padding: 14px 12px; font-size: .88rem; }
 .goal-console-row strong, .goal-console-row [role="cell"] { min-width: 0; overflow-wrap: anywhere; }
 .goal-console-title { display: flex; gap: 5px; align-items: center; }
-.goal-console-title svg { flex: none; color: #738c79; }
+.goal-console-title svg { flex: none; color: var(--sage-muted); }
 .goal-console-progress { min-width: 5rem; display: flex; align-items: center; gap: 6px; }
 .goal-console-progress .adventure-proto-progress { flex: 1; min-width: 2rem; }
 .goal-console-progress > span { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }

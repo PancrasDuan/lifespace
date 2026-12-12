@@ -347,6 +347,7 @@ test('disable is explicitly confirmed; error stays recoverable; history remains'
   await page.setViewportSize({ width: 320, height: 844 })
   await page.getByRole('button', { name: '停用', exact: true }).first().click()
   await page.getByRole('button', { name: '确认停用', exact: true }).scrollIntoViewIfNeeded()
+  expect((await page.getByRole('button', { name: '确认停用', exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await captureTokenViewport(page, tokenScreenshotPath('device-disable.png'))
   expect(calls).toBe(0)
   await page.getByRole('button', { name: '取消', exact: true }).click(); expect(calls).toBe(0)
@@ -372,6 +373,10 @@ test('device code survives refresh, rebind needs checkbox, conflict needs inspec
   await expect(page).toHaveTitle('确认采集设备 · LifeSpace')
   await page.getByRole('button', { name: '核对设备', exact: true }).click()
   await expect(page.getByRole('button', { name: '批准连接' })).toBeDisabled()
+  for (const name of ['核对设备', '批准连接', '拒绝连接']) {
+    const action = page.getByRole('button', { name, exact: true })
+    expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
   await captureTokenPage(page, tokenScreenshotPath('device-confirmation.png'))
   expect(decisions).toBe(0)
   await page.getByRole('checkbox').check()
