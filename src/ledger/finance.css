@@ -129,7 +129,11 @@
 .lp-form-status > span:last-child { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #64825a; }
 .lp-form-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 24px; padding-top: 23px; border-top: 1px solid #e7ecdf; }
 .lp-form-actions > button { min-width: 88px; }
-.lp-form-error { margin: 20px 0 0; padding: 10px 12px; background: #fff3ec; border-radius: 7px; color: #a1513d; font-size: 11px; line-height: 1.7; }
+.lp-form-error {
+  margin: 16px 0 0; padding: 10px 12px;
+  border-radius: var(--sage-field-radius); background: #fff3ec; color: #903e2c;
+  font-size: 13px; line-height: 1.6; overflow-wrap: anywhere;
+}
 .lp-dialog.entry-card .lp-entry-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 20px; padding: 24px 26px; }
 .lp-dialog.entry-card .lp-entry-form > .lp-direction-picker, .lp-dialog.entry-card .lp-entry-form > .lp-amount-field, .lp-dialog.entry-card .lp-entry-form > .lp-time-field, .lp-dialog.entry-card .lp-entry-form > .lp-field:has(textarea), .lp-dialog.entry-card .lp-entry-form > .lp-form-status, .lp-dialog.entry-card .lp-entry-form > .lp-form-error, .lp-dialog.entry-card .lp-entry-form > .lp-form-actions { grid-column: 1 / -1; }
 .lp-dialog.entry-card .lp-entry-form > .lp-field, .lp-dialog.entry-card .lp-entry-form > .lp-form-status, .lp-dialog.entry-card .lp-entry-form > .lp-form-actions { margin-top: 0; }

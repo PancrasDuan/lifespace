@@ -1,12 +1,30 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, ArrowUpRight, Eye, EyeOff, Pencil, Plus, Wallet } from 'lucide-react'
+import {
+  ArrowDownLeft, ArrowRightLeft, ArrowUpRight, Banknote, CreditCard, Eye, EyeOff,
+  Landmark, Pencil, Plus, ReceiptText, Shapes, Ticket, Wallet, type LucideIcon,
+} from 'lucide-react'
 import { useVerifiedIdentity } from '../auth/identity'
 import { accountTypes, balanceRule, type AccountType, type LedgerAccount, ledgerAccountCreateSchema, ledgerAccountUpdateSchema, ledgerLimits } from '../shared/ledger'
 import { readLedgerAccounts } from './api'
 import { LedgerModal } from './LedgerModal'
 import { useAccountSubmission } from './useAccountSubmission'
 import './accounts.css'
+
+const accountIcons = {
+  debit_card: Landmark,
+  credit_card: CreditCard,
+  wallet: Wallet,
+  stored_value: Ticket,
+  consumer_credit: ReceiptText,
+  cash: Banknote,
+  other: Shapes,
+} satisfies Record<AccountType, LucideIcon>
+
+function AccountIcon({ type }: { type: AccountType }) {
+  const Icon = accountIcons[type]
+  return <span className="la-account-icon" aria-hidden="true"><Icon size={21} strokeWidth={1.8} /></span>
+}
 
 const balanceText = (cents: number) => new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100)
 function balanceInput(value: string) {
@@ -74,11 +92,11 @@ export function Accounts({ closeKey, onOpen, onTransfer, balancesHidden, toggleB
     {saved && <p role="status" className="la-feedback">账户已保存</p>}
     {submission.unconfirmed.map(session => <div role="alert" className="lp-unknown" key={session.key}><span>{session.message}</span><button className="lp-secondary" disabled={session.pending} onClick={() => { onOpen(); submission.resume(session.key); void submission.submit(session.key) }}>{session.pending ? '正在重试…' : '重试原账户请求'}</button><button className="lp-secondary" onClick={() => void accounts.refetch()}>查看最新账户</button></div>)}
     {accounts.isPending ? <p role="status" className="la-feedback">正在读取账户…</p> : accounts.isError ? <div role="alert" className="la-feedback">账户读取失败，请重试。<button className="lp-secondary" onClick={() => void accounts.refetch()}>重试读取账户</button></div> : accounts.data.accounts.length ? <><Overview accounts={accounts.data.accounts} hidden={balancesHidden} /><div className="la-account-grid">{accounts.data.accounts.map(account => <article className={`la-account-card ${!balancesHidden && Math.abs(account.balanceCents) >= 10_000_000 ? 'la-wide-balance' : ''}`} key={account.id} aria-label={account.name}>
-      <div className="la-card-heading"><span className="la-account-icon"><Wallet size={18} strokeWidth={1.65} /></span><h3 title={account.name}>{account.name}</h3><button className="la-edit" aria-label={`修改${account.name}`} onClick={() => { onOpen(); submission.open(account) }}><Pencil size={15} /></button></div>
+      <div className="la-card-heading"><AccountIcon type={account.accountType} /><h3 title={account.name}>{account.name}</h3><button className="la-edit" aria-label={`修改${account.name}`} onClick={() => { onOpen(); submission.open(account) }}><Pencil size={15} /></button></div>
       <p className="la-balance-label">{accountTypes[account.accountType]} · {balanceLabel(account, balancesHidden)}</p><p className={`la-balance ${!balancesHidden && account.balanceCents < 0 ? 'negative' : ''}`}>{balancesHidden ? <span className="la-balance-mask" aria-label="余额已隐藏">••••••</span> : <><span>¥</span>{balanceText(creditAccount(account.accountType) ? Math.abs(account.balanceCents) : account.balanceCents)}</>}</p>
       <div className="la-actions">
-        {creditAccount(account.accountType) && <button className="la-transfer" aria-label={`向${account.name}还款`} onClick={() => onTransfer(undefined, account)}>还款</button>}
-        <button className="la-transfer" aria-label={`从${account.name}转账`} onClick={() => onTransfer(account.id)}>转账<ArrowUpRight size={13} /></button>
+        {creditAccount(account.accountType) && <button className="la-transfer la-repay" aria-label={`向${account.name}还款`} onClick={() => onTransfer(undefined, account)}><ArrowDownLeft size={16} aria-hidden="true" />还款</button>}
+        <button className="la-transfer" aria-label={`从${account.name}转账`} onClick={() => onTransfer(account.id)}>转账<ArrowUpRight size={16} aria-hidden="true" /></button>
       </div>
     </article>)}</div></> : <div className="la-empty"><Wallet size={28} strokeWidth={1.5} /><h3>还没有交易账户</h3><p>添加银行卡、零钱或饭卡，并填写当前余额。</p><button className="lp-secondary" onClick={openNew}><Plus size={15} />新增账户</button></div>}
     {submission.form && <LedgerModal title={submission.form.account ? '修改账户' : '新增账户'} close={submission.close}><AccountForm key={submission.form.key} session={submission.form} submit={input => submission.submit(submission.form!.key, input)} cancel={submission.close} balancesHidden={balancesHidden} /></LedgerModal>}

@@ -51,6 +51,7 @@ test.describe('正式财务页账户 → Worker → 隔离数据库', () => {
     await dialog.getByLabel('账户类型').selectOption('debit_card')
     await dialog.getByRole('button', { name: '保存修改' }).click()
     await expect(dialog.getByRole('alert')).toContainText('不能为负')
+    await expect(dialog.getByRole('alert')).toHaveCSS('font-size', '13px')
     await dialog.getByLabel('账户类型').selectOption('credit_card')
     await dialog.getByLabel('当前余额').fill('-120')
     await dialog.getByRole('button', { name: '保存修改' }).click()
@@ -59,6 +60,13 @@ test.describe('正式财务页账户 → Worker → 隔离数据库', () => {
     await expect(totals).toHaveText(['¥500.00', '¥120.00', '¥380.00'])
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     await page.screenshot({ path: `.cache/types-${width}.png` })
+    const credit = page.getByRole('article', { name: '信用' })
+    await expect(credit.locator('.la-account-icon svg')).toHaveClass(/lucide-credit-card/)
+    for (const button of await credit.locator('.la-actions button').all()) {
+      const box = await button.boundingBox()
+      expect(box?.height).toBeGreaterThanOrEqual(44)
+      expect(box?.width).toBeGreaterThanOrEqual(44)
+    }
     const repay = page.getByRole('button', { name: '向信用还款' })
     await repay.click()
     await expect(dialog.getByLabel('转入账户', { exact: true })).toHaveValue(card)
