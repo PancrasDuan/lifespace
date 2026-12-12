@@ -372,6 +372,10 @@ test('device code survives refresh, rebind needs checkbox, conflict needs inspec
   await expect(page).toHaveTitle('确认采集设备 · LifeSpace')
   await page.getByRole('button', { name: '核对设备', exact: true }).click()
   await expect(page.getByRole('button', { name: '批准连接' })).toBeDisabled()
+  for (const name of ['核对设备', '批准连接', '拒绝连接']) {
+    const action = page.getByRole('button', { name, exact: true })
+    expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
   await captureTokenPage(page, tokenScreenshotPath('device-confirmation.png'))
   expect(decisions).toBe(0)
   await page.getByRole('checkbox').check()

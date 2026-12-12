@@ -134,9 +134,8 @@
 .sage-app.sage-finance .lp-page-header h1 { font-size: 36px; font-weight: 470; letter-spacing: -.025em; }
 .sage-app.sage-finance .lp-page-header h1 > span { font-size: 12px; border: 0; border-radius: var(--sage-pill); color: var(--sage-muted); background: #e2ecdf; padding: 5px 10px; }
 .sage-app.sage-finance :is(.lp-primary,.lp-secondary) { min-height: 44px; padding: 10px 18px; border: 0; border-radius: var(--sage-pill); font-size: 13px; font-weight: 520; }
-.sage-app.sage-finance .lp-primary { background: var(--sage-primary); color: white; }
 .sage-app.sage-finance .lp-secondary { background: #e2ecdf; color: var(--sage-action); }
-.sage-app.sage-finance .lp-secondary:hover { background: #d5e6d1; }
+.sage-app.sage-finance .lp-secondary:hover:enabled { background: #d5e6d1; }
 .sage-app.sage-finance .la-accounts { margin-bottom: 20px; }
 .sage-app.sage-finance .la-section-heading { margin-bottom: 13px; }
 .sage-app.sage-finance .la-section-heading h2,.sage-app.sage-finance .la-ledger-heading h2 { font-size: 19px; font-weight: 520; color: #26382c; }
@@ -204,6 +203,10 @@
 .sage-app.sage-token .plot .axis-label { font: 12px 'Google Sans Flex', sans-serif; fill: var(--sage-muted); }
 .sage-app.sage-token .plot .chart-grid { stroke: #e0e9de; }
 .sage-app.sage-token .button,.sage-app.sage-token .model-row-action button { border: 0; background: #e2ecdf; border-radius: var(--sage-pill); min-height: 40px; color: var(--sage-action); padding: 9px 15px; font-size: 13px; }
+.sage-app.sage-token .registration-panel .button { min-height: 44px; }
+.sage-app.sage-token .registration-panel form .button { background: var(--sage-primary); color: white; }
+.sage-app.sage-token .button:hover:enabled { filter: brightness(.94); }
+.sage-app.sage-token .button:active:enabled { filter: brightness(.87); }
 .sage-app.sage-token .model-row { border-radius: 13px; }
 .sage-app.sage-token .model-row:hover { background: #f0f4ec; }
 .sage-app.sage-token .device-row,.sage-app.sage-token .model-row { color: #26382c; }

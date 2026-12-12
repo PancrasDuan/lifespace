@@ -27,9 +27,9 @@
 .lp-page-header h1 > span { padding: 3px 7px; border: 1px solid #d7e1d1; border-radius: 5px; color: var(--sage-muted); font-size: 10px; font-weight: 400; letter-spacing: 0; }
 .lp-page-header p { margin: 10px 0 0; color: var(--quiet); font-size: 13px; }
 .lp-primary, .lp-secondary { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 15px; border-radius: 8px; font-size: 13px; font-weight: 500; white-space: nowrap; }
-.lp-primary { border: 1px solid #365d45; background: #365d45; color: #fff; }
-.lp-primary:hover { background: #294c36; border-color: #294c36; }
-.lp-primary:active { background: #203e2b; }
+.lp-primary { border: 1px solid var(--sage-primary); background: var(--sage-primary); color: #fff; }
+.lp-primary:hover:enabled { background: #294c36; border-color: #294c36; }
+.lp-primary:active:enabled { background: #203e2b; }
 .lp-secondary { border: 1px solid #d8e0d2; background: #fff; color: #3d5845; }
 .lp-secondary:hover { background: #f0f5eb; border-color: #b7c9ae; }
 .lp-table-surface { background: #fff; border: 1px solid #e0e7db; border-radius: 14px; overflow: clip; }
@@ -254,7 +254,7 @@
 @media(max-width:380px) { .lp-related-entry { flex-wrap:wrap; } }
 .lp-detail-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 22px; }
 .lp-detail-actions .lp-form-actions { border: 0; padding: 0; margin: 0; }
-.lp-delete-button, .lp-danger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 9px 13px; border: 1px solid #cba99b; border-radius: 8px; background: #fff; color: #855043; font-size: 12px; }
+.lp-delete-button, .lp-danger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 9px 13px; border: 1px solid #cba99b; border-radius: 8px; background: #fff; color: #855043; font-size: 12px; }
 .lp-delete-button:hover { background: #faf0ea; }
 .lp-danger { background: #974f40; color: #fff; border-color: #974f40; }
 .lp-danger:hover { background: #7c3f33; }
