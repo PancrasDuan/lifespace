@@ -171,6 +171,8 @@ try {
     await sql(await readFile(join(root, 'db/ledger/migrations/20261202000200_ledger_action_boundary.sql'), 'utf8'))
     await verifyLedgerActionBoundary(client, history)
     await verifyLedgerAccountTypes(client, history, await readFile(join(root, 'db/ledger/migrations/20261212000100_ledger_account_types.sql'), 'utf8'))
+    await sql(await readFile(join(root, 'db/ledger/migrations/20261212000200_ledger_projects.sql'), 'utf8'))
+    await sql(await readFile(join(root, 'tests/database/ledger-projects.sql'), 'utf8'))
   }
   if (ledgerOnly) {
     // Re-run the forward migration after adding unrelated CHECKs that mention an

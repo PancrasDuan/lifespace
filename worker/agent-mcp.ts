@@ -1,6 +1,6 @@
 import { readBoundedBody } from './read-body'
 import { ledgerCategories, ledgerLimits } from '../src/shared/ledger'
-import { apiErrorBody } from './upstream'
+import { ApiError, apiErrorBody } from './upstream'
 import { z } from 'zod'
 import { adventureToolDescriptions, isAdventureTool, type AdventureToolName } from './adventure/mcp'
 
@@ -27,6 +27,7 @@ const ledgerTools = [
     inputSchema: {
       type: 'object', additionalProperties: false,
       properties: {
+        project: { type: 'string', description: '按本人项目名称精确筛选，返回筛选范围的净支出 netCents。' },
         page: { type: 'integer', minimum: 1, maximum: 1_000_000, description: '页码，默认 1。' },
         startDate: { type: 'string', format: 'date', description: '开始日期（含），YYYY-MM-DD，北京时间；必须与 endDate 同时提供。' },
         endDate: { type: 'string', format: 'date', description: '结束日期（含），YYYY-MM-DD，北京时间；必须与 startDate 同时提供。' },
@@ -138,7 +139,10 @@ export async function handleAgentMcp(request: Request, operations: {
       else if (message.params?.name === 'create_ledger_refund') {
         const { id, ...input } = args as Record<string, unknown>
         data = await operations.refundEntry(id, input)
-      } else data = await operations.createEntry(args)
+      } else {
+        if (Object.hasOwn(args, 'project')) throw new ApiError('INVALID_ENTRY', '此工具不支持指定项目', 400)
+        data = await operations.createEntry(args)
+      }
       return Response.json({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data } })
     } catch (error) {
       const data = apiErrorBody(error)

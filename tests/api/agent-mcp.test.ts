@@ -511,3 +511,85 @@ test('unmapped Access identity cannot call a tool or the REST counterpart', asyn
   expect((await fixture.mcp(undefined)).status).toBe(401)
   expect((await fixture.request('/api/ledger/entries/' + refund.id + '/refunds', { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': accessToken }, body: JSON.stringify(refund) })).status).toBe(403)
 })
+
+test('普通流水项目按码点校验并规范化，MCP 不开放项目写入', async () => {
+  const input = { requestId: crypto.randomUUID(), accountId, occurredAt: entry.occurredAt, amountCents: -100, direction: 'expense', categoryCode: 'dining', note: '' }
+  const name = '🌸'.repeat(50)
+  const commits: unknown[] = []
+  upstream((url, init) => {
+    if (!url.endsWith('/rpc/ledger_create')) return
+    const body = JSON.parse(String(init?.body))
+    if (body.p_version === null) return Response.json(createFacts)
+    commits.push(body.p_input)
+    return Response.json({ entryId, version: 5, deleted: false })
+  })
+  const blank = { ...input, requestId: crypto.randomUUID() }
+  expect((await restRequest('/api/ledger/entries', { ...input, project: ' ' + name + ' ' })).status).toBe(200)
+  expect((await restRequest('/api/ledger/entries', { ...blank, project: '  ' })).status).toBe(200)
+  expect((await restRequest('/api/ledger/entries', { ...input, project: name + '超' })).status).toBe(400)
+  expect((await restRequest('/api/ledger/entries', { ...input, project: '春\n游' })).status).toBe(400)
+  const denied = await fixture.mcp(accessToken, 'create_ledger_entry', { ...input, project: '旅行' })
+  expect(await denied.json()).toMatchObject({ result: { isError: true, structuredContent: { error: { code: 'INVALID_ENTRY' } } } })
+  expect(commits).toStrictEqual([{ ...input, project: name }, blank])
+})
+
+test('本人项目建议与项目筛选使用独立 RPC，保留账户、日期、版本和跨页净支出', async () => {
+  const projects = { projects: ['旅行'], version: 4 }
+  const result = { ...page, items: [{ ...entry, project: '旅行' }], page: 2, total: 31, netCents: -1200 }
+  const calls: unknown[] = []
+  upstream((url, init) => {
+    calls.push([url.split('/').pop(), JSON.parse(String(init?.body))])
+    return Response.json(url.endsWith('/ledger_projects') ? projects : result)
+  })
+  expect(await (await restRequest('/api/ledger/projects')).json()).toEqual(projects)
+  const path = '/api/ledger/entries?project=旅行'
+  expect(await (await restRequest(path + '&page=2&version=4&startDate=2026-01-01&endDate=2026-01-31&accountId=' + accountId)).json()).toEqual(result)
+  expect((await restRequest(path)).status).toBe(200)
+  expect((await restRequest(path + '&project=其他')).status).toBe(400)
+  expect((await restRequest('/api/ledger/projects?owner=other')).status).toBe(400)
+  expect(calls).toEqual([
+    ['ledger_projects', { p_owner: owner }],
+    ['ledger_list_by_project', { p_owner: owner, p_project: '旅行', p_account_id: accountId, p_page: 2, p_version: 4, p_start_date: '2026-01-01', p_end_date: '2026-01-31' }],
+    ['ledger_list_by_project', { p_owner: owner, p_project: '旅行', p_account_id: null, p_page: 1, p_version: null, p_start_date: null, p_end_date: null }],
+  ])
+})
+
+function patchProject(body: unknown) {
+  return fixture.request('/api/ledger/entries/' + entryId + '/project', { method: 'PATCH', headers: fixture.headers(), body: JSON.stringify(body) })
+}
+
+test.each([[' 旅行 ', '旅行'], ['  ', null]])('修改项目 %s 仅提交本人流水和指定版本', async (project, normalized) => {
+  const calls: unknown[] = []
+  const receipt = { entryId, version: 5, deleted: false }
+  upstream((url, init) => {
+    if (!url.endsWith('/rpc/ledger_set_project')) return
+    const body = JSON.parse(String(init?.body))
+    calls.push(body)
+    return Response.json(body.p_version === null ? { version: 4, entry: { parentEntryId: null, transferId: null } } : receipt)
+  })
+  expect(await (await patchProject({ project, version: 4 })).json()).toEqual(receipt)
+  expect(calls).toEqual([null, 4].map(p_version => ({ p_owner: owner, p_id: entryId, p_project: normalized, p_version })))
+})
+
+test('项目修改拒绝非法输入、非普通流水和旧版本，提交冲突不自动重放', async () => {
+  const versions: unknown[] = []
+  let transferId: string | null = crypto.randomUUID()
+  upstream((url, init) => {
+    if (!url.endsWith('/rpc/ledger_set_project')) return
+    const { p_version } = JSON.parse(String(init?.body))
+    versions.push(p_version)
+    return p_version === null ? Response.json({ version: 4, entry: { parentEntryId: null, transferId } }) : Response.json({ code: 'P0001', message: 'LEDGER_VERSION_CHANGED' }, { status: 400 })
+  })
+  for (const body of [{ version: 4 }, { project: '' }, { project: null, version: 4 }, { project: '长'.repeat(51), version: 4 }, { project: '春\r游', version: 4 }, { project: '', version: 4, amountCents: 1 }]) {
+    expect((await patchProject(body)).status).toBe(400)
+  }
+  expect(versions).toEqual([])
+  expect((await patchProject({ project: '', version: 4 })).status).toBe(404)
+  transferId = null
+  for (const version of [3, 4]) {
+    const response = await patchProject({ project: '', version })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({ error: { code: 'LIST_CHANGED' } })
+  }
+  expect(versions).toEqual([null, null, null, 4])
+})

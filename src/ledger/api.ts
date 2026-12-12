@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { authorizedFetch, authorizedMutation } from '../auth/request'
-import { ledgerAccountsSchema, ledgerAccountReceiptSchema, ledgerDeletePreviewSchema, ledgerDetailSchema, ledgerPageSchema, ledgerReceiptSchema, ledgerTransferReceiptSchema, type LedgerTransfer, type LedgerAccountCreate, type LedgerAccountUpdate, type LedgerCreate, type LedgerRefund } from '../shared/ledger'
+import { ledgerAccountsSchema, ledgerAccountReceiptSchema, ledgerDeletePreviewSchema, ledgerDetailSchema, ledgerPageSchema, ledgerProjectsSchema, ledgerReceiptSchema, ledgerTransferReceiptSchema, type LedgerTransfer, type LedgerAccountCreate, type LedgerAccountUpdate, type LedgerCreate, type LedgerRefund } from '../shared/ledger'
 import type { DateRange } from './dates'
 const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) })
 export class LedgerError extends Error {
@@ -16,13 +16,28 @@ async function parse<T>(response: Response, schema: z.ZodType<T>, writing = fals
   if (!parsed || !parsed.success) throw new LedgerError(writing ? 'SAVE_UNKNOWN' : 'LEDGER_UNAVAILABLE', writing ? '保存结果未确认' : '暂时无法读取账单')
   return parsed.data
 }
-export const readLedger = async (owner: string, page: number, signal: AbortSignal, range: DateRange | null = null, version?: number, accountId?: string) => {
+export const readLedger = async (owner: string, page: number, signal: AbortSignal, range: DateRange | null = null, version?: number, accountId?: string, project?: string) => {
   const query = new URLSearchParams({ page: String(page) })
   if (range) { query.set('startDate', range.start); query.set('endDate', range.end) }
   if (version !== undefined) query.set('version', String(version))
   if (accountId) query.set('accountId', accountId)
+  if (project) query.set('project', project)
   return parse(await authorizedFetch(`/api/ledger/entries?${query}`, signal, owner), ledgerPageSchema)
 }
+export const readLedgerProjects = async (owner: string, signal: AbortSignal) =>
+  parse(await authorizedFetch('/api/ledger/projects', signal, owner), ledgerProjectsSchema)
+
+export async function saveLedgerProject(owner: string, id: string, project: string, version: number, signal: AbortSignal) {
+  try {
+    const response = await authorizedMutation(`/api/ledger/entries/${id}/project`, JSON.stringify({ project, version }), signal, owner, 'PATCH')
+    const receipt = await parse(response, ledgerReceiptSchema, true)
+    if (receipt.entryId === id && !receipt.deleted) return receipt
+  } catch (error) {
+    if (error instanceof LedgerError && error.code !== 'SAVE_UNKNOWN') throw error
+  }
+  throw new LedgerError('SAVE_UNKNOWN', '项目保存结果未确认，请刷新核对。')
+}
+
 export const readLedgerDetail = async (owner: string, id: string, signal: AbortSignal, refundPage = 1, version?: number) => {
   const query = new URLSearchParams({ refundPage: String(refundPage) })
   if (version !== undefined) query.set('version', String(version))

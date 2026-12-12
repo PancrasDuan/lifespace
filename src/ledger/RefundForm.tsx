@@ -28,6 +28,7 @@ export function RefundForm({ parent, remainingCents, submission, cancel }: { par
     <label className="lp-field">交易账户<input readOnly value={parent.accountName} /></label>
     <label className="lp-field">交易分类<input readOnly value={categoryLabel(parent.categoryCode)} /></label>
     <div className="lp-form-status"><span>交易状态</span><span><Check size={12} />已完成</span></div>
+    {parent.project && <label className="lp-field lp-project-field">所属项目<span className="lp-optional">跟随父流水</span><input readOnly value={parent.project} /></label>}
     <label className="lp-field">交易备注<span className="lp-optional">选填</span><textarea disabled={disabled} aria-label="交易备注" rows={3} placeholder="添加备注" value={note} onChange={event => setNote(event.target.value)} /></label>
     {message && <p className="lp-form-error" role="alert">{message}</p>}
     <div className="lp-form-actions"><button type="button" className="lp-secondary" onClick={cancel}>取消</button><button className="lp-primary" type="submit" disabled={pending}>{pending ? '正在保存…' : frozen ? '重试原请求' : '保存退款'}</button></div>
