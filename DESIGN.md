@@ -37,7 +37,7 @@ components:
 
 ## Overview
 
-Material Sage Calm 是两位使用者的日常工作台。导航、页面层级和可操作状态保持稳定，各页面按任务安排信息密度。正式实现和验收依据见 [落地方案](docs/design/material-sage-calm-rollout.md)。
+Material Sage Calm 是两位使用者的日常工作台。导航、页面层级和可操作状态保持稳定，各页面按任务安排信息密度。五页正式实现以本规范和对应业务文档为准。[设计落地 PR #280](https://github.com/PancrasDuan/lifespace/pull/280) 记录了首次交付。
 
 ## Colors
 
