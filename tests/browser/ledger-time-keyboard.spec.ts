@@ -15,7 +15,7 @@ for (const [segment, digits, expected] of [
   await page.clock.setFixedTime(new Date('2026-11-08T12:00:00Z'))
   const date = '2025-01-02T03:04:05.000Z'
   await context.route('**/api/ledger/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/accounts')
-    ? { version: 0, accounts: ['银行卡', '零钱'].map((name, index) => ({ id: `00000000-0000-4000-8000-00000000000${index + 4}`, name, balanceCents: 10000, createdAt: date, updatedAt: date })) }
+    ? { version: 0, accounts: ['银行卡', '零钱'].map((name, index) => ({ id: `00000000-0000-4000-8000-00000000000${index + 4}`, name, accountType: 'other', balanceCents: 10000, createdAt: date, updatedAt: date })) }
     : { items: [], total: 0, page: 1, pageSize: 30, version: 0 } }))
   await page.goto('/finance')
   await page.getByRole('button', { name: '账户转账', exact: true }).click()
@@ -44,7 +44,7 @@ for (const kind of ['新建流水', '登记退款'] as const) test(`${kind}的�
       writes.push(request.postDataJSON())
       return route.fulfill({ json: { entryId: parent.id, version: 1, deleted: false } })
     }
-    if (path.endsWith('/accounts')) return route.fulfill({ json: { version: 0, accounts: [{ id: accountId, name: '银行卡', balanceCents: 10000, createdAt: date, updatedAt: date }] } })
+    if (path.endsWith('/accounts')) return route.fulfill({ json: { version: 0, accounts: [{ id: accountId, name: '银行卡', accountType: 'other', balanceCents: 10000, createdAt: date, updatedAt: date }] } })
     if (path.endsWith(parent.id)) return route.fulfill({ json: { entry: parent, parentEntry: null, transferEntry: null, refunds: [], refundCount: 0, refundedCents: 0, refundPage: 1, refundPageSize: 30, version: 0 } })
     return route.fulfill({ json: { items: [parent], total: 1, page: 1, pageSize: 30, version: 0 } })
   })

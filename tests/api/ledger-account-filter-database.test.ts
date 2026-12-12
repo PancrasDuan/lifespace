@@ -8,7 +8,7 @@ describe.skipIf(!ledgerRpc)('账户筛选：Worker 与隔离数据库', () => {
   afterEach(() => restore())
   it('按账户和日期在分页前筛选，保留退款及对应转账侧，并隔离所有者', async () => {
     const owner = crypto.randomUUID(), other = crypto.randomUUID()
-    const account = async (who: string, name: string) => ledgerAccountReceiptSchema.parse(await (await ledgerRequest(who, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, balanceCents: 0 })).json()).accountId
+    const account = async (who: string, name: string) => ledgerAccountReceiptSchema.parse(await (await ledgerRequest(who, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, accountType: 'other', balanceCents: 0 })).json()).accountId
     const a = await account(owner, '银行卡'), b = await account(owner, '饭卡'), foreign = await account(other, '其他')
     const parent = ledgerReceiptSchema.parse(await (await ledgerRequest(owner, '/api/ledger/entries', await ordinaryEntry(owner, { accountId: a, amountCents: -10000 }))).json())
     const refund = ledgerReceiptSchema.parse(await (await ledgerRequest(owner, `/api/ledger/entries/${parent.entryId}/refunds`, { requestId: crypto.randomUUID(), amountCents: 1000, occurredAt: '2026-01-02T03:04:05Z', note: '' })).json())

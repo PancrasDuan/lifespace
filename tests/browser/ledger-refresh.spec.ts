@@ -20,7 +20,7 @@ async function fixture(context: BrowserContext) {
     if (hold) await new Promise<void>(resolve => releases.push(resolve))
     if (failAccounts && kind === 'accounts') return route.fulfill({ status: 503, json: { error: { code: 'LEDGER_UNAVAILABLE', message: '读取失败' } } }).catch(() => { aborted.push(kind) })
     await route.fulfill({ json: kind === 'accounts'
-      ? { version: revision, accounts: [{ id: accountId, name: revision ? '银行卡更新' : '银行卡', balanceCents: 100, createdAt: date, updatedAt: date }] }
+      ? { version: revision, accounts: [{ id: accountId, name: revision ? '银行卡更新' : '银行卡', accountType: 'other', balanceCents: 100, createdAt: date, updatedAt: date }] }
       : { items: [], total: revision, page: 1, pageSize: 30, version: revision } }).catch(() => { aborted.push(kind) })
   })
   return { counts, aborted, hold(value: boolean) { hold = value }, fail(value: boolean) { failAccounts = value }, update() { revision = 1 }, release() { hold = false; releases.splice(0).forEach(resolve => resolve()) } }

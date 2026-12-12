@@ -27,15 +27,26 @@ const amountCents = z.number().int().min(-ledgerLimits.amountCents).max(ledgerLi
 const utcTime = z.iso.datetime().refine(value => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.000)?Z$/.test(value) && !value.startsWith('0000-') && Date.parse(value) % 1000 === 0, '交易时间须精确到秒。')
 const revision = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const balanceCents = z.number().int().min(-ledgerLimits.amountCents).max(ledgerLimits.amountCents)
+export const accountTypes = {
+  debit_card: '储蓄卡', credit_card: '信用卡', wallet: '电子钱包', stored_value: '储值卡',
+  consumer_credit: '消费信贷', cash: '现金', other: '其他',
+} as const
+export type AccountType = keyof typeof accountTypes
+export const accountTypeSchema = z.enum(Object.keys(accountTypes) as AccountType[], { error: '请选择账户类型。' })
+export function balanceRule(type: AccountType) {
+  if (type === 'consumer_credit') return 'nonpositive'
+  if (type === 'credit_card' || type === 'other') return 'signed'
+  return 'nonnegative'
+}
 const withExpectedBalance = (value: { balanceCents?: number; expectedBalanceCents?: number }) =>
   (value.balanceCents !== undefined) === (value.expectedBalanceCents !== undefined)
-export const ledgerAccountCreateInputSchema = z.strictObject({ requestId: z.uuid(), name: storedAccountName, balanceCents: ledgerStoredBalanceSchema })
-export const ledgerAccountUpdateInputSchema = z.strictObject({ requestId: z.uuid(), name: storedAccountName.optional(), balanceCents: ledgerStoredBalanceSchema.optional(), expectedBalanceCents: ledgerStoredBalanceSchema.optional() })
+export const ledgerAccountCreateInputSchema = z.strictObject({ requestId: z.uuid(), name: storedAccountName, accountType: accountTypeSchema.optional(), balanceCents: ledgerStoredBalanceSchema })
+export const ledgerAccountUpdateInputSchema = z.strictObject({ requestId: z.uuid(), name: storedAccountName.optional(), accountType: accountTypeSchema.optional(), balanceCents: ledgerStoredBalanceSchema.optional(), expectedBalanceCents: ledgerStoredBalanceSchema.optional() })
   .refine(withExpectedBalance, '修正余额时请提供原余额。')
-export const ledgerAccountCreateSchema = z.strictObject({ requestId: z.uuid(), name: accountName, balanceCents })
-export const ledgerAccountUpdateSchema = z.strictObject({ requestId: z.uuid(), name: accountName.optional(), balanceCents: balanceCents.optional(), expectedBalanceCents: ledgerStoredBalanceSchema.optional() })
+export const ledgerAccountCreateSchema = z.strictObject({ requestId: z.uuid(), name: accountName, accountType: accountTypeSchema, balanceCents })
+export const ledgerAccountUpdateSchema = z.strictObject({ requestId: z.uuid(), name: accountName.optional(), accountType: accountTypeSchema.optional(), balanceCents: balanceCents.optional(), expectedBalanceCents: ledgerStoredBalanceSchema.optional() })
   .refine(withExpectedBalance, '修正余额时请提供原余额。')
-export const ledgerAccountSchema = z.strictObject({ id: z.uuid(), name: storedAccountName, balanceCents: ledgerStoredBalanceSchema, createdAt: z.iso.datetime(), updatedAt: z.iso.datetime() })
+export const ledgerAccountSchema = z.strictObject({ id: z.uuid(), name: storedAccountName, accountType: accountTypeSchema, balanceCents: ledgerStoredBalanceSchema, createdAt: z.iso.datetime(), updatedAt: z.iso.datetime() })
 export const ledgerAccountsSchema = z.strictObject({ accounts: z.array(ledgerAccountSchema), version: revision })
 export const ledgerAccountReceiptSchema = z.strictObject({ accountId: z.uuid(), version: revision })
 const transactionFields = { direction: ledgerDirectionSchema, amountCents: storedAmount, occurredAt: utcTime, accountId: z.uuid({ error: '请选择交易账户。' }) }
@@ -49,7 +60,7 @@ export const ledgerCreateSchema = z.strictObject({ requestId: z.uuid(), ...trans
 })
 export const ledgerRefundInputSchema = z.strictObject({ requestId: z.uuid(), amountCents: storedAmount.refine(value => value > 0, '退款金额必须为正数。'), occurredAt: utcTime, note: storedNote })
 export const ledgerRefundSchema = z.strictObject({ requestId: z.uuid(), amountCents: amountCents.refine(value => value > 0, '退款金额必须为正数。'), occurredAt: utcTime, note })
-const transferFields = { requestId: z.uuid(), fromAccountId: z.uuid({ error: '请选择转出账户。' }), toAccountId: z.uuid({ error: '请选择转入账户。' }), occurredAt: utcTime }
+const transferFields = { confirmedBalanceCents: ledgerStoredBalanceSchema.optional(), requestId: z.uuid(), fromAccountId: z.uuid({ error: '请选择转出账户。' }), toAccountId: z.uuid({ error: '请选择转入账户。' }), occurredAt: utcTime }
 const distinctAccounts = (value: { fromAccountId: string; toAccountId: string }) => value.fromAccountId.toLowerCase() !== value.toAccountId.toLowerCase()
 export const ledgerTransferInputSchema = z.strictObject({ ...transferFields, amountCents: storedAmount.refine(value => value > 0, '转账金额必须为正数。'), note: storedNote.default('') })
   .refine(distinctAccounts, '转出与转入账户不能相同。')
@@ -98,6 +109,9 @@ export const ledgerErrors = {
   ACCOUNT_NAME_TAKEN: [409, '已有同名账户，请使用其他名称'],
   ACCOUNT_NOT_FOUND: [404, '交易账户不存在或不属于本人'],
   BALANCE_CHANGED: [409, '余额已变化，请核对最新余额后再次保存'],
+  NEGATIVE_BALANCE: [409, '该账户余额不能为负，请核对余额和交易金额'],
+  POSITIVE_BALANCE: [409, '消费信贷余额不能为正，请核对待还金额'],
+  OVERPAYMENT: [409, '转入后将产生溢缴款，请核对最新余额并确认超额还款'],
   BALANCE_LIMIT: [409, '操作后的账户余额超出允许范围，未保存本次变更'],
   INVALID_ENTRY: [400, '流水输入无效，请检查金额、账户、分类与交易时间'],
   INVALID_QUERY: [400, '日期或分页参数无效'],

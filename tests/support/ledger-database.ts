@@ -37,7 +37,7 @@ export function ledgerTestAccount(owner: string, name = '招商储蓄卡') {
   let account = testAccounts.get(key)
   if (!account) {
     account = (async () => {
-      const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, balanceCents: 0 })
+      const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, accountType: 'other', balanceCents: 0 })
       if (response.status !== 200) throw new Error('隔离账户 fixture 创建失败')
       return ledgerAccountReceiptSchema.parse(await response.json()).accountId
     })()

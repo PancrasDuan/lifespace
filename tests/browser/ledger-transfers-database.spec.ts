@@ -5,7 +5,7 @@ import { installLedgerDatabase, ledgerRequest, ledgerRpc } from '../support/ledg
 let restore: () => void
 let owner: string
 const account = async (name: string, balanceCents = 0) => {
-  const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, balanceCents })
+  const response = await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, accountType: 'other', balanceCents })
   expect(response.status).toBe(200)
   return ledgerAccountReceiptSchema.parse(await response.json()).accountId
 }

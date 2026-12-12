@@ -20,7 +20,7 @@ test.describe('账户筛选页面与真实数据库', () => {
   })
   test.afterEach(() => restore?.())
   test('切换账户重置分页，版本冲突保留筛选，改名后仍按身份筛选', async ({ page }) => {
-    const account = async (name: string) => ledgerAccountReceiptSchema.parse(await (await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, balanceCents: 0 })).json()).accountId
+    const account = async (name: string) => ledgerAccountReceiptSchema.parse(await (await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, accountType: 'other', balanceCents: 0 })).json()).accountId
     const a = await account('银行卡'), b = await account('饭卡')
     for (let i = 0; i < 31; i++) await ledgerRequest(owner, '/api/ledger/entries', await ordinaryEntry(owner, { accountId: a, note: `银行卡${i}` }))
     await ledgerRequest(owner, '/api/ledger/entries', await ordinaryEntry(owner, { accountId: b, note: '饭卡流水' }))
@@ -47,7 +47,7 @@ test.describe('账户筛选页面与真实数据库', () => {
     await expect(region.locator('.lp-pagination')).toContainText('1–30 / 31')
   })
   for (const width of [1440, 390]) test(`${width}px 账户、日期、空结果和恢复全部`, async ({ page }) => {
-    const account = async (name: string) => ledgerAccountReceiptSchema.parse(await (await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, balanceCents: 0 })).json()).accountId
+    const account = async (name: string) => ledgerAccountReceiptSchema.parse(await (await ledgerRequest(owner, '/api/ledger/accounts', { requestId: crypto.randomUUID(), name, accountType: 'other', balanceCents: 0 })).json()).accountId
     const a = await account('银行卡'), b = await account('饭卡'), empty = await account('空账户')
     await ledgerRequest(owner, '/api/ledger/entries', await ordinaryEntry(owner, { accountId: a, note: '银行卡流水' }))
     await ledgerRequest(owner, '/api/ledger/entries', await ordinaryEntry(owner, { accountId: b, note: '饭卡流水' }))
