@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { startTokenRegistration, claimTokenRegistration, inspectTokenRegistration, decideTokenRegistration, disableTokenDevice, queryTokenDashboard, queryTokenDevices, summarizeTokenDashboard } from './token-usage'
-import { listLedger, detailLedger, createLedger, createLedgerEntry, createLedgerRefund, createLedgerTransfer, refundLedger, previewLedgerDelete, deleteLedger, listLedgerAccounts, readLedgerAccounts, readLedgerList, readLedgerDetail, createLedgerAccount, updateLedgerAccount } from './ledger'
+import { listLedgerProjects, setLedgerProject, listLedger, detailLedger, createLedger, createLedgerEntry, createLedgerRefund, createLedgerTransfer, refundLedger, previewLedgerDelete, deleteLedger, listLedgerAccounts, readLedgerAccounts, readLedgerList, readLedgerDetail, createLedgerAccount, updateLedgerAccount } from './ledger'
 import { readRecurringList, readRecurringParent, readRecurringChildren, readRecurringChild, readDateTaskList, readTaskList, readRewardSource, readGrowth, readTaskHistory, readMigrationOptions, readPlanning, previewPlanning, writePlanningAction, lookupPlanningReceipt, oldClientUnavailable } from './adventure/planning'
 import { adventureActions } from '../src/shared/adventure-actions'
 import { adventureClientVersion, adventureClientVersionHeader, planningCompatibility } from '../src/shared/adventure-client-version'
@@ -80,6 +80,8 @@ app.get('/api/token/devices', queryTokenDevices)
 app.get('/api/token/usage', queryTokenDashboard)
 app.get('/api/token/summary', summarizeTokenDashboard)
 app.get('/api/horoscope', async c => c.json(await readHoroscope(c.env, new URL(c.req.url).searchParams)))
+app.get('/api/ledger/projects', listLedgerProjects)
+app.patch('/api/ledger/entries/:id/project', setLedgerProject)
 app.get('/api/ledger/entries', listLedger)
 app.get('/api/ledger/accounts', listLedgerAccounts)
 app.post('/api/ledger/accounts', createLedgerAccount)

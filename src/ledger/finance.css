@@ -48,6 +48,14 @@
 .lp-account-filter { display: flex; align-items: center; gap: 7px; color: #4b6150; font-size: 12px; white-space: nowrap; }
 .lp-account-filter select { max-width: min(180px, 35vw); min-height: 34px; padding: 5px 8px; border: 1px solid #d8e0d2; border-radius: 6px; background: #fff; color: #365d45; font: inherit; }
 .lp-table-wrap { width: 100%; }
+.lp-list-heading { flex-wrap: wrap; }
+.lp-list-heading .lp-project-net { margin-right: auto; font-variant-numeric: tabular-nums; color: var(--sage-action); }
+.lp-table td:nth-child(2) .lp-row-note.lp-row-project { color: var(--sage-action); font-size: 12px; }
+.lp-project-field { grid-column: 1 / -1; min-width: 0; }
+.lp-project-editor { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; padding-top: 14px; border-top: 1px solid var(--sage-outline); }
+.lp-project-editor .lp-project-field { grid-column: auto; margin-top: 0; }
+.lp-project-editor .lp-secondary { min-height: 44px; }
+.lp-project-editor .lp-form-error { grid-column: 1 / -1; }
 .lp-table { width: 100%; border-collapse: collapse; text-align: left; table-layout: auto; }
 .lp-table th { padding: 13px 12px; background: #f8faf5; border-top: 1px solid #edf1e8; border-bottom: 1px solid #e9eee4; color: #72806d; font-size: 10px; font-weight: 400; white-space: nowrap; }
 .lp-table td { padding: 17px 12px; border-bottom: 1px solid #edf1e8; font-size: 12px; vertical-align: middle; }
@@ -176,8 +184,11 @@
 .lp-filter-buttons > button { min-height: 32px; padding: 7px 8px; gap: 4px; font-size: 10px; }
 .lp-filter-buttons > button svg { width: 11px; height: 11px; }
 .lp-list-heading { min-height: 45px; padding: 12px 15px; }
-.lp-list-heading { flex-wrap: wrap; }
-.lp-list-controls { flex-wrap: wrap; }
+.lp-list-controls { width: 100%; gap: 8px; }
+.lp-list-controls .lp-account-filter { flex: 1; min-width: 0; }
+.lp-list-controls .lp-account-filter select { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.lp-list-heading .lp-project-net { margin-right: 0; }
+.sage-app.sage-finance .lp-dialog .lp-project-field > input { font-size: 16px; }
 .lp-refresh { white-space: nowrap; }
 .lp-list-heading > span { font-size: 11px; }
 .lp-list-heading > small { font-size: 8px; gap: 4px; }
@@ -213,6 +224,8 @@
 .lp-dialog.entry-card .lp-entry-form > .lp-field { grid-column: 1 / -1; }
 }
 @media (max-width: 380px) {
+.lp-project-editor { grid-template-columns: minmax(0, 1fr); }
+.lp-project-editor > button { justify-self: end; }
 .lp-app main { padding-left: 11px; padding-right: 11px; }
 .lp-page-header h1 { font-size: 21px; }
 .lp-page-header h1 > span { display: none; }

@@ -18,6 +18,7 @@ async function responses(context: BrowserContext) {
   await context.route('**/api/ledger/**', async route => {
     const req = route.request(), path = new URL(req.url()).pathname
     if (req.method() === 'GET') {
+      if (path.endsWith('/projects')) return route.fulfill({ json: { version: 0, projects: [] } })
       if (failReads) return route.fulfill({ status: 503, json: { error: { code: 'LEDGER_UNAVAILABLE', message: '读取失败' } } })
       if (path.endsWith('/accounts')) return route.fulfill({ json: { version: 0, accounts: [{ id: parent.accountId, name: '零钱', accountType: 'other', balanceCents: 0, createdAt: parent.createdAt, updatedAt: parent.createdAt }] } })
       return route.fulfill({ json: path.endsWith(parent.id)

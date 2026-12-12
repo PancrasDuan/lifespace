@@ -7,17 +7,20 @@ export const ledgerCategories = {
   ],
   income: [['salary', '工资'], ['part_time', '兼职'], ['investment', '投资理财'], ['gift_income', '人情收入'], ['secondhand_sale', '二手转卖'], ['other_income', '其他收入']],
 } as const
-export const ledgerLimits = { amountCents: 99_999_999_999, accountName: 50, note: 500, pageSize: 30 } as const
+export const ledgerLimits = { amountCents: 99_999_999_999, accountName: 50, project: 50, note: 500, pageSize: 30 } as const
 export const ledgerStatusLabels = { completed: '已完成', 'partial-refund': '部分退款', 'full-refund': '全部退款' } as const
 export const ledgerDirectionSchema = z.enum(['expense', 'income'], { error: '请选择收入或支出。' })
 export const ledgerCategorySchema = z.enum([...ledgerCategories.expense, ...ledgerCategories.income].map(([code]) => code), { error: '请选择有效的交易分类。' })
 
 // These are storage/JSON representation limits, not product policy. A change to
 // the ordinary category list or product limits must not invalidate stored facts.
-export const ledgerStorage = { amountCents: Number.MAX_SAFE_INTEGER, accountNameBytes: 2048, noteBytes: 16_384, categoryBytes: 256 } as const
+export const ledgerStorage = { amountCents: Number.MAX_SAFE_INTEGER, accountNameBytes: 2048, projectBytes: 2048, noteBytes: 16_384, categoryBytes: 256 } as const
 const boundedText = (bytes: number) => z.string().refine(value => !value.includes('\0') && new TextEncoder().encode(value).length <= bytes)
 const storedCategory = boundedText(ledgerStorage.categoryBytes).refine(value => value.length > 0 && value === value.trim())
 const storedAccountName = z.string().trim().pipe(boundedText(ledgerStorage.accountNameBytes)).refine(value => value.length > 0)
+const projectText = z.string().trim().pipe(boundedText(ledgerStorage.projectBytes))
+const storedProject = projectText.refine(value => value.length > 0)
+const project = projectText.refine(value => [...value].length <= ledgerLimits.project, `项目名称最多 ${ledgerLimits.project} 个字符。`)
 const storedNote = z.string().trim().pipe(boundedText(ledgerStorage.noteBytes))
 const accountName = z.string().trim().refine(value => [...value].length >= 1 && [...value].length <= ledgerLimits.accountName, `交易账户不能为空，且最多 ${ledgerLimits.accountName} 个字符。`)
 const note = z.string().trim().refine(value => [...value].length <= ledgerLimits.note, `交易备注最多 ${ledgerLimits.note} 个字符。`)
@@ -26,6 +29,8 @@ const storedAmount = ledgerStoredBalanceSchema.refine(value => value !== 0, '金
 const amountCents = z.number().int().min(-ledgerLimits.amountCents).max(ledgerLimits.amountCents).refine(value => value !== 0, '金额不能为零。')
 const utcTime = z.iso.datetime().refine(value => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.000)?Z$/.test(value) && !value.startsWith('0000-') && Date.parse(value) % 1000 === 0, '交易时间须精确到秒。')
 const revision = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+export const ledgerProjectsSchema = z.strictObject({ projects: z.array(storedProject), version: revision })
+export const ledgerSetProjectSchema = z.strictObject({ project, version: revision })
 const balanceCents = z.number().int().min(-ledgerLimits.amountCents).max(ledgerLimits.amountCents)
 export const accountTypes = {
   debit_card: '储蓄卡', credit_card: '信用卡', wallet: '电子钱包', stored_value: '储值卡',
@@ -52,9 +57,9 @@ export const ledgerAccountReceiptSchema = z.strictObject({ accountId: z.uuid(), 
 const transactionFields = { direction: ledgerDirectionSchema, amountCents: storedAmount, occurredAt: utcTime, accountId: z.uuid({ error: '请选择交易账户。' }) }
 const ordinaryCategory = storedCategory.refine(value => value !== 'transfer_in' && value !== 'transfer_out', '请选择有效的交易分类。')
 const validSign = (value: { direction: 'expense' | 'income'; amountCents: number }) => (value.direction === 'expense') === (value.amountCents < 0)
-export const ledgerCreateInputSchema = z.strictObject({ requestId: z.uuid(), ...transactionFields, amountCents: storedAmount, categoryCode: ordinaryCategory, note: storedNote })
+export const ledgerCreateInputSchema = z.strictObject({ requestId: z.uuid(), ...transactionFields, amountCents: storedAmount, categoryCode: ordinaryCategory, project: projectText.transform(value => value || undefined).optional(), note: storedNote })
   .refine(validSign, { message: '金额符号与收支类型不符。', path: ['amountCents'] })
-export const ledgerCreateSchema = z.strictObject({ requestId: z.uuid(), ...transactionFields, amountCents, categoryCode: ledgerCategorySchema, note }).superRefine((value, ctx) => {
+export const ledgerCreateSchema = z.strictObject({ requestId: z.uuid(), ...transactionFields, amountCents, categoryCode: ledgerCategorySchema, project: project.transform(value => value || undefined).optional(), note }).superRefine((value, ctx) => {
   if (!validSign(value)) ctx.addIssue({ code: 'custom', message: '金额符号与收支类型不符。', path: ['amountCents'] })
   if (!ledgerCategories[value.direction].some(([code]) => code === value.categoryCode)) ctx.addIssue({ code: 'custom', message: '请选择与收支类型对应的交易分类。', path: ['categoryCode'] })
 })
@@ -68,12 +73,12 @@ export const ledgerTransferSchema = z.strictObject({ ...transferFields, amountCe
   .refine(distinctAccounts, '转出与转入账户不能相同。')
 export const ledgerTransferReceiptSchema = z.strictObject({ transferId: z.uuid(), outEntryId: z.uuid(), inEntryId: z.uuid(), version: revision, deleted: z.boolean() })
 export const ledgerEntrySchema = z.strictObject({
-  id: z.uuid(), ...transactionFields, amountCents: storedAmount, categoryCode: storedCategory, note: storedNote, accountName: storedAccountName, transferId: z.uuid().nullable(), parentEntryId: z.uuid().nullable(), createdAt: z.iso.datetime(),
+  id: z.uuid(), ...transactionFields, amountCents: storedAmount, categoryCode: storedCategory, project: storedProject.optional(), note: storedNote, accountName: storedAccountName, transferId: z.uuid().nullable(), parentEntryId: z.uuid().nullable(), createdAt: z.iso.datetime(),
   status: z.enum(['completed', 'partial-refund', 'full-refund']),
 }).refine(value => validSign(value) && (value.transferId !== null
-  ? value.parentEntryId === null && value.categoryCode === (value.direction === 'expense' ? 'transfer_out' : 'transfer_in')
+  ? value.project === undefined && value.parentEntryId === null && value.categoryCode === (value.direction === 'expense' ? 'transfer_out' : 'transfer_in')
   : value.categoryCode !== 'transfer_out' && value.categoryCode !== 'transfer_in' && (value.parentEntryId === null || value.direction === 'income')), '流水结构无效。')
-export const ledgerPageSchema = z.strictObject({ items: z.array(ledgerEntrySchema).max(30), total: revision, page: z.number().int().min(1), pageSize: z.literal(30), version: revision })
+export const ledgerPageSchema = z.strictObject({ netCents: ledgerStoredBalanceSchema.optional(), items: z.array(ledgerEntrySchema).max(30), total: revision, page: z.number().int().min(1), pageSize: z.literal(30), version: revision })
 const refundLinkSchema = z.strictObject({ id: z.uuid(), amountCents: storedAmount, occurredAt: utcTime })
 export const ledgerDetailSchema = z.strictObject({ entry: ledgerEntrySchema, parentEntry: ledgerEntrySchema.nullable(), transferEntry: ledgerEntrySchema.nullable(), refunds: z.array(refundLinkSchema).max(30), refundCount: revision, refundedCents: revision, refundPage: revision.min(1), refundPageSize: z.literal(30), version: revision })
 export const ledgerReceiptSchema = z.strictObject({ entryId: z.uuid(), version: revision, deleted: z.boolean() })
@@ -82,6 +87,7 @@ export const ledgerDeletePreviewSchema = z.strictObject({ entry: ledgerEntrySche
 export const ledgerDateSchema = z.iso.date().refine(value => !value.startsWith('0000-'), '日期无效')
 const queryRevision = z.string().regex(/^(0|[1-9]\d*)$/).pipe(z.coerce.number<string>().int().min(0).max(Number.MAX_SAFE_INTEGER))
 const ledgerListFields = {
+  project: storedProject.optional(),
   startDate: ledgerDateSchema.optional(),
   endDate: ledgerDateSchema.optional(),
   accountId: z.uuid().optional(),
@@ -127,6 +133,8 @@ export const ledgerErrors = {
   LEDGER_UNAVAILABLE: [503, '暂时无法读取账单，请稍后重试'],
   SAVE_UNKNOWN: [503, '保存结果未确认，请沿用原请求重试或刷新查看流水'],
 } as const
+export type LedgerProjects = z.infer<typeof ledgerProjectsSchema>
+export type LedgerSetProject = z.infer<typeof ledgerSetProjectSchema>
 export type LedgerEntry = z.infer<typeof ledgerEntrySchema>
 export type LedgerCreate = z.infer<typeof ledgerCreateSchema>
 export type LedgerRefund = z.infer<typeof ledgerRefundSchema>

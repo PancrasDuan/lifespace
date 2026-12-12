@@ -4,8 +4,8 @@ import type { AuthEnv, Identity } from './auth'
 import { ApiError } from './upstream'
 import { readBoundedBody } from './read-body'
 import { traceUpstreamFailure, traceUpstreamStatus, upstreamFailureType } from './trace'
-import { ledgerTransferSchema, ledgerTransferReceiptSchema, ledgerAccountCreateSchema, ledgerAccountUpdateSchema, ledgerAccountReceiptSchema, ledgerAccountsSchema, ledgerCreateSchema, ledgerDeletePreviewSchema, ledgerDeleteSchema, ledgerDetailInputSchema, ledgerDetailQuerySchema, ledgerDetailSchema, ledgerErrors, ledgerListInputSchema, ledgerPageSchema, ledgerQuerySchema, ledgerReceiptSchema, ledgerRefundSchema, ledgerAccountCreateInputSchema, ledgerAccountUpdateInputSchema, ledgerCreateInputSchema, ledgerRefundInputSchema, ledgerTransferInputSchema } from '../src/shared/ledger'
-import { accountCreateFactsSchema, accountUpdateFactsSchema, entryFactsSchema, refundFactsSchema, transferFactsSchema, deleteFactsSchema, accountCreateDecision, accountUpdateDecision, entryDecision, refundDecision, transferDecision, deleteDecision } from './ledger-policy'
+import { ledgerProjectsSchema, ledgerSetProjectSchema, ledgerStoredBalanceSchema, ledgerTransferSchema, ledgerTransferReceiptSchema, ledgerAccountCreateSchema, ledgerAccountUpdateSchema, ledgerAccountReceiptSchema, ledgerAccountsSchema, ledgerCreateSchema, ledgerDeletePreviewSchema, ledgerDeleteSchema, ledgerDetailInputSchema, ledgerDetailQuerySchema, ledgerDetailSchema, ledgerErrors, ledgerListInputSchema, ledgerPageSchema, ledgerQuerySchema, ledgerReceiptSchema, ledgerRefundSchema, ledgerAccountCreateInputSchema, ledgerAccountUpdateInputSchema, ledgerCreateInputSchema, ledgerRefundInputSchema, ledgerTransferInputSchema } from '../src/shared/ledger'
+import { projectFactsSchema, accountCreateFactsSchema, accountUpdateFactsSchema, entryFactsSchema, refundFactsSchema, transferFactsSchema, deleteFactsSchema, accountCreateDecision, accountUpdateDecision, entryDecision, refundDecision, transferDecision, deleteDecision } from './ledger-policy'
 
 type LedgerContext = Context<{ Bindings: AuthEnv; Variables: { identity: Identity } }>
 function failure(code: keyof typeof ledgerErrors, message?: string) {
@@ -118,6 +118,29 @@ async function executeAction<R, F extends { version: number }>(c: LedgerContext,
   }
   throw failure(writing === 'delete' ? 'DELETE_UNKNOWN' : 'SAVE_UNKNOWN', message)
 }
+export async function listLedgerProjects(c: LedgerContext) {
+  if (Object.keys(c.req.query()).length) throw failure('INVALID_QUERY')
+  return c.json(await rpc(c, 'ledger_projects', {}, ledgerProjectsSchema))
+}
+export async function setLedgerProject(c: LedgerContext) {
+  const id = z.uuid().safeParse(c.req.param('id'))
+  if (!id.success) throw failure('NOT_FOUND')
+  if (Object.keys(c.req.query()).length) throw failure('INVALID_QUERY')
+  const input = ledgerSetProjectSchema.safeParse(await readInput(c, 4096))
+  if (!input.success) throw failure('INVALID_ENTRY', '请提供有效版本和项目名称')
+  const params = { p_id: id.data, p_project: input.data.project || null }
+  // The caller's version must stay fixed, even if a competing write wins after prepare.
+  const facts = await rpc(c, 'ledger_set_project', { ...params, p_version: null }, projectFactsSchema)
+  if (facts.version !== input.data.version) throw failure('LIST_CHANGED', '账单已更新，请刷新详情后再修改项目')
+  if (!facts.eligible) throw failure('NOT_FOUND', '未找到可修改项目的普通流水')
+  const receipt = ledgerReceiptSchema.extend({ deleted: z.literal(false) })
+  try {
+    return c.json(await rpc(c, 'ledger_set_project', { ...params, p_version: input.data.version }, receipt, true, '项目保存结果未确认，请刷新查看流水'))
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'LEDGER_VERSION_CHANGED') throw failure('LIST_CHANGED', '账单已更新，请刷新详情后再修改项目')
+    throw error
+  }
+}
 export async function listLedger(c: LedgerContext) {
   if (Object.values(c.req.queries()).some(values => values.length !== 1)) throw failure('INVALID_QUERY')
   const query = ledgerQuerySchema.safeParse(c.req.query())
@@ -128,6 +151,9 @@ export async function readLedgerList(c: LedgerContext, input: unknown) {
   const query = ledgerListInputSchema.safeParse(input)
   if (!query.success) throw failure('INVALID_QUERY')
   const params = { p_page: query.data.page, p_start_date: query.data.startDate ?? null, p_end_date: query.data.endDate ?? null, p_version: query.data.version ?? null }
+  if (query.data.project) {
+    return rpc(c, 'ledger_list_by_project', { ...params, p_project: query.data.project, p_account_id: query.data.accountId ?? null }, ledgerPageSchema.extend({ netCents: ledgerStoredBalanceSchema }))
+  }
   return rpc(c, query.data.accountId ? 'ledger_list_by_account' : 'ledger_list', query.data.accountId ? { ...params, p_account_id: query.data.accountId } : params, ledgerPageSchema)
 }
 export async function detailLedger(c: LedgerContext) {

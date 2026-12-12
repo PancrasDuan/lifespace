@@ -14,6 +14,7 @@ async function fixture(context: BrowserContext) {
   })
   await context.route('**/api/ledger/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname
+    if (path.endsWith('/projects')) return route.fulfill({ json: { version: revision, projects: [] } })
     if (request.method() !== 'GET') return route.fulfill({ json: { accountId, version: 1 } })
     const kind = path.endsWith('/accounts') ? 'accounts' : 'entries'
     counts[kind]++
