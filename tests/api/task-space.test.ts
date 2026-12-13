@@ -19,3 +19,15 @@ it('Tasks 在数据访问之前核对 Access、同源、账户和 JSON 边界', 
   expect(await post(testAccessHeaders(), JSON.stringify({ owner_id: crypto.randomUUID() }))).toBe(400)
   expect(queries).toBe(0)
 })
+
+it('Tasks RPC 使用当前 Worker 支持的手动重定向，拒绝上游跳转', async () => {
+  const redirects: RequestRedirect[] = []
+  vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (isTestJwks(url)) return testJwks()
+    redirects.push(new Request(url, init).redirect)
+    return Response.redirect('https://other.invalid/', 307)
+  })
+  const response = await app.request('/api/tasks', { headers: testAccessHeaders() }, env)
+  expect(response.status).toBe(502)
+  expect(redirects).toEqual(['manual'])
+})

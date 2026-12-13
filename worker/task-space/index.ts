@@ -43,7 +43,7 @@ export async function taskSpace(env: Partial<CloudflareEnv>, owner: string, requ
     try {
       const response = await fetch(new URL('/rest/v1/rpc/' + name, origin), {
         method: 'POST',
-        redirect: 'error',
+        redirect: 'manual',
         signal: AbortSignal.timeout(12000),
         headers: {
           apikey: key,
