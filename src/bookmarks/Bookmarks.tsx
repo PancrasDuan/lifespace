@@ -82,7 +82,10 @@ function BookmarkDialog({ editor, close, saved }: { editor: Editor; close: () =>
           </button>
         </header>
         {deleting ? (
-          <p>确定删除「{link.title}」吗？删除后无法恢复。</p>
+          <>
+            <p>确定删除「{link.title}」吗？删除后无法恢复。</p>
+            <bdi>{link.url}</bdi>
+          </>
         ) : (
           <>
             <label>

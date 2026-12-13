@@ -60,6 +60,7 @@ for (const width of [1440, 390, 952, 320]) {
     await click('删除 新名称')
     await page.keyboard.press('Escape')
     await click('删除 新名称')
+    await expect(page.getByRole('dialog')).toContainText('https://example.com/')
     await click('确认删除')
     await expect(page.getByText('阅读清单')).toBeVisible()
     await expect(page.getByText('新名称')).toHaveCount(0)

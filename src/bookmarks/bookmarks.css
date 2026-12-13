@@ -145,6 +145,7 @@
     background: var(--sage-field);
   }
   & dialog {
+    border-radius: var(--sage-dialog-radius);
     margin: auto;
     width: min(430px, 94vw);
     padding: 22px;
