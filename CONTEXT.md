@@ -278,3 +278,13 @@ LifeSpace 是围绕个人日常信息的工作台。此文件统一项目中的�
 **持久化回执**：服务端明确确认某设备、主汇总归属、授权代际、快照版本与内容指纹已接收的结果；只能确认与其完全对应的本地待传快照。
 
 Token 统计决策见 [ADR0019](docs/adr/0019-token-local-rollup-contract.md)（原 Token ADR0016）、[授权代际](docs/adr/0017-token-device-generations.md)、[本地覆盖/队列历史](docs/adr/0018-token-source-coverage-and-local-queue.md)、当前[已记录用量职责](docs/adr/0020-token-recorded-usage-authority.md)与[来源扩展及 Cursor 取舍](docs/adr/0022-token-agent-source-expansion.md)；旧机器绑定退役仍使用 main 的 ADR0016。
+
+## Tasks 术语
+
+**事项**：访问账户独立管理的一次性任务、周期性任务、习惯或重要日期。可选一个分组和多个标签，与人生冒险无业务关联。
+
+**计划版本**：在一段时间内适用的安排和完成要求。周期规则变更从下期生效，历史仍按当时的要求解释。
+
+**锚点**：确定一次执行身份的原定日或累计周期首日。本次改期不改变锚点。一次性任务始终只有一次执行，可以没有日期。
+
+**行动**：某天实际完成的一次操作。按行动日累计，允许同日多次，撤销仅抵消指定记录。首次达标日决定该期完成历史的归属。
