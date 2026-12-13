@@ -1,10 +1,11 @@
+import { Bookmark } from 'lucide-react'
 import { useContext } from 'react'
 import { AccountMenu } from '../auth/AccountMenu'
 import { VerifiedIdentityContext } from '../auth/identity'
 import { MaterialIcon } from './MaterialIcon'
 import { PageLink } from './navigation'
 
-export type AppPage = 'home' | 'news' | 'adventure' | 'finance' | 'token' | 'tasks'
+export type AppPage = 'home' | 'news' | 'adventure' | 'finance' | 'token' | 'tasks' | 'bookmarks'
 
 const items = [
   { page: 'home', title: '首页', href: '/', icon: 'home' },
@@ -13,6 +14,7 @@ const items = [
   { page: 'finance', title: '财务', href: '/finance', icon: 'wallet' },
   { page: 'token', title: 'Token', href: '/token', icon: 'monitoring' },
   { page: 'tasks', title: '任务', href: '/tasks', icon: 'task_alt' },
+  { page: 'bookmarks', title: '书签', href: '/bookmarks', icon: 'bookmark' },
 ] as const
 
 const placeholders = [
@@ -30,7 +32,7 @@ export function AppNavigation({ page }: { page: AppPage }) {
       {items.map(item => <PageLink key={item.page} href={item.href}
         className={page === item.page ? 'nav-item active' : 'nav-item'}
         aria-current={page === item.page ? 'page' : undefined}>
-        <span className="nav-icon"><MaterialIcon name={item.icon} /></span>
+        <span className="nav-icon">{item.page === 'bookmarks' ? <Bookmark aria-hidden="true" size={22} /> : <MaterialIcon name={item.icon} />}</span>
         <span>{item.title}</span>
       </PageLink>)}
     </nav>

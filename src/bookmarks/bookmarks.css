@@ -1,0 +1,183 @@
+.route-bookmarks {
+  overflow-wrap: anywhere;
+  & header,
+  & footer,
+  & .actions,
+  & .filters,
+  & .labels {
+    display: flex;
+    align-items: center;
+  }
+  & header {
+    justify-content: space-between;
+  }
+  & h1 {
+    font-size: clamp(28px, 4vw, 36px);
+    letter-spacing: -0.025em;
+  }
+  & h1,
+  & h2,
+  & p {
+    margin: 0;
+    font-weight: 470;
+  }
+  & h2 {
+    font-size: 21px;
+  }
+  & button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    border: 0;
+    border-radius: var(--sage-pill);
+    padding: 0 16px;
+    background: transparent;
+    color: var(--sage-action);
+    font-size: 14px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+  & button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+  & button:hover,
+  & .filters button[aria-pressed='true'] {
+    background: var(--sage-primary-soft);
+  }
+  & button.primary,
+  & .filters button[aria-pressed='true'] {
+    background: var(--sage-primary);
+    color: white;
+  }
+  & button.danger {
+    background: #a22d24;
+    color: white;
+  }
+  & .empty,
+  & ul,
+  & .filters,
+  & > p,
+  & > [role='alert'] {
+    margin: 24px 0 0;
+  }
+  & .empty,
+  & li,
+  & dialog {
+    background: var(--sage-surface);
+    border-radius: var(--sage-panel-radius);
+    box-shadow: var(--sage-shadow);
+  }
+  & .empty {
+    text-align: center;
+    padding: 70px 20px;
+    color: var(--sage-muted);
+  }
+  & .empty h2 {
+    margin: 12px 0 6px;
+    color: var(--sage-ink);
+  }
+  & .filters,
+  & .labels {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  & .filters button {
+    min-height: 36px;
+    border: 1px solid var(--sage-outline-strong);
+  }
+  & ul {
+    list-style: none;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 345px), 1fr));
+    gap: 16px;
+  }
+  & li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    padding: 16px 12px 18px 20px;
+  }
+  & a {
+    color: var(--sage-ink);
+    text-decoration: none;
+    padding-top: 6px;
+  }
+  & a:hover strong {
+    text-decoration: underline;
+  }
+  & strong {
+    font-weight: 580;
+    font-size: 18px;
+  }
+  & strong svg {
+    margin-left: 4px;
+    vertical-align: middle;
+    color: var(--sage-primary);
+  }
+  & a span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    color: var(--sage-muted);
+    margin-top: 5px;
+  }
+  & .actions {
+    align-self: start;
+  }
+  & .actions button,
+  & dialog header button {
+    width: 42px;
+    padding: 0;
+  }
+  & .labels {
+    grid-column: 1/-1;
+    margin-top: 16px;
+  }
+  & .labels button {
+    min-height: 30px;
+    font-size: 13px;
+    padding: 2px 12px;
+    background: var(--sage-field);
+  }
+  & dialog {
+    border-radius: var(--sage-dialog-radius);
+    margin: auto;
+    width: min(430px, 94vw);
+    padding: 22px;
+    border: none;
+    color: var(--sage-ink);
+  }
+  & dialog::backdrop {
+    background: #18291f66;
+  }
+  & form,
+  & label {
+    display: grid;
+    gap: 16px;
+  }
+  & label {
+    gap: 6px;
+  }
+  & input {
+    min-width: 0;
+    width: 100%;
+    border: 1px solid var(--sage-outline-strong);
+    border-radius: var(--sage-field-radius);
+    padding: 12px;
+    font-size: 16px;
+    background: var(--sage-field);
+    color: inherit;
+  }
+  & footer {
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  & [role='alert'] {
+    color: #942d24;
+  }
+}

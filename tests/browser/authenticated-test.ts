@@ -66,7 +66,7 @@ export const test = base.extend({
     page.goto = async (...args: Parameters<typeof page.goto>) => {
       const response = await goto(...args)
       await expect(
-        page.locator('.home-page, .news-page, .adventure-page, .finance-page, .token-page, .tasks-page'),
+        page.locator('.home-page, .news-page, .adventure-page, .finance-page, .token-page, .tasks-page, .bookmarks-page'),
       ).toBeVisible({ timeout: 15_000 })
       return response
     }
@@ -74,7 +74,7 @@ export const test = base.extend({
     page.reload = async (...args: Parameters<typeof page.reload>) => {
       const response = await reload(...args)
       await expect(
-        page.locator('.home-page, .news-page, .adventure-page, .finance-page, .token-page, .tasks-page'),
+        page.locator('.home-page, .news-page, .adventure-page, .finance-page, .token-page, .tasks-page, .bookmarks-page'),
       ).toBeVisible({ timeout: 15_000 })
       return response
     }
