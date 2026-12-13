@@ -4,7 +4,7 @@ import './app.css'
 import './sage-routes.css'
 import { usePageTitle } from './usePageTitle'
 
-export const pageTitles = { tasks: '任务', home: '首页', news: '热点新闻', adventure: '人生冒险', finance: '财务', token: 'Token 用量' }
+export const pageTitles = { bookmarks: '书签', tasks: '任务', home: '首页', news: '热点新闻', adventure: '人生冒险', finance: '财务', token: 'Token 用量' }
 
 export function AppLayout({
   page,

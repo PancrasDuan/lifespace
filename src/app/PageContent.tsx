@@ -3,6 +3,7 @@ import { AppLayout, pageTitles } from './AppLayout'
 import type { AppPage } from './AppNavigation'
 
 const pages = {
+  bookmarks: lazy(async () => ({ default: (await import('../bookmarks/Bookmarks')).Bookmarks })),
   tasks: lazy(async () => ({ default: (await import('../tasks/Tasks')).Tasks })),
   home: lazy(async () => ({ default: (await import('../home/Home')).Home })),
   news: lazy(async () => ({ default: (await import('../news/News')).News })),

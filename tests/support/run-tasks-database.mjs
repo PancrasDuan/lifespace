@@ -15,6 +15,7 @@ async function port() {
   await new Promise((resolve) => server.close(resolve))
   return port
 }
+const bookmarks = process.argv.includes('--bookmarks')
 const dir = await mkdtemp(join(tmpdir(), 'lifespace-tasks-'))
 const dbPort = await port(),
   host = '127.0.0.1'
@@ -29,8 +30,8 @@ try {
   await db.connect()
   assert.match((await db.query('show server_version')).rows[0].server_version, /^17\./)
   await db.query('create role anon; create role authenticated; create role service_role bypassrls')
-  await db.query(await readFile('db/tasks/create.sql', 'utf8'))
-  await db.query(await readFile('tests/database/tasks.sql', 'utf8'))
+  await db.query(await readFile(bookmarks ? 'db/bookmarks/create.sql' : 'db/tasks/create.sql', 'utf8'))
+  if (!bookmarks) await db.query(await readFile('tests/database/tasks.sql', 'utf8'))
   const rpcPort = await port(),
     origin = `http://${host}:${rpcPort}`
   rest = spawn(env.POSTGREST_BIN || 'postgrest', [], {
@@ -54,9 +55,9 @@ try {
       break
     await delay(50)
   }
-  const child = spawn(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', 'tests/api/task-space-database.test.ts'], {
+  const child = spawn(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', bookmarks ? 'tests/api/bookmarks-database.test.ts' : 'tests/api/task-space-database.test.ts'], {
     stdio: 'inherit',
-    env: { ...env, TASKS_LOCAL_RPC: origin },
+    env: { ...env, [bookmarks ? 'BOOKMARKS_LOCAL_RPC' : 'TASKS_LOCAL_RPC']: origin },
   })
   assert.equal((await once(child, 'exit'))[0], 0)
 } finally {

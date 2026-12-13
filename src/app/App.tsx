@@ -9,7 +9,7 @@ export function App() {
   useEffect(() => { rememberTokenConfirmation() }, [path])
   return (
     <AuthGate>
-      <PageContent page={path === '/tasks' ? 'tasks' : path === '/token' || path === '/token/devices/confirm' ? 'token' : path === '/finance' ? 'finance' : path === '/adventure' ? 'adventure' : path === '/news' ? 'news' : 'home'} />
+      <PageContent page={path === '/bookmarks' ? 'bookmarks' : path === '/tasks' ? 'tasks' : path === '/token' || path === '/token/devices/confirm' ? 'token' : path === '/finance' ? 'finance' : path === '/adventure' ? 'adventure' : path === '/news' ? 'news' : 'home'} />
     </AuthGate>
   )
 }

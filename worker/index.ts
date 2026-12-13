@@ -1,3 +1,4 @@
+import { bookmarks } from './bookmarks'
 import { taskSpace } from './task-space/index'
 import { Hono, type Context } from 'hono'
 import { startTokenRegistration, claimTokenRegistration, inspectTokenRegistration, decideTokenRegistration, disableTokenDevice, queryTokenDashboard, queryTokenDevices, summarizeTokenDashboard } from './token-usage'
@@ -111,6 +112,8 @@ app.post('/api/adventure/receipts/lookup', lookupPlanningReceipt)
 for (const action of Object.values(adventureActions)) {
   app.post(action.path, c => writePlanningAction(c, action))
 }
+app.get('/api/bookmarks', async c => c.json(await bookmarks(c.env, c.get('identity').id)))
+app.post('/api/bookmarks', async c => c.json(await bookmarks(c.env, c.get('identity').id, c.req.raw)))
 app.get('/api/tasks/today', async c => c.json(await readTasks(c.env, c.req.query('timeZone'))))
 app.get('/api/tasks', async c => c.json(await taskSpace(c.env, c.get('identity').id, c.req.raw)))
 app.post('/api/tasks/:action', async c => c.json(await taskSpace(c.env, c.get('identity').id, c.req.raw, c.req.param('action'))))
