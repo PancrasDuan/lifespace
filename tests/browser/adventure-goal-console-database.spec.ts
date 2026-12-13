@@ -41,6 +41,8 @@ test.describe('目标控制台真实数据库', () => {
     await page.getByRole('button', { name: '创建目标', exact: true }).click()
     // The new row can render while the save still blocks keyboard reordering.
     await expect(page.getByRole('dialog')).toBeHidden()
+    // Modal restores the opener on the next frame. Wait before moving focus to the reorder button.
+    await expect(page.getByRole('button', { name: '新建目标' })).toBeFocused()
     const reorder = page.getByRole('button', { name: '调整目标 运动 的顺序，使用上下方向键' })
     await expect(reorder).toBeEnabled()
     await reorder.focus()
