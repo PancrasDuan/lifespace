@@ -7,10 +7,12 @@ const pages = [
   { path: '/adventure', name: '人生冒险' },
   { path: '/finance', name: '财务' },
   { path: '/token', name: 'Token' },
+  { path: '/tasks', name: '任务' },
 ] as const
 
 test.beforeEach(async ({ context }) => {
   await planningFixture(context)
+  await context.route('**/api/tasks', route => route.fulfill({ json: { version: '0', planningDate: '2026-12-13', items: [], history: [], upcoming: [], tags: [], groups: [] } }))
   await context.route('**/api/ledger/entries?**', route => route.fulfill({
     json: { items: [], total: 0, page: 1, pageSize: 30, version: 0 },
   }))
@@ -80,7 +82,7 @@ for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
       await expect(navigation).toBeVisible()
       await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1)
       await expect(navigation.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page')
-      await expect(navigation.locator('button.nav-item:disabled')).toHaveCount(3)
+      await expect(navigation.locator('button.nav-item:disabled')).toHaveCount(2)
       expect(baseline.sidebar.width).toBe(width <= 680 ? width : 92)
       expect.soft(await navigationSnapshot(page), `${path} 应与首页使用同一导航`).toEqual(baseline)
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
@@ -171,11 +173,11 @@ test('导航切页、刷新和浏览器前进后退正确标识当前页面', as
     await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName(name)
   }
   await page.reload()
-  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('Token')
+  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('任务')
   await page.goBack()
-  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('财务')
-  await page.goForward()
   await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('Token')
+  await page.goForward()
+  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('任务')
   await page.getByRole('link', { name: 'LifeSpace 首页', exact: true }).click()
   await expect(page).toHaveURL('/')
   await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('首页')

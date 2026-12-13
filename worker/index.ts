@@ -1,3 +1,4 @@
+import { taskSpace } from './task-space/index'
 import { Hono, type Context } from 'hono'
 import { startTokenRegistration, claimTokenRegistration, inspectTokenRegistration, decideTokenRegistration, disableTokenDevice, queryTokenDashboard, queryTokenDevices, summarizeTokenDashboard } from './token-usage'
 import { listLedgerProjects, setLedgerProject, listLedger, detailLedger, createLedger, createLedgerEntry, createLedgerRefund, createLedgerTransfer, refundLedger, previewLedgerDelete, deleteLedger, listLedgerAccounts, readLedgerAccounts, readLedgerList, readLedgerDetail, createLedgerAccount, updateLedgerAccount } from './ledger'
@@ -111,6 +112,8 @@ for (const action of Object.values(adventureActions)) {
   app.post(action.path, c => writePlanningAction(c, action))
 }
 app.get('/api/tasks/today', async c => c.json(await readTasks(c.env, c.req.query('timeZone'))))
+app.get('/api/tasks', async c => c.json(await taskSpace(c.env, c.get('identity').id, c.req.raw)))
+app.post('/api/tasks/:action', async c => c.json(await taskSpace(c.env, c.get('identity').id, c.req.raw, c.req.param('action'))))
 app.get('/api/domains', async c => c.json(await readDomainCard(c.env)))
 app.get('/api/ai-status', async c => c.json(await readAiStatus()))
 app.get('/api/news/sources', c => c.json({ sources: newsSources }))

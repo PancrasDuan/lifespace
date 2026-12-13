@@ -53,7 +53,8 @@ test('电脑和手机布局无横向溢出，导航占位保持禁用', async ({
     await page.goto('/')
     const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }))
     expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport)
-    for (const name of ['任务管理', '个人目标', '股票行情']) {
+    await expect(page.getByRole('link', { name: '任务', exact: true })).toHaveAttribute('href', '/tasks')
+    for (const name of ['个人目标', '股票行情']) {
       const placeholder = page.locator('.app-nav-future button').filter({ hasText: name })
       await expect(placeholder).toBeDisabled()
       if (width === 390) await expect(placeholder).toBeHidden()

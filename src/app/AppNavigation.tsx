@@ -4,7 +4,7 @@ import { VerifiedIdentityContext } from '../auth/identity'
 import { MaterialIcon } from './MaterialIcon'
 import { PageLink } from './navigation'
 
-export type AppPage = 'home' | 'news' | 'adventure' | 'finance' | 'token'
+export type AppPage = 'home' | 'news' | 'adventure' | 'finance' | 'token' | 'tasks'
 
 const items = [
   { page: 'home', title: '首页', href: '/', icon: 'home' },
@@ -12,10 +12,10 @@ const items = [
   { page: 'adventure', title: '人生冒险', href: '/adventure', icon: 'volcano' },
   { page: 'finance', title: '财务', href: '/finance', icon: 'wallet' },
   { page: 'token', title: 'Token', href: '/token', icon: 'monitoring' },
+  { page: 'tasks', title: '任务', href: '/tasks', icon: 'task_alt' },
 ] as const
 
 const placeholders = [
-  { title: '任务管理', icon: 'task_alt' },
   { title: '个人目标', icon: 'target' },
   { title: '股票行情', icon: 'show_chart' },
 ]
