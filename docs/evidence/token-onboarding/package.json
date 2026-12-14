@@ -1,11 +1,11 @@
 {
-  "archive": "test-results/token235/onboarding-0.1.6/lifespace-token-collector-0.1.6.tgz",
-  "version": "0.1.6",
-  "sha256": "64cc719bf0cb262f5895f5e81792574b5d48b1892df4db28ba4e808ee21c306e",
-  "bytes": 27779,
+  "archive": "test-results/token296/onboarding-0.1.7/lifespace-token-collector-0.1.7.tgz",
+  "version": "0.1.7",
+  "sha256": "253db5eadcace0f2a0dcbdd2f123e354dfe0d4373607ba9ed3e458bf8a67284e",
+  "bytes": 28185,
   "files": 13,
   "runtime": "Node>=24.22.1<25; CI24.22.1; macOS/Linux; @tokscale/cli4.23.0 and zod4.6.7 unchanged",
-  "sourceSha256": "df412fd9c01e2645bc1fc8e2f25fb2ad21c502d16ef0662d9fbadc7d4c37d1c0",
+  "sourceSha256": "f0098d8639e26996fe6e990346dc8cf23e2cf353df01f88b18e71aa6dca685c4",
   "sourceFiles": [
     "src/shared/token-backend-contract.ts",
     "src/shared/token-usage-contract.ts",
@@ -71,8 +71,16 @@
       "sourceSha256": "954d9a5cc9ded77a28af3be5b14dd2813366997f42d95b0f34becb68f84e82cb",
       "archive": "test-results/token233/onboarding-0.1.5/lifespace-token-collector-0.1.5.tgz",
       "preserved": true
+    },
+    {
+      "version": "0.1.6",
+      "sha256": "64cc719bf0cb262f5895f5e81792574b5d48b1892df4db28ba4e808ee21c306e",
+      "bytes": 27779,
+      "sourceSha256": "df412fd9c01e2645bc1fc8e2f25fb2ad21c502d16ef0662d9fbadc7d4c37d1c0",
+      "archive": "test-results/token235/onboarding-0.1.6/lifespace-token-collector-0.1.6.tgz",
+      "preserved": true
     }
   ],
-  "reason": "Add Claude Code, WorkBuddy and Cursor sources and collect all six supported Agents by default; explicit --agents or sources set narrows the list; legacy state without a source mode is not runnable and must be rebuilt with init --replace, which never inherits the old source list",
-  "verification": "0.1.6 archive 13 files/27,779 bytes and 14-source digest matched;local typecheck/build/API/browser/collector-evidence/package gates passed;legacy 0.1.5 state without a source mode is not runnable: status reports reinitRequired and sync/sources return REINIT_REQUIRED;explicit rebuild to all six sources without inheriting the old list produces four synthetic agent rollups;CI package gate does not exercise the previous archive;final CI/two-axis review and real-device onboarding pending"
+  "reason": "Discover all local Tokscale clients by default. Explicit filters remain opt-in.",
+  "verification": "Run npm run test:collector-package to verify the archive and exercise isolated offline scans and upgrades."
 }

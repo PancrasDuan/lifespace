@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { agentSchema } from './store.ts'
+import { tokenAgentId } from '../../src/shared/token-usage-contract.ts'
 import {
   compareTokenModels, sumTokenCosts, sumTokenCounts, tokenMetricKeys, tokenModelKey, tokenUsageSnapshotSchema,
   type TokenCost, type TokenMetrics, type TokenModel, type TokenUsageSnapshot,
@@ -13,7 +15,7 @@ const provenance = z.object({
 })
 const breakdown = z.object({ input: count, output: count, cacheRead: count, cacheWrite: count, reasoning: count })
 const row = z.object({
-  client: z.enum(['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor']), modelId: z.string().min(1).max(200), providerId: z.string().max(200).optional(),
+  client: agentSchema.transform(tokenAgentId), modelId: z.string().min(1).max(200), providerId: z.string().max(200).optional(),
   tokens: breakdown, cost: amount, costProvenance: provenance.optional(),
 })
 export const tokscaleGraphSchema = z.object({

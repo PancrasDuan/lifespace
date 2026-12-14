@@ -6,15 +6,22 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 import { adaptTokscaleGraph, tokscaleVersion, type TokenCollectionContext } from './tokscale-adapter.ts'
-import { agentsSchema, supportedAgents } from './store.ts'
+import { agentsSchema } from './store.ts'
 
 const exec = promisify(execFile)
 const cliEntry = join(dirname(createRequire(import.meta.url).resolve('@tokscale/cli/package.json')), 'bin.js')
+// Clap validates --client before handling --help, without scanning any sources.
+export async function validateClients(agents: string[]) {
+  await exec(process.execPath, [cliEntry, 'graph', '--client', agents.join(','), '--help'], {
+    env: {} as NodeJS.ProcessEnv, timeout: 10000, windowsHide: true,
+  })
+}
+
 const absolutePath = z.string().min(1).refine(isAbsolute, '必须使用绝对路径')
 const optionsSchema = z.strictObject({
   homeDir: absolutePath, configDir: absolutePath,
   since: z.iso.date().optional(), until: z.iso.date().optional(),
-  agents: agentsSchema.default([...supportedAgents]),
+  agents: agentsSchema.optional(),
 }).refine(value => !value.since || !value.until || value.since <= value.until, '日期范围倒置')
 export type TokscaleOptions = z.input<typeof optionsSchema>
 
@@ -69,9 +76,9 @@ export async function collectTokscaleUsage(input: TokscaleOptions, context: Toke
   // cache under --home and is never logged in or synced here.
   const env = {
     TZ: 'Asia/Shanghai', TOKSCALE_CONFIG_DIR: options.configDir,
-    ...(options.agents.includes('codex') ? { CODEX_HOME: join(options.homeDir, '.codex') } : {}),
-    ...(options.agents.includes('grok') ? { GROK_HOME: join(options.homeDir, '.grok') } : {}),
-    ...(options.agents.includes('hermes') ? { HERMES_HOME: join(options.homeDir, '.hermes') } : {}),
+    ...(!options.agents || options.agents.includes('codex') ? { CODEX_HOME: join(options.homeDir, '.codex') } : {}),
+    ...(!options.agents || options.agents.includes('grok') ? { GROK_HOME: join(options.homeDir, '.grok') } : {}),
+    ...(!options.agents || options.agents.includes('hermes') ? { HERMES_HOME: join(options.homeDir, '.hermes') } : {}),
   }
   async function run(args: string[]) {
     try {
@@ -87,7 +94,8 @@ export async function collectTokscaleUsage(input: TokscaleOptions, context: Toke
   }
   const version = await run(['--version'])
   if (version.stdout.trim() !== `tokscale ${tokscaleVersion}`) throw new Error('Tokscale CLI 版本不匹配')
-  const args = ['graph', '--offline', '--home', options.homeDir, '--client', options.agents.join(','), '--no-spinner']
+  const args = ['graph', '--offline', '--home', options.homeDir, '--no-spinner']
+  if (options.agents) args.push('--client', options.agents.join(','))
   if (options.since) args.push('--since', options.since)
   if (options.until) args.push('--until', options.until)
   const result = await run(args)

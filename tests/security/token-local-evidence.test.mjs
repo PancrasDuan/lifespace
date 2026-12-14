@@ -72,13 +72,13 @@ test('absent model is reported as absent without manufacturing zero metrics', as
   assert.deepEqual(result.selectedModel, { modelKey: '"absent-model"', present: false })
 })
 
-test('agent selector reads only the requested rollup and rejects unsupported clients', async () => {
+test('agent selector reads only the requested rollup and rejects malformed clients', async () => {
   const f = await fixture()
   await assert.rejects(localEvidence({ ...f.options, agent: 'grok' }), /NO_LOCAL_ROLLUP_FOR_DATE/)
-  for (const agent of ['claude', 'workbuddy', 'cursor']) {
+  for (const agent of ['claude', 'workbuddy', 'cursor', 'future']) {
     await assert.rejects(localEvidence({ ...f.options, agent }), /NO_LOCAL_ROLLUP_FOR_DATE/)
   }
-  await assert.rejects(localEvidence({ ...f.options, agent: 'future' }), /AGENT_INVALID/)
+  await assert.rejects(localEvidence({ ...f.options, agent: 'bad/client' }), /AGENT_INVALID/)
   const result = await localEvidence({ ...f.options, agent: 'codex' })
   assert.equal(result.agent, 'codex')
 })

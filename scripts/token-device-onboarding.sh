@@ -44,7 +44,7 @@ open_url() {
 run_wizard() {
   TOTAL_STAGES=8
   local server='https://lifespace.onepeace.cc.cd'
-  local expected='64cc719bf0cb262f5895f5e81792574b5d48b1892df4db28ba4e808ee21c306e'
+  local expected='253db5eadcace0f2a0dcbdd2f123e354dfe0d4373607ba9ed3e458bf8a67284e'
   local wizard_dir node_path npm_path collector status_json scan_json
   local TOKEN_ARCHIVE TOKEN_INSTALL TOKEN_STATE TOKEN_SOURCE TOKEN_AGENTS
   # No wizard profile, ambient .env, or secrets are read or written.
@@ -68,7 +68,7 @@ run_wizard() {
   export PATH="$(dirname "$node_path"):$PATH"
   node -e 'if (!["linux","darwin"].includes(process.platform)) process.exit(1)' || { warn '只支持 macOS/Linux。'; return 1; }
   wizard_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-  TOKEN_ARCHIVE="${2:-$wizard_dir/lifespace-token-collector-0.1.6.tgz}"
+  TOKEN_ARCHIVE="${2:-$wizard_dir/lifespace-token-collector-0.1.7.tgz}"
   banner 'LifeSpace 正式设备接入（需已指定实际设备/来源）'
 
   stage '检查最终原包'
@@ -80,10 +80,10 @@ try {
   const [archive, expected] = process.argv.slice(2)
   if (!isAbsolute(archive)) throw 0
   const stat = await lstat(archive)
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== 27779) throw 0
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== 28185) throw 0
   const bytes = await readFile(archive)
-  if (bytes.length !== 27779 || createHash('sha256').update(bytes).digest('hex') !== expected) throw 0
-  console.log('  包校验通过：27,779 字节 / 64cc719b… / Node ' + process.versions.node + ' / ' + process.platform + '/' + process.arch)
+  if (bytes.length !== 28185 || createHash('sha256').update(bytes).digest('hex') !== expected) throw 0
+  console.log('  包校验通过：28,185 字节 / 253db5ea… / Node ' + process.versions.node + ' / ' + process.platform + '/' + process.arch)
 } catch { console.error('ARCHIVE_UNCONFIRMED'); process.exitCode = 1 }
 JS
   say '私有本地包，未发布 npm；安装需要联网取得固定依赖，不使用 --omit=optional。'
@@ -91,7 +91,7 @@ JS
 
   stage '明确来源和私有独立目录'
   ask TOKEN_SOURCE '允许读取的绝对 source-home（包含所选 Agent 数据目录的 home）：'
-  ask TOKEN_AGENTS '要采集的 Agent（codex、grok、hermes、claude、workbuddy、cursor；逗号分隔，留空=全部）：'
+  ask TOKEN_AGENTS '要采集的 Agent（Tokscale client 名，逗号分隔，留空=全部）：'
   ask TOKEN_INSTALL '全新私有安装目录（绝对路径，末级须不存在）：'
   ask TOKEN_STATE '全新私有状态目录（绝对路径，末级须不存在）：'
   node --input-type=module - "$TOKEN_SOURCE" "$TOKEN_INSTALL" "$TOKEN_STATE" "${TOKEN_AGENTS:-all}" <<'JS'
@@ -99,8 +99,8 @@ import { lstat } from 'node:fs/promises'
 import { isAbsolute, resolve, dirname } from 'node:path'
 try {
   const [source, install, state, agentsText] = process.argv.slice(2)
-  const agents = agentsText === 'all' ? ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'] : agentsText.split(',').map(value => value.trim())
-  if (!agents.length || agents.some(agent => !['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'].includes(agent))
+  const agents = agentsText.split(',').map(value => value.trim())
+  if (!agents.length || agents.some(agent => !/^[a-z0-9][a-z0-9_-]*$/.test(agent) || agent.length > (/^[0-9]|^ts-/.test(agent) ? 61 : 64))
     || new Set(agents).size !== agents.length) throw 0
   for (const path of [source, install, state]) {
     if (!path || path === '/' || !isAbsolute(path) || resolve(path) !== path || /[\0\r\n]/.test(path)) throw 0
@@ -193,7 +193,7 @@ JS
   printf '  %q sync --offline --state-dir %q\n' "$collector" "$TOKEN_STATE"
   printf '  %q status --state-dir %q\n' "$collector" "$TOKEN_STATE"
   printf '  %q sources list --state-dir %q\n' "$collector" "$TOKEN_STATE"
-  printf '  %q sources set --agents codex,grok,hermes,claude,workbuddy,cursor --state-dir %q\n' "$collector" "$TOKEN_STATE"
+  printf '  %q sources set --agents all --state-dir %q\n' "$collector" "$TOKEN_STATE"
   say '长期 timer 的设备/周期/观察窗口另行安排；实际网络恢复、停用重绑及桌面手机人工仍须留证。'
   say '本向导结束仅表示手动接入步骤执行；不表示 #223/#205 整体验收通过。'
 }

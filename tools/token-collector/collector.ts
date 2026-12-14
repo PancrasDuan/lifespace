@@ -4,7 +4,8 @@ import { collectTokscaleUsage } from './tokscale-cli.ts'
 import { clearParserCache, priceFingerprint, refreshPrices } from './prices.ts'
 import { privateDirectory, validatePrivateTree } from './local.ts'
 import { uploadPending } from './transport.ts'
-import type { Agent, Store } from './store.ts'
+import { tokenAgentId } from '../../src/shared/token-usage-contract.ts'
+import type { Store } from './store.ts'
 
 export async function scan(store: Store, stateDir: string, options: { rescan?: boolean; offline?: boolean } = {}) {
   const config = store.config(), configDir = join(stateDir, 'tokscale')
@@ -14,18 +15,20 @@ export async function scan(store: Store, stateDir: string, options: { rescan?: b
   const price = store.get('price') as { at: number } | undefined
   if (!options.offline && (!price || Date.now() - price.at >= 86400000)) await refreshPrices(store, configDir)
   if (options.rescan) await clearParserCache(configDir)
-  const report = await collectTokscaleUsage({ homeDir: config.sourceHome, configDir, agents: config.agents }, {
+  const report = await collectTokscaleUsage({ homeDir: config.sourceHome, configDir, agents: config.agentsMode === 'all' ? undefined : config.agents }, {
     deviceId: config.deviceId, metadata: { schemaVersion: 1, statisticsVersion: 'tokscale-multi-agent-2', tool: { name: 'tokscale', version: '4.23.0' },
       priceVersion: await priceFingerprint(configDir), scannedAt: new Date().toISOString(), hostname: hostname() },
   })
-  if (report.snapshots.some(snapshot => !config.agents.includes(snapshot.identity.agent as Agent))) {
+  const allowed = config.agentsMode === 'all' ? undefined : new Set(config.agents.map(tokenAgentId))
+  const authorized = (id: string) => !allowed || allowed.has(id)
+  if (report.snapshots.some(snapshot => !authorized(snapshot.identity.agent))) {
     throw new Error('Tokscale 返回了未授权 Agent；未生成汇总')
   }
   // Tokscale owns source parsing and accounting. A missing graph day supplies
   // no replacement; retain its prior snapshot without manufacturing zero.
   const reported = new Set(report.snapshots.map(snapshot => `${snapshot.identity.date}\0${snapshot.identity.agent}`))
   const retainedDates = [...new Set(store.rollupKeys()
-    .filter(row => config.agents.includes(row.agent as Agent) && !reported.has(`${row.date}\0${row.agent}`))
+    .filter(row => authorized(row.agent) && !reported.has(`${row.date}\0${row.agent}`))
     .map(row => row.date))].sort()
   const diagnostics = [...report.diagnostics, ...(retainedDates.length ? ['GRAPH_DAY_ABSENT'] : [])]
   await validatePrivateTree(configDir)
