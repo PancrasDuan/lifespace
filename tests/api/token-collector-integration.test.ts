@@ -217,7 +217,10 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
         await browserExpect(page.getByTestId('token-total')).toHaveAttribute('data-value', '50')
         await page.getByRole('button', { name: '重置', exact: true }).click()
         await browserExpect(page.getByTestId('token-total')).toHaveAttribute('data-value', '830')
-        await page.locator('[data-date="2026-11-15"]').hover()
+        // The calendar loads its annual summary independently of the period total.
+        const day = page.locator('[data-date="2026-11-15"]')
+        await browserExpect(day).toHaveAccessibleName(/700 Token/)
+        await day.hover()
         await browserExpect(page.getByRole('tooltip')).toContainText('700 Token')
         await page.keyboard.press('Escape')
         await page.getByRole('button', { name: '日统计明细' }).click()
