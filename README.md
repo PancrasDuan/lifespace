@@ -7,7 +7,7 @@
 - **人生冒险**（`/adventure`）：以目标、一次性任务和周期任务组织个人规划；今日聚焦、完成记录与成长奖励。
 - **财务**（`/finance`）：交易账户及余额、普通收支、退款、转账、日期筛选和流水删除。
 - **Token 用量**（`/token`）：按北京时间、Agent、设备和模型查看已记录用量；本地采集器支持 Codex、Grok Build、Hermes Agent、Claude Code、WorkBuddy 和 Cursor。
-- **MCP**（`/api/agent/mcp`）：账单和人生冒险的固定读写工具。
+- **MCP**（`/api/agent/mcp`）：账单的 5 个固定读写工具。
 
 网页与 MCP 统一使用 Cloudflare Access 邮箱准入及受控身份映射；人生冒险与账单按账户隔离，首页和 Token 展示数据共享。设备登记与上传仍使用独立机器协议。
 
