@@ -220,8 +220,13 @@ for (const count of [0, 4, 5, 6, 14]) {
 
 test('agent options discover clients and filter by client id', async ({ page }) => {
   const clients = ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor', 'antigravity-cli', 'dsh', 'future-agent']
+  let failDiscovery = true
   await page.route('**/api/token/usage?*', route => {
     const params = new URL(route.request().url()).searchParams
+    if (failDiscovery && params.get('startDate') === fixedToday && !params.has('agent')) {
+      failDiscovery = false
+      return route.fulfill({ status: 503, json: { error: { code: 'TOKEN_UNAVAILABLE' } } })
+    }
     const available = params.get('startDate') === fixedToday ? [...clients, 'new-agent'] : clients
     const rows = available.filter(agent => !params.has('agent') || params.get('agent') === agent)
       .map(agent => ({ ...fixtureRows[0], agent }))
@@ -236,7 +241,12 @@ test('agent options discover clients and filter by client id', async ({ page }) 
   await expect(page.locator('.scope-line')).toContainText('Grok Build')
   await expect.poll(() => queries.some(url => url.searchParams.get('agent') === 'grok')).toBe(true)
   await page.getByLabel('时间范围', { exact: true }).selectOption('1')
+  const warning = page.getByText('Agent 列表加载失败，部分来源可能缺失。')
+  await expect(warning).toBeVisible()
+  await page.getByRole('button', { name: '重试加载来源' }).click()
   await expect(agent.locator('option[value="new-agent"]')).toHaveCount(1)
+  await expect(warning).toBeHidden()
+  await expect(agent).toHaveValue('grok')
   await agent.selectOption('hermes')
   await expect(page.locator('.scope-line')).toContainText('Hermes Agent')
   await expect.poll(() => queries.some(url => url.searchParams.get('agent') === 'hermes')).toBe(true)

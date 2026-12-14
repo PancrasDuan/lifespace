@@ -167,11 +167,20 @@ try {
     assert.deepEqual(upgradedAgents, ['codex', 'grok', 'claude', 'workbuddy'])
     const automatic = JSON.parse((await run(process.execPath, [cli, 'sources', 'list', '--state-dir', allState])).stdout)
     assert.deepEqual(automatic, { agentsMode: 'all', agents: [] })
+    // A historical client absent from 0.1.6's list should add exactly one task.
+    const chats = join(home, '.gemini/tmp/synthetic/chats')
+    await mkdir(chats, { recursive: true, mode: 0o700 })
+    const timestamp = '2026-11-15T00:00:00Z'
+    await writeFile(join(chats, 'session-2026-11-15T00-00-synthetic.json'), JSON.stringify({
+      sessionId: 'synthetic', projectHash: 'synthetic', startTime: timestamp, lastUpdated: timestamp,
+      messages: [{ id: 'synthetic-message', timestamp, type: 'gemini', model: 'gemini-2.5-pro',
+        tokens: { input: 10, output: 2, cached: 0, thoughts: 0, tool: 0, total: 12 } }],
+    }), { mode: 0o600 })
     for (let attempt = 0; attempt < 2; attempt++) {
       const scan = JSON.parse((await run(process.execPath, [cli, 'sync', '--offline', '--state-dir', allState])).stdout)
       assert.equal(scan.scanFailed, false)
-      assert.equal(scan.scan.snapshots, 4)
-      assert.equal(scan.pending, 4)
+      assert.equal(scan.scan.snapshots, 5)
+      assert.equal(scan.pending, 5)
     }
   }
   assert.equal(JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8')).version, expected.version)

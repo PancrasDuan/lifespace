@@ -91,6 +91,10 @@ export function TokenDashboard() {
         <label><span id="token-model-label">模型</span><select aria-labelledby="token-model-label" name="model" value={modelKey} onChange={event => setModel(event.target.value)}><option value="">全部模型</option>{[...modelOptions].map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
         <button type="button" className="reset-button" disabled={period === '30' && !agent && !deviceId && !modelKey} onClick={reset}><RotateCcw size={15} />重置</button><span className="timezone">北京时间</span>
       </form></search>
+      {filtered && allUsage.error !== undefined && <div className="token-feedback" role="alert">
+        <p>Agent 列表加载失败，部分来源可能缺失。</p>
+        <button type="button" className="button" onClick={retryUsage}>重试加载来源</button>
+      </div>}
       <div className="scope-line"><span>{range.startDate.replaceAll('-', '/')} — {today.replaceAll('-', '/')}</span><span>{deviceId ? devices.data?.find(device => device.deviceId === deviceId)?.hostname ?? '所选设备' : devices.data ? `${devices.data.length} 台设备` : '设备查询中'} · {agent ? agentName(agent) : '全部 Agent'}</span></div>
       <Feedback resource={current} retry={retry} />
       <div className="metric-band" aria-label="筛选范围内的统计" aria-busy={current.loading}>
