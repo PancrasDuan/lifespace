@@ -221,7 +221,10 @@ for (const count of [0, 4, 5, 6, 14]) {
 test('agent options discover clients and filter by client id', async ({ page }) => {
   const clients = ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor', 'antigravity-cli', 'dsh', 'future-agent']
   await page.route('**/api/token/usage?*', route => {
-    const rows = clients.map(agent => ({ ...fixtureRows[0], agent }))
+    const params = new URL(route.request().url()).searchParams
+    const available = params.get('startDate') === fixedToday ? [...clients, 'new-agent'] : clients
+    const rows = available.filter(agent => !params.has('agent') || params.get('agent') === agent)
+      .map(agent => ({ ...fixtureRows[0], agent }))
     return route.fulfill({ json: { timeZone: 'Asia/Shanghai', scope: 'main', rows, nextCursor: null } })
   })
   const queries: URL[] = []
@@ -232,6 +235,8 @@ test('agent options discover clients and filter by client id', async ({ page }) 
   await agent.selectOption('grok')
   await expect(page.locator('.scope-line')).toContainText('Grok Build')
   await expect.poll(() => queries.some(url => url.searchParams.get('agent') === 'grok')).toBe(true)
+  await page.getByLabel('时间范围', { exact: true }).selectOption('1')
+  await expect(agent.locator('option[value="new-agent"]')).toHaveCount(1)
   await agent.selectOption('hermes')
   await expect(page.locator('.scope-line')).toContainText('Hermes Agent')
   await expect.poll(() => queries.some(url => url.searchParams.get('agent') === 'hermes')).toBe(true)

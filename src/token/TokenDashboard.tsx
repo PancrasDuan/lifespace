@@ -40,7 +40,13 @@ export function TokenDashboard() {
   const annual = useResource(JSON.stringify(annualQuery) + version, (owner, signal) => readSummary(owner, annualQuery, signal))
   // Options are queried outside the model/device/Agent filters. Their identities do not vanish on selection.
   const catalogue = useResource(`${range.startDate}:${today}:catalogue:${version}`, (owner, signal) => readSummary(owner, { startDate: range.startDate, endDate: today }, signal))
-  const usage = useResource(`${key}:usage:${usageVersion}`, (owner, signal) => readUsage(owner, query, signal))
+  const usageKey = `${range.startDate}:${today}:${version}:${usageVersion}`
+  const allUsage = useResource(usageKey, (owner, signal) =>
+    readUsage(owner, { startDate: range.startDate, endDate: today }, signal))
+  const filtered = Boolean(agent || deviceId || modelKey)
+  const filteredUsage = useResource(`${key}:usage:${usageVersion}`, (owner, signal) =>
+    filtered ? readUsage(owner, query, signal) : Promise.resolve([]))
+  const usage = filtered ? filteredUsage : allUsage
   const devices = useResource(`devices:${version}`, readDevices)
   const modelOptions = useMemo(() => {
     const values = new Map<string, string>()
@@ -54,8 +60,9 @@ export function TokenDashboard() {
   }, [modelOptions])
   const [agents, setAgents] = useState<string[]>([])
   useEffect(() => {
-    if (usage.data) setAgents(known => [...new Set([...known, ...usage.data!.map(row => row.agent)])])
-  }, [usage.data])
+    const rows = allUsage.data ?? usage.data
+    if (rows) setAgents(known => [...new Set([...known, ...rows.map(row => row.agent)])])
+  }, [allUsage.data, usage.data])
   const reset = () => { setPeriod('30'); setAgent(''); setDevice(''); setModel(''); selectDate(today) }
   const totals = current.data?.rowCount ? current.data.totals : undefined
   const previousTotal = previous.data?.rowCount ? previous.data.totals.metrics.total : undefined

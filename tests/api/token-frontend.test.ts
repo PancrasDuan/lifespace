@@ -52,7 +52,7 @@ describe('Token Agent display contract', () => {
     expect(source).toContain("claude: 'Claude Code'")
     expect(source).toContain("workbuddy: 'WorkBuddy'")
     expect(source).toContain("cursor: 'Cursor'")
-    expect(source).toContain('usage.data!.map(row => row.agent)')
+    expect(source).toContain('allUsage.data ?? usage.data')
     expect(source).not.toContain('尚未接入')
     expect(source).toContain("agentName(agent)")
   })

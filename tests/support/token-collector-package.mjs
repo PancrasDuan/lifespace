@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdtemp, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -123,6 +123,11 @@ try {
   // Legacy source evidence survives upgrade, but the new collector neither
   // parses nor maintains it. The value is intentionally not a valid proof.
   await run(process.execPath, ['--input-type=module', '-e', `import {DatabaseSync} from 'node:sqlite';const db=new DatabaseSync(process.argv[1]);db.prepare('INSERT INTO sources VALUES (?,?)').run('/synthetic-legacy-source','synthetic-legacy-proof');db.close()`, join(state, 'state.sqlite')])
+  const allState = join(work, 'all-state')
+  if (initialVersion !== '0.1.5') {
+    await mkdir(allState, { mode: 0o700 })
+    await copyFile(join(state, 'state.sqlite'), join(allState, 'state.sqlite'))
+  }
   const status = (await run(process.execPath, [cli, 'status', '--state-dir', state])).stdout
   assert(!status.includes(secret)); assert(!status.includes(home))
   if (initialVersion !== '0.1.5') {
@@ -160,6 +165,14 @@ try {
   } else {
     const upgradedAgents = JSON.parse((await run(process.execPath, [cli, 'sources', 'list', '--state-dir', state])).stdout).agents
     assert.deepEqual(upgradedAgents, ['codex', 'grok', 'claude', 'workbuddy'])
+    const automatic = JSON.parse((await run(process.execPath, [cli, 'sources', 'list', '--state-dir', allState])).stdout)
+    assert.deepEqual(automatic, { agentsMode: 'all', agents: [] })
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const scan = JSON.parse((await run(process.execPath, [cli, 'sync', '--offline', '--state-dir', allState])).stdout)
+      assert.equal(scan.scanFailed, false)
+      assert.equal(scan.scan.snapshots, 4)
+      assert.equal(scan.pending, 4)
+    }
   }
   assert.equal(JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8')).version, expected.version)
   assert((await run(process.execPath, [cli, '--version'])).stdout.includes(`collector ${expected.version}`))
