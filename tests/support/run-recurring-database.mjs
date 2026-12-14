@@ -253,8 +253,8 @@ try {
   const report=join(root,'.cache/recurring-http-report.json')
   // The common goal/task suites run once, on goal-model fresh + fact audit
   // via run-planning-database. These tests require recurring upgrade fixtures
-  // or exercise distinct recovery, client-version and MCP contracts.
-  const suites = ['adventure-recurring', 'adventure-recovery', 'adventure-client-version', 'adventure-mcp']
+  // or exercise distinct recovery, client-version and concurrency contracts.
+  const suites = ['adventure-recurring', 'adventure-recovery', 'adventure-client-version', 'adventure-concurrency']
     .map(name => `tests/api/${name}-database.test.ts`)
   await rm(report, { force: true })
   let httpFailure
@@ -272,7 +272,7 @@ try {
   if (browser) {
     const browserReport = join(root, '.cache/recurring-browser-report.json')
     await rm(browserReport, { force: true })
-    run(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', 'adventure-recurring-database.spec.ts', 'adventure-recovery-database.spec.ts', 'adventure-client-version-database.spec.ts', 'adventure-mcp-database.spec.ts', ...browserArgs, '--reporter=json', '--output=.cache/recurring-browser-results'], {
+    run(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', 'adventure-recurring-database.spec.ts', 'adventure-recovery-database.spec.ts', 'adventure-client-version-database.spec.ts', 'adventure-concurrency-database.spec.ts', ...browserArgs, '--reporter=json', '--output=.cache/recurring-browser-results'], {
       env: { ...env, ADVENTURE_LOCAL_RPC_URL: url, PLAYWRIGHT_PORT: process.env.PLAYWRIGHT_PORT || '5231', PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || '.cache/playwright', PLAYWRIGHT_JSON_OUTPUT_FILE: browserReport }, stdio: 'inherit',
     })
     const browser = JSON.parse(await readFile(browserReport, 'utf8'))

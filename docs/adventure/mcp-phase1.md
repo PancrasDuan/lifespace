@@ -1,6 +1,6 @@
 # #249 人生冒险 MCP 第一期方案
 
-> #249 历史设计及验收。业务工具、参数与恢复规则仍适用；原 scope 列、OAuth grant、迁移/回退仅为历史，已被 [Access](../auth-setup.md) 及 ADR 0028 取代。#260 后 Worker 决定业务资格，RPC/DB 保证一致事实和事务。
+> 历史记录。全部 Adventure MCP 工具已按 [ADR 0034](../adr/0034-retire-adventure-mcp.md) 退役，旧工具和授权说明仅供追溯。
 
 基线 `22ea729441516d17c48ef3bbf1471166b055cba6`，依赖已发布 #244 P1 / #245 / ADR 0023。交付分级：需确认（公开工具、OAuth scope、授权表 CHECK 原位修改）。已获本地实施、验证及 PR 授权；生产迁移、停流、合并发布另行授权。Issue #246–#248 不在此范围。
 
