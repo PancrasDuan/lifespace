@@ -2,7 +2,7 @@
 
 标准入口：`https://lifespace.onepeace.cc.cd/api/agent/mcp`。网页及 MCP 统一经 Cloudflare Access（Managed OAuth），Worker 校验可信 assertion、固定业务 origin，并经预配置身份映射确定原业务 owner。用户获准进入同一应用后可使用全部现有 MCP 工具；不再有应用自建的旧 grant、scope 同意页或旧 Service Token 通道。现行会话及撤销边界见 [Access](auth-setup.md)，永久退役见 [ADR 0028](adr/0028-retire-supabase-auth-and-oauth-grants.md)。客户端只配置 MCP URL，使用支持 Managed OAuth 的授权流程，不把网页 Cookie、旧 token 或服务密钥填入 Agent。
 
-当前仅提供 5 个账单工具，名单与 schema 见 [Worker](../worker/agent-mcp.ts)。服务实现版本为 3.0.0，MCP 协议版本仍按原规则协商。
+当前提供 5 个账单工具和 4 个网页收藏工具，名单与 schema 见 [Worker](../worker/agent-mcp.ts)。服务实现版本为 3.1.0，MCP 协议版本仍按原规则协商。
 
 ## 账单工具与 REST 契约
 
@@ -32,3 +32,14 @@
 ## 验证
 
 自动测试、真实隔离 PG17 + PostgREST 及浏览器、账户隔离和 Access 边界验证以 [CI](../.github/workflows/ci.yml) 为准。真实用户网页/MCP 授权与撤销由受控验收另行记录；模拟身份不是生产授权证明。[历史验收](history.md#认证与-mcp) 只供追溯。
+
+## 网页收藏工具
+
+四个工具仅操作当前访问账户。所有写入需要唯一 UUID `requestId`，成功返回 `{ saved: true }`，结果不明时保持编号和参数不变重试。多个候选先让用户选择。
+
+- `list_bookmarks` 返回按新增时间倒序的 `{ items }`，每项含 id、revision、url、title、tags。可选 keyword 在名称、网址、标签中忽略大小写匹配子串，可选 tag 精确匹配一个标签。两者同时提供时取交集。
+- `create_bookmark` 必填 url，仅接受不含账号密码的 HTTP(S) 网址。title 默认取域名，tags 默认空数组。重复网址返回 DUPLICATE。
+- `update_bookmark` 先查 id 和 revision，完整提交 url、title、tags，保留用户未要求修改的字段。
+- `delete_bookmark` 展示名称和网址，经用户明确确认后提交 id 和 revision。确认由客户端负责，服务端无法验证对话。
+
+修改或删除遇到 CONFLICT 时重新查询核对，不自动覆盖。标签最多 20 个，每个最多 32 字，沿用网页规范化与去重规则。

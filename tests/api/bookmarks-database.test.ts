@@ -64,3 +64,57 @@ describe.skipIf(!origin)('书签 Worker → PostgREST → PG17', () => {
     expect(await read(other)).toHaveLength(1)
   })
 })
+
+async function mcp(name: string, args: object, user = owner) {
+  const response = await app.request('/api/agent/mcp', {
+    method: 'POST',
+    headers: { ...testAccessHeaders(user), Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  }, env)
+  expect(response.status).toBe(200)
+  const { result } = await response.json() as { result: { structuredContent: unknown; isError?: boolean } }
+  return result.structuredContent
+}
+
+it('收藏工具拒绝伪造账户、非法网址、缺失版本与动作覆盖', async () => {
+  const input = { requestId: crypto.randomUUID(), url: create.url }
+  for (const [name, args, code] of [
+    ['list_bookmarks', { owner: other }, 'INVALID_QUERY'],
+    ['create_bookmark', { ...input, owner: other }, 'INVALID_BOOKMARK'],
+    ['create_bookmark', { ...input, action: 'delete' }, 'INVALID_BOOKMARK'],
+    ['create_bookmark', { ...input, url: 'https://user@example.org' }, 'INVALID_URL'],
+    ['update_bookmark', { ...input, id: other, title: '', tags: [] }, 'INVALID_BOOKMARK'],
+    ['delete_bookmark', { requestId: input.requestId, id: other }, 'INVALID_BOOKMARK'],
+  ] as const) expect(await mcp(name, args)).toMatchObject({ error: { code } })
+})
+
+it.skipIf(!origin)('收藏 MCP 与网页共享账户、筛选、版本和幂等回执', async () => {
+  const input = { requestId: crypto.randomUUID(), url: 'https://MCP.example.org' }
+  const saved = { saved: true }
+  const conflict = { error: { code: 'CONFLICT' } }
+  expect(await mcp('create_bookmark', input)).toEqual(saved)
+  expect(await mcp('create_bookmark', input)).toEqual(saved)
+  expect(await mcp('create_bookmark', { ...input, requestId: crypto.randomUUID() })).toMatchObject({ error: { code: 'DUPLICATE' } })
+  const [link] = await read()
+  expect(link).toMatchObject({ title: 'mcp.example.org', tags: [] })
+  expect(await mcp('list_bookmarks', { keyword: 'MCP' }, other)).toEqual({ items: [] })
+  const target = { id: link.id, revision: link.revision }
+  const edit = { ...target, requestId: crypto.randomUUID(), url: input.url, title: '参考资料', tags: ['Web', ' Web '] }
+  expect(await mcp('update_bookmark', edit, other)).toMatchObject(conflict)
+  expect(await mcp('update_bookmark', edit)).toEqual(saved)
+  expect(await mcp('update_bookmark', edit)).toEqual(saved)
+  const [updated] = await read()
+  expect(updated).toMatchObject({ title: edit.title, tags: ['Web'] })
+  for (const keyword of ['参考', 'MCP', 'web'])
+    expect(await mcp('list_bookmarks', { keyword, tag: 'Web' })).toEqual({ items: [updated] })
+  expect(await mcp('list_bookmarks', { keyword: '参考', tag: 'web' })).toEqual({ items: [] })
+  expect(await mcp('list_bookmarks', { keyword: '缺失', tag: 'Web' })).toEqual({ items: [] })
+  const remove = { ...target, requestId: crypto.randomUUID() }
+  expect(await mcp('delete_bookmark', remove)).toMatchObject(conflict)
+  remove.revision = updated.revision
+  expect(await mcp('delete_bookmark', remove, other)).toMatchObject(conflict)
+  expect(await mcp('delete_bookmark', remove)).toEqual(saved)
+  expect(await mcp('delete_bookmark', remove)).toEqual(saved)
+  expect(await mcp('create_bookmark', input)).toEqual(saved)
+  expect(await read()).toEqual([])
+})

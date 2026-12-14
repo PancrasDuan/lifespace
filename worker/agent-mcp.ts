@@ -1,3 +1,4 @@
+import { bookmarkTools, type BookmarkToolName } from './bookmark-mcp'
 import { readBoundedBody } from './read-body'
 import { ledgerCategories, ledgerLimits } from '../src/shared/ledger'
 import { ApiError, apiErrorBody } from './upstream'
@@ -7,6 +8,7 @@ const version = '2025-11-25'
 const supportedVersions = ['2025-03-26', '2025-06-18', version]
 const labels = (categories: ReadonlyArray<readonly [string, string]>) => categories.map(([code, label]) => `${code}：${label}`).join('、')
 export type AgentToolName =
+  | BookmarkToolName
   | 'list_ledger_accounts'
   | 'list_ledger_entries'
   | 'get_ledger_entry'
@@ -83,9 +85,11 @@ const tools = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   },
-] satisfies ReadonlyArray<{ name: AgentToolName; description: string; inputSchema: object; annotations: object }>
+  ...bookmarkTools,
+] as const satisfies ReadonlyArray<{ name: AgentToolName; description: string; inputSchema: object; annotations: object }>
 
 export async function handleAgentMcp(request: Request, operations: {
+  bookmark: (name: BookmarkToolName, input: unknown) => Promise<object>
   listAccounts: (input: unknown) => Promise<object>
   listEntries: (input: unknown) => Promise<object>
   getEntry: (input: unknown) => Promise<object>
@@ -115,26 +119,29 @@ export async function handleAgentMcp(request: Request, operations: {
     const params = z.object({ protocolVersion: z.string().min(1), capabilities: z.record(z.string(), z.unknown()), clientInfo: z.object({ name: z.string().min(1), version: z.string().min(1) }) }).safeParse(message.params)
     if (!params.success) return Response.json({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'Invalid initialization parameters' } })
     const negotiated = supportedVersions.includes(params.data.protocolVersion) ? params.data.protocolVersion : version
-    return Response.json({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: negotiated, capabilities: { tools: {} }, serverInfo: { name: 'lifespace-ledger', version: '3.0.0' } } })
+    return Response.json({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: negotiated, capabilities: { tools: {} }, serverInfo: { name: 'lifespace-ledger', version: '3.1.0' } } })
   }
   if (message.jsonrpc === '2.0' && message.method === 'tools/list' && message.id !== undefined) return Response.json({ jsonrpc: '2.0', id: message.id, result: { tools } })
   if (message.jsonrpc === '2.0' && message.method === 'ping' && message.id !== undefined) return Response.json({ jsonrpc: '2.0', id: message.id, result: {} })
-  if (message.jsonrpc === '2.0' && message.method === 'tools/call' && message.id !== undefined && tools.some(tool => tool.name === message.params?.name)) {
+  const name = tools.find(tool => tool.name === message.params?.name)?.name
+  if (message.method === 'tools/call' && message.id !== undefined && name) {
     const args = Object.hasOwn(message.params ?? {}, 'arguments') ? message.params!.arguments : {}
     if (typeof args !== 'object' || args === null || Array.isArray(args)) {
       return Response.json({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'Invalid tool arguments' } })
     }
     try {
       let data: object
-      if (message.params?.name === 'list_ledger_accounts') data = await operations.listAccounts(args)
-      else if (message.params?.name === 'list_ledger_entries') data = await operations.listEntries(args)
-      else if (message.params?.name === 'get_ledger_entry') data = await operations.getEntry(args)
-      else if (message.params?.name === 'create_ledger_refund') {
+      if (name === 'list_ledger_accounts') data = await operations.listAccounts(args)
+      else if (name === 'list_ledger_entries') data = await operations.listEntries(args)
+      else if (name === 'get_ledger_entry') data = await operations.getEntry(args)
+      else if (name === 'create_ledger_refund') {
         const { id, ...input } = args as Record<string, unknown>
         data = await operations.refundEntry(id, input)
-      } else {
+      } else if (name === 'create_ledger_entry') {
         if (Object.hasOwn(args, 'project')) throw new ApiError('INVALID_ENTRY', '此工具不支持指定项目', 400)
         data = await operations.createEntry(args)
+      } else {
+        data = await operations.bookmark(name, args)
       }
       return Response.json({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data } })
     } catch (error) {
