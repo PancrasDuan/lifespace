@@ -1,3 +1,4 @@
+import { callBookmarkTool } from './bookmark-mcp'
 import { bookmarks } from './bookmarks'
 import { taskSpace } from './task-space/index'
 import { Hono, type Context } from 'hono'
@@ -63,6 +64,7 @@ app.use('/api/*', async (c, next) => {
 })
 app.all('/api/agent/mcp', async c => {
   const response = await handleAgentMcp(c.req.raw, {
+    bookmark: (name, input) => callBookmarkTool(c.env, c.get('identity').id, name, input),
     listAccounts: input => readLedgerAccounts(c, input),
     listEntries: input => readLedgerList(c, input),
     getEntry: input => readLedgerDetail(c, input),

@@ -7,7 +7,7 @@ const text = z
   .trim()
   .normalize()
   .refine((s) => !/[\p{Cc}\p{Cs}]/u.test(s))
-const fields = {
+export const bookmarkFields = {
   url: z
     .string()
     .trim()
@@ -23,13 +23,13 @@ const fields = {
     )
     .max(20),
 }
-const target = { id: z.uuid(), revision: z.uuid() }
+export const bookmarkTarget = { id: z.uuid(), revision: z.uuid() }
 const command = z.strictObject({
   requestId: z.uuid(),
   change: z.discriminatedUnion('action', [
-    z.strictObject({ action: z.literal('create'), ...fields }),
-    z.strictObject({ action: z.literal('edit'), ...target, ...fields }),
-    z.strictObject({ action: z.literal('delete'), ...target }),
+    z.strictObject({ action: z.literal('create'), ...bookmarkFields }),
+    z.strictObject({ action: z.literal('edit'), ...bookmarkTarget, ...bookmarkFields }),
+    z.strictObject({ action: z.literal('delete'), ...bookmarkTarget }),
   ]),
 })
 
@@ -41,6 +41,10 @@ async function parse(request: Request) {
   } catch {
     throw new ApiError('INVALID_BODY', '请核对书签内容', 400)
   }
+  return body
+}
+
+function validateChange(body: unknown) {
   const parsed = command.safeParse(body)
   if (!parsed.success)
     throw new ApiError('INVALID_BOOKMARK', '请核对网址、名称和标签（最多 20 个，每个最多 32 字）', 400)
@@ -57,13 +61,20 @@ async function parse(request: Request) {
 }
 
 export async function bookmarks(env: Partial<CloudflareEnv>, owner: string, request?: Request) {
-  const args = request ? await parse(request) : {}
+  return runBookmarks(env, owner, request ? validateChange(await parse(request)) : undefined)
+}
+
+export function saveBookmark(env: Partial<CloudflareEnv>, owner: string, body: unknown) {
+  return runBookmarks(env, owner, validateChange(body))
+}
+
+async function runBookmarks(env: Partial<CloudflareEnv>, owner: string, change?: ReturnType<typeof validateChange>) {
   const url = URL.parse(env.SUPABASE_URL ?? '')
   const key = env.SUPABASE_SECRET_KEY
   if (url?.protocol !== 'https:' || url.username || url.password || !key)
     throw new ApiError('BOOKMARKS_CONFIG', '书签服务未配置', 503)
   try {
-    const name = request ? 'bookmarks_commit' : 'bookmarks_list'
+    const name = change ? 'bookmarks_commit' : 'bookmarks_list'
     const response = await fetch(new URL('/rest/v1/rpc/' + name, url.origin), {
       method: 'POST',
       redirect: 'manual',
@@ -73,12 +84,12 @@ export async function bookmarks(env: Partial<CloudflareEnv>, owner: string, requ
         'Content-Type': 'application/json',
         ...(key.startsWith('eyJ') ? { Authorization: 'Bearer ' + key } : {}),
       },
-      body: JSON.stringify({ p_owner: owner, ...args }),
+      body: JSON.stringify({ p_owner: owner, ...change }),
     })
     if (!response.ok || !response.body) throw Error()
     const result = JSON.parse(await readBoundedBody(response.body, 16_000_000, 12000))
-    if (!request && Array.isArray(result)) return result
-    if (request && result === 'ok') return { saved: true }
+    if (!change && Array.isArray(result)) return result
+    if (change && result === 'ok') return { saved: true }
     if (result === 'duplicate') throw new ApiError('DUPLICATE', '这个网址已收藏，请编辑已有书签。', 409)
     if (result === 'conflict') throw new ApiError('CONFLICT', '书签已变化，请刷新页面后核对。', 409)
     throw Error()
