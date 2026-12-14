@@ -18,6 +18,7 @@ jobs:
   secrets:
     outputs:
       mode: ${{ steps.mode.outputs.mode }}
+      skip_mac: ${{ steps.mode.outputs.skip_mac }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -41,10 +42,9 @@ jobs:
           CI_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           CI_FORCED: ${{ github.event.forced }}
           CI_CREATED: ${{ github.event.created }}
+        shell: bash
         run: |
-          mode=$(node scripts/ci-validation.mjs mode)
-          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
-          echo "Validation mode: $mode"
+          node scripts/ci-validation.mjs mode | tee -a "$GITHUB_OUTPUT"
 
   api:
     needs: secrets
@@ -130,7 +130,7 @@ jobs:
 
   collector_macos:
     needs: secrets
-    if: ${{ needs.secrets.outputs.mode == 'full' }}
+    if: ${{ needs.secrets.outputs.mode == 'full' && needs.secrets.outputs.skip_mac != 'true' }}
     runs-on: macos-15
     timeout-minutes: 15
     steps:

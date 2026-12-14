@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
-import { fullJobs, modeFor, validateNeeds } from '../../scripts/ci-validation.mjs'
+import { fullJobs, planFor, validateNeeds } from '../../scripts/ci-validation.mjs'
 
 test('classifies real Git changes conservatively, including moves and unavailable history', () => {
   const repo = mkdtempSync(join(tmpdir(), 'lifespace-ci-mode-'))
@@ -12,11 +12,14 @@ test('classifies real Git changes conservatively, including moves and unavailabl
   const git = (...args) => execFileSync('git', args, { cwd: repo, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   const file = (path, value) => { mkdirSync(dirname(join(repo, path)), { recursive: true }); writeFileSync(join(repo, path), value) }
   const commit = () => { git('add', '-A'); git('commit', '-m', 'synthetic'); return git('rev-parse', 'HEAD') }
-  const pr = (base, head, extra = {}) => modeFor({ event: 'pull_request', baseRef: 'main', base, head, ...extra }, repo)
-  const push = (base, head, extra = {}) => modeFor({ event: 'push', ref: 'refs/heads/main', base, head, forced: 'false', created: 'false', ...extra }, repo)
+  const plan = (base, head, extra = {}) => planFor({ event: 'pull_request', baseRef: 'main', base, head, ...extra }, repo)
+  const pr = (...args) => plan(...args).mode
+  const push = (base, head, extra = {}) => planFor({ event: 'push', ref: 'refs/heads/main', base, head, forced: 'false', created: 'false', ...extra }, repo).mode
   try {
     git('init', '-q', '-b', 'main')
     for (const path of ['README.md', 'docs/history.md', 'docs/itab-calendar-research.md', 'docs/adventure/README.md', 'docs/ledger/README.md', 'docs/token.md', 'docs/service-status-sources.md', 'CONTEXT.md', 'AGENTS.md', 'DESIGN.md', 'docs/db-worker-boundary-governance.md', 'docs/agents/solution-design.md', 'docs/auth-setup.md', 'tools/token-collector/README.md', 'tests/fixture.md', 'src/app.ts', 'scripts/task.sh', '.github/workflows/ci.yml']) file(path, 'before')
+    const workflow = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+    file('.github/workflows/ci.yml', workflow)
     const base = commit()
     file('docs/itab-calendar-research.md', 'after')
     const oneDoc = commit()
@@ -53,13 +56,34 @@ test('classifies real Git changes conservatively, including moves and unavailabl
     git('reset', '--hard', docs)
     rmSync(join(repo, 'docs/itab-calendar-research.md'))
     assert.equal(pr(docs, commit()), 'full', 'deletion')
+    git('reset', '--hard', base)
+    file('worker/bookmarks.ts', 'bookmark')
+    file('.github/workflows/ci.yml', workflow.replace(" && needs.secrets.outputs.skip_mac != 'true'", ''))
+    const web = commit()
+    assert.deepEqual(plan(base, web), { mode: 'full', skipMac: true })
+    assert.equal(plan(base, web, { baseRef: 'codex/other' }).skipMac, false)
+    assert.equal(plan(base, web, { event: 'workflow_dispatch' }).skipMac, false)
+    assert.equal(plan(base, '0'.repeat(40)).skipMac, false)
+    for (const path of ['tools/token-collector/cli.ts', 'src/shared/token-usage-contract.ts', 'src/shared/token-backend-contract.ts',
+      'tests/support/token-collector-scheduler.mjs', 'tests/api/token-collector.test.ts', 'docs/evidence/token-onboarding/package.json',
+      'package.json', 'package-lock.json', '.node-version', 'unknown/file']) {
+      git('reset', '--hard', web)
+      file(path, 'collector')
+      assert.equal(plan(base, commit()).skipMac, false, path)
+    }
+    git('reset', '--hard', web)
+    file('.github/workflows/ci.yml', workflow.replace('macos-15', 'macos-latest'))
+    assert.equal(plan(base, commit()).skipMac, false)
+    git('reset', '--hard', web)
+    renameSync(join(repo, 'tools/token-collector/README.md'), join(repo, 'worker/moved.md'))
+    assert.equal(plan(base, commit()).skipMac, false)
   } finally { rmSync(repo, { recursive: true, force: true }) }
 })
 
 const pr = { event: 'pull_request', ref: 'refs/pull/123/merge' }
 const push = { event: 'push', ref: 'refs/heads/main' }
 const needs = (mode) => ({
-  secrets: { result: 'success', outputs: { mode } },
+  secrets: { result: 'success', outputs: { mode, skip_mac: 'false' } },
   ...Object.fromEntries(fullJobs.map(job => [job, { result: mode === 'full' ? 'success' : 'skipped' }])),
 })
 
@@ -91,6 +115,22 @@ test('validate accepts only complete full success or explicitly permitted light 
   assert.throws(() => validateNeeds({}, pr))
 })
 
+test('only explicitly unaffected PRs may skip the macOS job alone', () => {
+  const value = needs('full')
+  value.secrets.outputs.skip_mac = 'true'
+  value.collector_macos.result = 'skipped'
+  assert.equal(validateNeeds(value, pr), 'full')
+  for (const event of [push, { event: 'workflow_dispatch' }]) assert.throws(() => validateNeeds(value, event))
+  for (const result of ['failure', 'cancelled', 'success', undefined])
+    assert.throws(() => validateNeeds({ ...value, collector_macos: { result } }, pr))
+  for (const job of fullJobs.filter(job => job !== 'collector_macos'))
+    assert.throws(() => validateNeeds({ ...value, [job]: { result: 'skipped' } }, pr))
+  for (const flag of ['false', '', undefined, 'yes']) {
+    value.secrets.outputs.skip_mac = flag
+    assert.throws(() => validateNeeds(value, pr))
+  }
+})
+
 test('actual validate command exits successfully only for the required results', () => {
   const run = (value, context) => spawnSync(process.execPath, ['scripts/ci-validation.mjs', 'validate'], {
     env: { ...process.env, GITHUB_EVENT_NAME: context.event, GITHUB_REF: context.ref, NEEDS: JSON.stringify(value) },
@@ -117,7 +157,11 @@ test('workflow always exposes validate with every job and only full mode runs ex
   assert.doesNotMatch(workflow, /paths-ignore|continue-on-error/)
   const jobs = [...workflow.split('jobs:\n')[1].matchAll(/^  (\w+):\s*$/gm)].map(match => match[1])
   assert.deepEqual(new Set(jobs), new Set(['secrets', ...fullJobs, 'validate']))
-  for (const job of fullJobs) assert.ok(workflow.includes(`  ${job}:\n    needs: secrets\n    if: ${'$'}{{ needs.secrets.outputs.mode == 'full' }}`))
+  assert.ok(workflow.includes('skip_mac: ${{ steps.mode.outputs.skip_mac }}'))
+  for (const job of fullJobs) {
+    const condition = job === 'collector_macos' ? " && needs.secrets.outputs.skip_mac != 'true'" : ''
+    assert.ok(workflow.includes(`  ${job}:\n    needs: secrets\n    if: ${'$'}{{ needs.secrets.outputs.mode == 'full'${condition} }}`))
+  }
   const gate = workflow.slice(workflow.indexOf('  validate:'))
   assert.match(gate, /name: validate\n    if: \$\{\{ always\(\) \}\}/)
   const dependencies = /needs: \[([^\]]+)\]/.exec(gate)[1].split(', ')
