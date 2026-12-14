@@ -2,7 +2,7 @@
 
 标准入口：`https://lifespace.onepeace.cc.cd/api/agent/mcp`。网页及 MCP 统一经 Cloudflare Access（Managed OAuth），Worker 校验可信 assertion、固定业务 origin，并经预配置身份映射确定原业务 owner。用户获准进入同一应用后可使用全部现有 MCP 工具；不再有应用自建的旧 grant、scope 同意页或旧 Service Token 通道。现行会话及撤销边界见 [Access](auth-setup.md)，永久退役见 [ADR 0028](adr/0028-retire-supabase-auth-and-oauth-grants.md)。客户端只配置 MCP URL，使用支持 Managed OAuth 的授权流程，不把网页 Cookie、旧 token 或服务密钥填入 Agent。
 
-当前 18 个工具：账单 5 个及冒险 13 个，名单与 schema 以 [Worker](../worker/agent-mcp.ts) 和 [Adventure 适配器](../worker/adventure/mcp.ts) 为准。协议协商及 `serverInfo` 由服务端提供（当前实现版本 2.2.0）。
+当前仅提供 5 个账单工具，名单与 schema 见 [Worker](../worker/agent-mcp.ts)。服务实现版本为 3.0.0，MCP 协议版本仍按原规则协商。
 
 ## 账单工具与 REST 契约
 
@@ -25,13 +25,9 @@
 
 现行账单工具包括流水列表和单笔详情两个只读工具，不提供转账、删除、账户新增/修改或历史搜索。退款前 Agent 可用 `get_ledger_entry` 读取父支出详情，并完整展示父关联（标识、原金额及时间）、本次退款金额与时间、继承账户（标识和当前名称）及分类、备注，等待明确确认；字段改变后重新完整展示并确认。信息不足时补齐核对，不猜测关联。服务端只能校验业务事实，不能独立证明外部对话已确认；未知结果继续原请求重试，不因重新核对改用新请求号。
 
-## 人生冒险（#249）
+## Adventure 工具已退役
 
-五个只读工具：`list_adventure_goals`、`get_adventure_goal`、`list_adventure_date_tasks`、`list_adventure_recurring_tasks`、`get_adventure_recurring_task`。
-
-八个写工具：`create_adventure_goal`、`edit_adventure_goal`、`create_adventure_task`、`edit_adventure_task`、`complete_adventure_task`、`create_adventure_recurring_task`、`edit_adventure_recurring_task`、`record_adventure_recurring_completion`。不提供成长/奖励流水、终态、删除、撤销、排序或通用命令。业务参数及失败恢复见 [#249 契约](adventure/mcp-phase1.md)（其中旧 scope 已退役）和 [单动作写入](adventure/write-actions.md)。
-
-全部写动作复用 REST 的严格 schema、同 owner 的固定 RPC、版本/日期/幂等事务。MCP 整个 JSON-RPC 请求最大 16 KiB，REST 32 KiB。写入前读取所需事实、版本、日期及能力，展示完整字段并等待用户明确确认。业务失败使用 `isError` 与 `structuredContent.error`。结果未知时保留原工具、requestId、expectedVersion、today（若有）及完整原 payload；确认同一账户后仅以原参数重试，不能刷新版本或换号补写。一次性完成未携带 today，未知结果跨规划日或无法确认日期时停止重试并联系维护者。
+客户端请刷新工具列表。原 13 个工具统一返回 JSON-RPC `-32602 Unknown tool`。Adventure 网页和 REST 继续可用。若此前写入结果未知，请保留原请求并核对回执，避免重复提交。详见 [ADR 0034](adr/0034-retire-adventure-mcp.md)。
 
 ## 验证
 

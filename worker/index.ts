@@ -17,7 +17,6 @@ import { readNews } from './news'
 import { readAiStatus } from './ai-status'
 import { verifyIdentity, verifyRequestBoundary, verifyTargetOrigin, type AuthEnv, type Identity } from './auth'
 import { handleAgentMcp } from './agent-mcp'
-import { adventureMcpTools } from './adventure/mcp'
 import { beginTrace, traceErrorCode, traceIdentity, withRootSpan } from './trace'
 const app = new Hono<{ Bindings: AuthEnv; Variables: { identity: Identity } }>()
 app.use('*', async (c, next) => {
@@ -64,7 +63,6 @@ app.use('/api/*', async (c, next) => {
 })
 app.all('/api/agent/mcp', async c => {
   const response = await handleAgentMcp(c.req.raw, {
-    adventure: (name, input) => adventureMcpTools[name].call(c, input),
     listAccounts: input => readLedgerAccounts(c, input),
     listEntries: input => readLedgerList(c, input),
     getEntry: input => readLedgerDetail(c, input),

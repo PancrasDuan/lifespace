@@ -8,7 +8,7 @@ Node **>=24.22.1 <25**，固定 Tokscale 4.23.0。安装、命令与恢复见[�
 
 Tokscale 独占来源解析、继承／fork／归档去重、模型与 token／价格统计。采集器执行固定 CLI，接受成功退出且通过版本、时区、JSON 结构、合法数值及日期／模型／总量一致性校验的已记录用量，不另读原始日志做 JSON、UTF-8、换行、压缩、时间戳、文件／祖先目录 stamp 或 prefix 完整性审计。正常追加、新建会话与 missing-usage 告警不阻断有效结果；支持的来源形态与 scanner 配置由固定 Tokscale 决定。
 
-全量模式省略 --client，显式模式传入当前列表。来源标识编码见 [ADR 0034](adr/0034-token-discovery.md)。同一天同名模型在不同 Agent 下合法，只有同一 `(date, client)` 内重复模型才拒绝；任一未授权 `client` 或任一分项对账失败都拒绝整份结果并保留旧快照。全量模式 agents 为空数组；0.1.5 及更早写入的状态不含 `agentsMode`，不能直接运行，`status` 只读显示 `reinitRequired`，其余命令返回 `REINIT_REQUIRED`，须先 `init --replace` 重建。重新 `init` 不继承旧来源列表，未传 `--agents` 即自动发现全部。`sources set --agents` 是显式收窄入口，`sources add --agents` 在显式列表上追加；普通 `upgrade` 与 `sync` 不改变已有模式。Claude、WorkBuddy 与 Cursor 不设置额外根，统一依赖显式 `--home`；Cursor 只读已有 Tokscale API 缓存，不自动登录或同步。
+全量模式省略 --client，显式模式传入当前列表。来源标识编码见 [ADR 0035](adr/0035-token-discovery.md)。同一天同名模型在不同 Agent 下合法，只有同一 `(date, client)` 内重复模型才拒绝；任一未授权 `client` 或任一分项对账失败都拒绝整份结果并保留旧快照。全量模式 agents 为空数组；0.1.5 及更早写入的状态不含 `agentsMode`，不能直接运行，`status` 只读显示 `reinitRequired`，其余命令返回 `REINIT_REQUIRED`，须先 `init --replace` 重建。重新 `init` 不继承旧来源列表，未传 `--agents` 即自动发现全部。`sources set --agents` 是显式收窄入口，`sources add --agents` 在显式列表上追加；普通 `upgrade` 与 `sync` 不改变已有模式。Claude、WorkBuddy 与 Cursor 不设置额外根，统一依赖显式 `--home`；Cursor 只读已有 Tokscale API 缓存，不自动登录或同步。
 
 stderr 只转为固定本地诊断：`TOKSCALE_PRICING_WARNING`、`TOKSCALE_MISSING_USAGE`、`TOKSCALE_CURSOR_CACHE_UNAVAILABLE` 或 `TOKSCALE_DIAGNOSTIC`。不回显原始内容、路径、ID 或日志片段，不把所有 warning 当过程失败。失败退出／超时、JSON／结构／数值异常、版本／时区冲突或联合总量不一致则不替换旧汇总，不分配新请求。有效重算可以增加、减少或移除旧模型；未知／null／缺失不补零。新 graph 中没有旧日期时保留该日期旧值，用 `retainedDates` 和 `GRAPH_DAY_ABSENT` 说明，不制造零或清空。
 

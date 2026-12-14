@@ -2,20 +2,18 @@ import { readBoundedBody } from './read-body'
 import { ledgerCategories, ledgerLimits } from '../src/shared/ledger'
 import { ApiError, apiErrorBody } from './upstream'
 import { z } from 'zod'
-import { adventureToolDescriptions, isAdventureTool, type AdventureToolName } from './adventure/mcp'
 
 const version = '2025-11-25'
 const supportedVersions = ['2025-03-26', '2025-06-18', version]
 const labels = (categories: ReadonlyArray<readonly [string, string]>) => categories.map(([code, label]) => `${code}：${label}`).join('、')
 export type AgentToolName =
-  | AdventureToolName
   | 'list_ledger_accounts'
   | 'list_ledger_entries'
   | 'get_ledger_entry'
   | 'create_ledger_entry'
   | 'create_ledger_refund'
 
-const ledgerTools = [
+const tools = [
   {
     name: 'list_ledger_accounts', description: '查询当前用户的全部交易账户及余额。',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
@@ -87,10 +85,7 @@ const ledgerTools = [
   },
 ] satisfies ReadonlyArray<{ name: AgentToolName; description: string; inputSchema: object; annotations: object }>
 
-const tools = [...ledgerTools, ...adventureToolDescriptions]
-
 export async function handleAgentMcp(request: Request, operations: {
-  adventure: (name: AdventureToolName, input: unknown) => Promise<object>
   listAccounts: (input: unknown) => Promise<object>
   listEntries: (input: unknown) => Promise<object>
   getEntry: (input: unknown) => Promise<object>
@@ -120,20 +115,18 @@ export async function handleAgentMcp(request: Request, operations: {
     const params = z.object({ protocolVersion: z.string().min(1), capabilities: z.record(z.string(), z.unknown()), clientInfo: z.object({ name: z.string().min(1), version: z.string().min(1) }) }).safeParse(message.params)
     if (!params.success) return Response.json({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'Invalid initialization parameters' } })
     const negotiated = supportedVersions.includes(params.data.protocolVersion) ? params.data.protocolVersion : version
-    return Response.json({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: negotiated, capabilities: { tools: {} }, serverInfo: { name: 'lifespace-ledger', version: '2.2.0' } } })
+    return Response.json({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: negotiated, capabilities: { tools: {} }, serverInfo: { name: 'lifespace-ledger', version: '3.0.0' } } })
   }
   if (message.jsonrpc === '2.0' && message.method === 'tools/list' && message.id !== undefined) return Response.json({ jsonrpc: '2.0', id: message.id, result: { tools } })
   if (message.jsonrpc === '2.0' && message.method === 'ping' && message.id !== undefined) return Response.json({ jsonrpc: '2.0', id: message.id, result: {} })
   if (message.jsonrpc === '2.0' && message.method === 'tools/call' && message.id !== undefined && tools.some(tool => tool.name === message.params?.name)) {
-    const name = message.params!.name as AgentToolName
     const args = Object.hasOwn(message.params ?? {}, 'arguments') ? message.params!.arguments : {}
     if (typeof args !== 'object' || args === null || Array.isArray(args)) {
       return Response.json({ jsonrpc: '2.0', id: message.id, error: { code: -32602, message: 'Invalid tool arguments' } })
     }
     try {
       let data: object
-      if (isAdventureTool(name)) data = await operations.adventure(name, args)
-      else if (message.params?.name === 'list_ledger_accounts') data = await operations.listAccounts(args)
+      if (message.params?.name === 'list_ledger_accounts') data = await operations.listAccounts(args)
       else if (message.params?.name === 'list_ledger_entries') data = await operations.listEntries(args)
       else if (message.params?.name === 'get_ledger_entry') data = await operations.getEntry(args)
       else if (message.params?.name === 'create_ledger_refund') {
