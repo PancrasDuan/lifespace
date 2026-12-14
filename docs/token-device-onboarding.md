@@ -6,21 +6,21 @@
 
 ## 同一包和私有传输
 
-发行包未发布 npm；不使用 `npm install @lifespace/token-collector`。两设备使用同一份 0.1.6 归档，不在设备端重新 pack：
+发行包未发布 npm；不使用 `npm install @lifespace/token-collector`。两设备使用同一份 0.1.7 归档，不在设备端重新 pack：
 
 | 项目 | 固定值 |
 | --- | --- |
-| 包 | `lifespace-token-collector-0.1.6.tgz`，27,779 字节，13 个文件 |
-| SHA-256 | `64cc719bf0cb262f5895f5e81792574b5d48b1892df4db28ba4e808ee21c306e` |
-| 声明源码 | `docs/evidence/token-onboarding/package.json` 中的 14 项；摘要 `df412fd9c01e2645bc1fc8e2f25fb2ad21c502d16ef0662d9fbadc7d4c37d1c0` |
+| 包 | `lifespace-token-collector-0.1.7.tgz`，28,185 字节，13 个文件 |
+| SHA-256 | `253db5eadcace0f2a0dcbdd2f123e354dfe0d4373607ba9ed3e458bf8a67284e` |
+| 声明源码 | `docs/evidence/token-onboarding/package.json` 中的 14 项；摘要 `f0098d8639e26996fe6e990346dc8cf23e2cf353df01f88b18e71aa6dca685c4` |
 | 运行时 | Node >=24.22.1 <25；仓库CI固定24.22.1；安装自动取得固定 Tokscale 4.23.0 和 Zod 4.6.7，保留 optional dependencies |
-| 私有副本 | 受控私有目录中的 `lifespace-token-collector-0.1.6.tgz`；不在仓库或公共位置 |
+| 私有副本 | 受控私有目录中的 `lifespace-token-collector-0.1.7.tgz`；不在仓库或公共位置 |
 
 0.1.3 按[ADR0020](adr/0020-token-recorded-usage-authority.md)接受固定 Tokscale 成功且通过输出校验的已记录用量。missing-usage／价格／未知告警只保留固定脱敏类别，不再逐文件审计或冻结有效统计；真正失败、无效输出、版本／时区冲突继续保留旧统计与待传请求。有效更正可增可减或移除模型，graph缺席的旧日期保留，不补未知为0。Node >=24.22.1 <25的已测基线保持。
 
-0.1.6支持Codex、Grok Build（`grok`）、Hermes Agent（`hermes`）、Claude Code（`claude`）、WorkBuddy（`workbuddy`）和Cursor（`cursor`）；默认采集全部六个来源，只有显式填写`--agents`才收窄。0.1.5及更早写入的状态不含来源模式，不能直接运行：`status`只读显示`reinitRequired`，其余命令返回`REINIT_REQUIRED`。升级后须用`init --replace`重建配置并重新完成一次浏览器批准；旧来源列表不会被继承，未传`--agents`即采集全部六个，需要收窄就显式传。重新init会重新登记设备并触发一次按新来源的全量扫描与重传，服务端对同内容返回`unchanged`：只更新generation/revision/received_at等元数据，不重写metrics、cost或模型行，因此相同内容不会重复计入用量。要收窄或重新指定来源，执行`sources set --agents ...`，再用`sources list`核对；`sources add` 只会在显式列表上追加。一次调用只传当前列表，缺少某个来源目录不影响其他来源。Claude、WorkBuddy与Cursor只依赖`--home`；Cursor只读`<source-home>/.config/tokscale/cursor-cache/usage*.json`，采集器不代为`cursor login`/`sync`，操作者须在采集器之外准备缓存。已有0.1.5安装先校验归档，再用原CLI的`upgrade --archive /absolute/lifespace-token-collector-0.1.6.tgz --prefix /absolute/installation --apply --state-dir /absolute/private/state`保持原state升级，然后执行`init --replace`。重建后先手动核对新扫描成功和实际回执，再按指定设备授权安排timer。旧队列成功上传不能代替`scanFailed=false`。
+0.1.7 默认让 Tokscale 自动发现所有本地来源。0.1.6 全量设备升级后自动扩大范围，显式列表继续生效，可用 sources set --agents all 恢复全量。0.1.5 及更早版本仍需 init --replace 和浏览器批准。
 
-0.1.0–0.1.5的归档、目录和校验值按受控私有位置分别保存，不覆盖；本仓库只记录映射，不证明每个历史副本在当前机器仍可取得。0.1.6有独立归档、来源映射和六文件目录 `test-results/token235/onboarding-0.1.6/`，包括包、向导、只读对账辅助、本说明、SHA256SUMS和来源记录。只传该目录，不传 `.env`、用户状态、原始日志或整个工作区。
+0.1.0–0.1.6的归档、目录和校验值按受控私有位置分别保存，不覆盖；本仓库只记录映射，不证明每个历史副本在当前机器仍可取得。0.1.7有独立归档、来源映射和六文件目录 `test-results/token296/onboarding-0.1.7/`，包括包、向导、只读对账辅助、本说明、SHA256SUMS和来源记录。只传该目录，不传 `.env`、用户状态、原始日志或整个工作区。
 
 已发现的 Orca CLI 提供本地文件打开和浏览器 upload/download，但没有通用的主机间文件传输命令，当前也没有远程目标。操作者能直接读本机文件时复制上述目录；远端设备则由总控取得已有受控 SSH/SFTP/文件传输目标后，先列出准确源目录和目标目录，再通过该已有连接复制。缺少连接时由用户以自己的受控文件渠道取得这几个非敏感发行文件。尚未进行跨主机传输，不公开 npm、GitHub Release、生产下载路由或临时公网服务。
 
@@ -37,24 +37,24 @@ bash token-device-onboarding.sh
 
 `SHA256SUMS` 校验复制完整性，不能替代可信来源；采集器归档还由向导对照上表硬编码 SHA 验证。安装要联网下载精确 runtime 依赖，这不是全离线镜像。向导保留 wizard 技能原库，仅新增阶段；交互只在选定设备本机运行，不把登录密码或令牌复制到聊天。
 
-## macOS 从 0.1.5 升级到 0.1.6
+## macOS 从 0.1.6 升级到 0.1.7
 
 以下命令在目标 Mac 的用户终端执行，不要用 `sudo`。先确认归档 SHA-256 与字节数，再升级。
 
 ```sh
 INSTALL="$HOME/.local/lib/lifespace-token-collector"   # 替换为实际安装目录
 STATE="$HOME/Library/Application Support/LifeSpace/token"
-ARCHIVE="$HOME/Downloads/lifespace-token-collector-0.1.6.tgz"
+ARCHIVE="$HOME/Downloads/lifespace-token-collector-0.1.7.tgz"
 
-shasum -a 256 "$ARCHIVE"   # 期望 64cc719bf0cb262f5895f5e81792574b5d48b1892df4db28ba4e808ee21c306e
-stat -f%z "$ARCHIVE"       # 期望 27779
+shasum -a 256 "$ARCHIVE"   # 期望 253db5eadcace0f2a0dcbdd2f123e354dfe0d4373607ba9ed3e458bf8a67284e
+stat -f%z "$ARCHIVE"       # 期望 28185
 ```
 
 1. 停定时任务并备份状态：
 
 ```sh
 "$INSTALL/node_modules/.bin/lifespace-usage" timer uninstall --apply --state-dir "$STATE"
-cp -pR "$STATE" "$HOME/lifespace-token-backup-0.1.5"
+cp -pR "$STATE" "$HOME/lifespace-token-backup-0.1.6"
 ```
 
 2. 用旧 CLI 升级安装：
@@ -65,22 +65,7 @@ cp -pR "$STATE" "$HOME/lifespace-token-backup-0.1.5"
 node -e "console.log(require('$INSTALL/node_modules/@lifespace/token-collector/package.json').version)"
 ```
 
-3. 确认旧状态被识别为需重建，然后重建配置：
-
-```sh
-"$INSTALL/node_modules/.bin/lifespace-usage" status --state-dir "$STATE"
-# 期望 reinitRequired: true、agents: null
-
-"$INSTALL/node_modules/.bin/lifespace-usage" init --replace --state-dir "$STATE"
-# 默认全部六个来源；收窄时追加 --agents codex,grok
-```
-
-用浏览器打开输出的确认地址并输入设备码批准（约 10 分钟有效），再领取凭据：
-
-```sh
-"$INSTALL/node_modules/.bin/lifespace-usage" authorize --wait --state-dir "$STATE"
-# 期望 {"status":"claimed"}
-```
+3. 执行 status 核对 reinitRequired 为 false，来源模式符合预期。
 
 4. 先本地扫描，再在线同步：
 
@@ -96,7 +81,7 @@ node -e "console.log(require('$INSTALL/node_modules/@lifespace/token-collector/p
 "$INSTALL/node_modules/.bin/lifespace-usage" timer install --hours 1 --apply --state-dir "$STATE"
 launchctl print "gui/$(id -u)/com.lifespace.token-collector" | head -20
 "$INSTALL/node_modules/.bin/lifespace-usage" status --state-dir "$STATE"
-# 期望 reinitRequired: false、agentsMode: all、agents 为六个、pending: 0、errors: []
+# 期望 reinitRequired: false、agentsMode: all、agents 为 []、pending: 0、errors: []
 ```
 
 6. 可选启用 Cursor（采集器不会代登录）：
@@ -106,9 +91,9 @@ launchctl print "gui/$(id -u)/com.lifespace.token-collector" | head -20
 "$INSTALL/node_modules/.bin/tokscale" cursor sync --json
 ```
 
-之后 `status` 中的 `TOKSCALE_CURSOR_CACHE_UNAVAILABLE` 应消失。
+在下一次扫描后核对 Cursor 实际记录。
 
-回退：先 `timer uninstall --apply`，再用 `upgrade --archive <0.1.5 归档> --prefix "$INSTALL" --apply` 重装。0.1.5 归档为 `lifespace-token-collector-0.1.5.tgz`，26,433 字节，SHA-256 `c029b83353ad36df6725906a24e0fcf7871bed3cb12d351fd8b36e92c7210646`；如需回退状态库，停任务后用备份覆盖 `$STATE`。
+回退时停任务，使用原 0.1.6 归档回装，必要时恢复升级前的状态备份。
 
 注意事项：`init --replace` 不允许改 server 或 source-home；重新 init 会重新登记同一设备（generation +1）并触发一次全量重扫与重传，服务端对相同内容返回 `unchanged`，不会重复计数。`COLLECTOR_BUSY` 表示有同步进程在跑，等待后重试。
 

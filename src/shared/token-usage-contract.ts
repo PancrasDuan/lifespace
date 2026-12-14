@@ -113,6 +113,15 @@ export const tokenUsageContentSchema = z.strictObject({
 })
 export type TokenUsageContent = z.infer<typeof tokenUsageContentSchema>
 
+// Stored IDs must start with a letter. Escape the prefix itself to avoid collisions.
+export function tokenAgentId(client: string): string {
+  return /^[0-9]|^ts-/.test(client) ? 'ts-' + client : client
+}
+
+export function tokenAgentClient(id: string): string {
+  return id.replace(/^ts-(?=[0-9]|ts-)/, '')
+}
+
 export const tokenUsageIdentitySchema = z.strictObject({
   // Application-specific opaque ID; raw system identifiers never belong here.
   deviceId: z.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/),

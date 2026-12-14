@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdtemp, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
@@ -42,9 +42,9 @@ try {
     assert.match(initialHelp, /sources add --agents grok,hermes/)
     assert.match(initialHelp, /collector 0\.1\.5/)
   }
-  if (initialVersion === '0.1.6') {
+  if (initialVersion !== '0.1.5') {
     assert.match(initialHelp, /sources set --agents codex,grok/)
-    assert.match(initialHelp, /collector 0\.1\.6/)
+    assert(initialHelp.includes('collector ' + initialVersion))
   }
   // Exercise the real OS identity probe without printing its value. Synthetic
   // logs below stay separate from the user's real sources and device state.
@@ -123,10 +123,15 @@ try {
   // Legacy source evidence survives upgrade, but the new collector neither
   // parses nor maintains it. The value is intentionally not a valid proof.
   await run(process.execPath, ['--input-type=module', '-e', `import {DatabaseSync} from 'node:sqlite';const db=new DatabaseSync(process.argv[1]);db.prepare('INSERT INTO sources VALUES (?,?)').run('/synthetic-legacy-source','synthetic-legacy-proof');db.close()`, join(state, 'state.sqlite')])
+  const allState = join(work, 'all-state')
+  if (initialVersion !== '0.1.5') {
+    await mkdir(allState, { mode: 0o700 })
+    await copyFile(join(state, 'state.sqlite'), join(allState, 'state.sqlite'))
+  }
   const status = (await run(process.execPath, [cli, 'status', '--state-dir', state])).stdout
   assert(!status.includes(secret)); assert(!status.includes(home))
-  if (initialVersion === '0.1.6') {
-    assert.deepEqual(JSON.parse(status).agents, allAgents)
+  if (initialVersion !== '0.1.5') {
+    assert.deepEqual(JSON.parse(status).agents, initialVersion === '0.1.6' ? allAgents : [])
     assert.equal(JSON.parse(status).agentsMode, 'all')
     assert.equal(JSON.parse(status).reinitRequired, false)
     const narrowed = JSON.parse((await run(process.execPath, [cli, 'sources', 'set', '--agents', 'codex,grok,claude,workbuddy', '--state-dir', state])).stdout)
@@ -152,14 +157,31 @@ try {
     }
     await run(process.execPath, ['--input-type=module', '-e', `import {Store} from ${JSON.stringify(pathToFileURL(join(packageRoot, 'dist/tools/token-collector/store.js')).href)};const s=await Store.open(process.argv[1]);s.set('config',{...s.legacyConfig(),agents:${JSON.stringify(allAgents)},agentsMode:'all'});s.close();`, state])
     const reinitialized = JSON.parse((await run(process.execPath, [cli, 'status', '--state-dir', state])).stdout)
-    assert.deepEqual(reinitialized.agents, allAgents); assert.equal(reinitialized.agentsMode, 'all'); assert.equal(reinitialized.reinitRequired, false)
+    assert.deepEqual(reinitialized.agents, []); assert.equal(reinitialized.agentsMode, 'all'); assert.equal(reinitialized.reinitRequired, false)
     const combined = JSON.parse((await run(process.execPath, [cli, 'sync', '--offline', '--state-dir', state])).stdout)
     assert.equal(combined.scanFailed, false); assert.equal(combined.pending, 4)
     const agents = await run(process.execPath, ['--input-type=module', '-e', `import {DatabaseSync} from 'node:sqlite';const db=new DatabaseSync(process.argv[1],{readOnly:true});console.log(db.prepare('SELECT date,agent FROM rollups ORDER BY date,agent').all().map(r=>r.date+'/'+r.agent).join(','));db.close()`, join(state, 'state.sqlite')])
     assert.equal(agents.stdout.trim(), '2026-11-15/claude,2026-11-15/codex,2026-11-15/grok,2026-11-15/workbuddy')
   } else {
     const upgradedAgents = JSON.parse((await run(process.execPath, [cli, 'sources', 'list', '--state-dir', state])).stdout).agents
-    assert.deepEqual(upgradedAgents, initialVersion === '0.1.6' ? ['codex', 'grok', 'claude', 'workbuddy'] : allAgents)
+    assert.deepEqual(upgradedAgents, ['codex', 'grok', 'claude', 'workbuddy'])
+    const automatic = JSON.parse((await run(process.execPath, [cli, 'sources', 'list', '--state-dir', allState])).stdout)
+    assert.deepEqual(automatic, { agentsMode: 'all', agents: [] })
+    // A historical client absent from 0.1.6's list should add exactly one task.
+    const chats = join(home, '.gemini/tmp/synthetic/chats')
+    await mkdir(chats, { recursive: true, mode: 0o700 })
+    const timestamp = '2026-11-15T00:00:00Z'
+    await writeFile(join(chats, 'session-2026-11-15T00-00-synthetic.json'), JSON.stringify({
+      sessionId: 'synthetic', projectHash: 'synthetic', startTime: timestamp, lastUpdated: timestamp,
+      messages: [{ id: 'synthetic-message', timestamp, type: 'gemini', model: 'gemini-2.5-pro',
+        tokens: { input: 10, output: 2, cached: 0, thoughts: 0, tool: 0, total: 12 } }],
+    }), { mode: 0o600 })
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const scan = JSON.parse((await run(process.execPath, [cli, 'sync', '--offline', '--state-dir', allState])).stdout)
+      assert.equal(scan.scanFailed, false)
+      assert.equal(scan.scan.snapshots, 5)
+      assert.equal(scan.pending, 5)
+    }
   }
   assert.equal(JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8')).version, expected.version)
   assert((await run(process.execPath, [cli, '--version'])).stdout.includes(`collector ${expected.version}`))
@@ -176,16 +198,14 @@ try {
     }`
   await run(process.execPath, ['--input-type=module', '-e', costs])
   const rescanned = JSON.parse((await run(process.execPath, [cli, 'sync', '--offline', '--rescan', '--state-dir', state])).stdout)
-  // A same-version reinstall has one task per authorized source. A legacy
-  // 0.1.5 state is re-initialized to all sources first; a 0.1.4 state has one
-  // Codex task and the statisticsVersion bump reallocates that one.
-  assert.equal(rescanned.pending, initialVersion === '0.1.5' ? 4 : initialVersion === '0.1.6' ? 4 : 2)
+  // Discovery changes neither historical content nor its statistics version.
+  assert.equal(rescanned.pending, 4)
   assert.equal(rescanned.scanFailed, false); assert.deepEqual(rescanned.scan.retainedDates, [])
   const totals = await run(process.execPath, ['--input-type=module', '-e', `import {DatabaseSync} from 'node:sqlite';const db=new DatabaseSync(process.argv[1],{readOnly:true});console.log(JSON.parse(db.prepare("SELECT snapshot FROM rollups WHERE agent='codex'").get().snapshot).content.metrics.total);db.close()`, join(state, 'state.sqlite')])
   assert.equal(Number(totals.stdout), 12)
   await writeFile(join(home, '.codex/sessions/interrupted.jsonl'), JSON.stringify({ timestamp: '2026-11-15T00:00:00Z', type: 'response_item', payload: { type: 'message', content: [{ text: 'synthetic-private-package-warning' }] } }) + '\n')
   const warned = JSON.parse((await run(process.execPath, [cli, 'sync', '--offline', '--rescan', '--state-dir', state])).stdout)
-  assert.equal(warned.scanFailed, false); assert.equal(warned.pending, initialVersion === '0.1.5' ? 4 : initialVersion === '0.1.6' ? 4 : 2)
+  assert.equal(warned.scanFailed, false); assert.equal(warned.pending, 4)
   assert(warned.scan.diagnostics.includes('TOKSCALE_MISSING_USAGE'))
   assert(!JSON.stringify(warned).includes('synthetic-private-package-warning'))
   const legacy = await run(process.execPath, ['--input-type=module', '-e', `import {DatabaseSync} from 'node:sqlite';const db=new DatabaseSync(process.argv[1],{readOnly:true});console.log(db.prepare('SELECT proof FROM sources WHERE path=?').get('/synthetic-legacy-source').proof);db.close()`, join(state, 'state.sqlite')])
@@ -193,5 +213,5 @@ try {
   assert.equal((await stat(join(state, 'state.sqlite'))).mode & 0o777, 0o600)
   const tokscale = JSON.parse(await readFile(join(prefix, 'node_modules/@tokscale/cli/package.json'), 'utf8'))
   assert.equal(tokscale.version, '4.23.0')
-  console.log(JSON.stringify({ packedFiles: result.files.length, archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), package: `${expected.name}@${expected.version}`, runtimeTokscale: tokscale.version, platform: process.platform, systemIdentity: 'real read-only probe stable; value not logged', outsideRepository: true, actualScan: '12 Codex, 24 Grok, 190 Claude and 42 WorkBuddy tokens before/after upgrade; Cursor cache absent', agents: 'default all six sources; explicit narrowing via --agents or sources set; add remains idempotent', upgrade: { from: initialVersion, to: expected.version, sqlitePreserved: true }, costResidues: 'three independent repeated-sum scenarios accepted; significant errors rejected', warnings: 'accepted/redacted; Cursor cache warning covered by API test; legacy source proof preserved without use', timer: 'plan only; no system timer installed' }))
+  console.log(JSON.stringify({ packedFiles: result.files.length, archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), package: `${expected.name}@${expected.version}`, runtimeTokscale: tokscale.version, platform: process.platform, systemIdentity: 'real read-only probe stable; value not logged', outsideRepository: true, actualScan: '12 Codex, 24 Grok, 190 Claude and 42 WorkBuddy tokens before/after upgrade; Cursor cache absent', agents: 'dynamic discovery; explicit narrowing via --agents or sources set; add remains idempotent', upgrade: { from: initialVersion, to: expected.version, sqlitePreserved: true }, costResidues: 'three independent repeated-sum scenarios accepted; significant errors rejected', warnings: 'accepted/redacted; Cursor cache warning covered by API test; legacy source proof preserved without use', timer: 'plan only; no system timer installed' }))
 } finally { await rm(work, { recursive: true, force: true }) }

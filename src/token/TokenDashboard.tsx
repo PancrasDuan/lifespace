@@ -4,14 +4,15 @@ import type { TokenDashboardSummary } from '../shared/token-backend-contract'
 import { beijingToday, periodRange, periods, type Period } from './dates'
 import { readSummary, readUsage, readDevices, type Query } from './api'
 import { useResource, type Resource } from './useResource'
-import { compact, fullCount, rate, money, coverageLabel, costText, modelName, modelColor } from './format'
+import { tokenAgentClient } from '../shared/token-usage-contract'
+import { compact, detailCount, fullCount, rate, money, coverageLabel, costText, modelName, modelColor } from './format'
 import { TokenTrend } from './TokenTrend'
 import { TokenCalendar } from './TokenCalendar'
 import { TokenDevices } from './TokenDevices'
 import { Feedback } from './Feedback'
 
-const agentNames: Record<string, string> = { codex: 'Codex', grok: 'Grok Build', hermes: 'Hermes Agent', claude: 'Claude Code', workbuddy: 'WorkBuddy', cursor: 'Cursor' }
-const agentName = (agent: string) => agentNames[agent] ?? agent
+const agentNames: Record<string, string> = { codex: 'Codex', grok: 'Grok Build', hermes: 'Hermes Agent', claude: 'Claude Code', workbuddy: 'WorkBuddy', cursor: 'Cursor', 'antigravity-cli': 'Antigravity CLI', dsh: 'DeepSeek' }
+const agentName = (agent: string) => Object.hasOwn(agentNames, agent) ? agentNames[agent] : tokenAgentClient(agent)
 
 export function TokenDashboard() {
   const [today, setToday] = useState(beijingToday)
@@ -39,7 +40,13 @@ export function TokenDashboard() {
   const annual = useResource(JSON.stringify(annualQuery) + version, (owner, signal) => readSummary(owner, annualQuery, signal))
   // Options are queried outside the model/device/Agent filters. Their identities do not vanish on selection.
   const catalogue = useResource(`${range.startDate}:${today}:catalogue:${version}`, (owner, signal) => readSummary(owner, { startDate: range.startDate, endDate: today }, signal))
-  const usage = useResource(`${key}:usage:${usageVersion}`, (owner, signal) => readUsage(owner, query, signal))
+  const usageKey = `${range.startDate}:${today}:${version}:${usageVersion}`
+  const allUsage = useResource(usageKey, (owner, signal) =>
+    readUsage(owner, { startDate: range.startDate, endDate: today }, signal))
+  const filtered = Boolean(agent || deviceId || modelKey)
+  const filteredUsage = useResource(`${key}:usage:${usageVersion}`, (owner, signal) =>
+    filtered ? readUsage(owner, query, signal) : Promise.resolve([]))
+  const usage = filtered ? filteredUsage : allUsage
   const devices = useResource(`devices:${version}`, readDevices)
   const modelOptions = useMemo(() => {
     const values = new Map<string, string>()
@@ -51,10 +58,11 @@ export function TokenDashboard() {
     let index = 0
     return new Map([...modelOptions.keys()].map(key => [key, key === 'null' ? modelColor(3) : modelColor(index++ % 3)]))
   }, [modelOptions])
-  const [agents, setAgents] = useState(['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'])
+  const [agents, setAgents] = useState<string[]>([])
   useEffect(() => {
-    if (usage.data) setAgents(known => [...new Set([...known, ...usage.data!.map(row => row.agent)])])
-  }, [usage.data])
+    const rows = allUsage.data ?? usage.data
+    if (rows) setAgents(known => [...new Set([...known, ...rows.map(row => row.agent)])])
+  }, [allUsage.data, usage.data])
   const reset = () => { setPeriod('30'); setAgent(''); setDevice(''); setModel(''); selectDate(today) }
   const totals = current.data?.rowCount ? current.data.totals : undefined
   const previousTotal = previous.data?.rowCount ? previous.data.totals.metrics.total : undefined
@@ -83,6 +91,10 @@ export function TokenDashboard() {
         <label><span id="token-model-label">模型</span><select aria-labelledby="token-model-label" name="model" value={modelKey} onChange={event => setModel(event.target.value)}><option value="">全部模型</option>{[...modelOptions].map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
         <button type="button" className="reset-button" disabled={period === '30' && !agent && !deviceId && !modelKey} onClick={reset}><RotateCcw size={15} />重置</button><span className="timezone">北京时间</span>
       </form></search>
+      {filtered && allUsage.error !== undefined && <div className="token-feedback" role="alert">
+        <p>Agent 列表加载失败，部分来源可能缺失。</p>
+        <button type="button" className="button" onClick={retryUsage}>重试加载来源</button>
+      </div>}
       <div className="scope-line"><span>{range.startDate.replaceAll('-', '/')} — {today.replaceAll('-', '/')}</span><span>{deviceId ? devices.data?.find(device => device.deviceId === deviceId)?.hostname ?? '所选设备' : devices.data ? `${devices.data.length} 台设备` : '设备查询中'} · {agent ? agentName(agent) : '全部 Agent'}</span></div>
       <Feedback resource={current} retry={retry} />
       <div className="metric-band" aria-label="筛选范围内的统计" aria-busy={current.loading}>
@@ -99,7 +111,7 @@ export function TokenDashboard() {
     <TokenCalendar today={today} resource={annual} selectedDate={selectedDate} selectDate={selectDate} retry={retry} />
     <div className="bottom-grid">
       <TokenDevices resource={devices} deviceId={deviceId} refresh={retry} />
-      <section className="panel daily-panel" aria-labelledby="daily-title"><h2 id="daily-title"><button type="button" className="daily-toggle" aria-expanded={expanded} aria-controls="token-daily-details" onClick={() => setExpanded(value => !value)}><ChevronDown className="disclosure-icon" size={16} /><span>日统计明细</span><span className="small-note">{daily.length} 天</span></button></h2><div id="token-daily-details" ref={details} tabIndex={expanded ? 0 : -1} className="table-scroll" role="region" aria-label="每日统计表"><div className="table-inner"><Feedback resource={usage} retry={retry} label="正在读取完整明细…" />{usage.data && <><table><thead><tr><th scope="col">日期</th><th scope="col">总 Token</th><th scope="col">缓存命中</th><th scope="col">API 估算</th></tr></thead><tbody>{[...daily].reverse().map(day => <tr key={day.date}><th scope="row">{day.date.replaceAll('-', '/')}</th><td>{fullCount(day.metrics.total)}</td><td>{rate(day.metrics)}</td><td title={costText(day.costs)}>{day.costs.map(cost => `${money(cost.apiEstimate, cost.currency)}${coverageLabel[cost.coverage] ? `（${coverageLabel[cost.coverage]}）` : ''}`).join('；')}</td></tr>)}{!daily.length && <tr><td colSpan={4}>当前筛选下没有记录</td></tr>}</tbody></table><p className="small-note">已读取 {usage.data.length} 份设备日汇总{usage.data.length !== current.data?.rowCount ? ' · 同步中数据已变化，请刷新核对' : ''}</p></>}</div></div></section>
+      <section className="panel daily-panel" aria-labelledby="daily-title"><h2 id="daily-title"><button type="button" className="daily-toggle" aria-expanded={expanded} aria-controls="token-daily-details" onClick={() => setExpanded(value => !value)}><ChevronDown className="disclosure-icon" size={16} /><span>日统计明细</span><span className="small-note">{daily.length} 天</span></button></h2><div id="token-daily-details" ref={details} tabIndex={expanded ? 0 : -1} className="table-scroll" role="region" aria-label="每日统计表"><div className="table-inner"><Feedback resource={usage} retry={retry} label="正在读取完整明细…" />{usage.data && <><table><thead><tr><th scope="col">日期</th><th scope="col">总 Token</th><th scope="col">缓存命中</th><th scope="col">API 估算</th></tr></thead><tbody>{[...daily].reverse().map(day => <tr key={day.date}><th scope="row">{day.date.replaceAll('-', '/')}</th><td title={fullCount(day.metrics.total)}><span aria-hidden="true">{detailCount(day.metrics.total)}</span><span className="sr-only">{fullCount(day.metrics.total)}</span></td><td>{rate(day.metrics)}</td><td title={costText(day.costs)}>{day.costs.map(cost => `${money(cost.apiEstimate, cost.currency)}${coverageLabel[cost.coverage] ? `（${coverageLabel[cost.coverage]}）` : ''}`).join('；')}</td></tr>)}{!daily.length && <tr><td colSpan={4}>当前筛选下没有记录</td></tr>}</tbody></table><p className="small-note">已读取 {usage.data.length} 份设备日汇总{usage.data.length !== current.data?.rowCount ? ' · 同步中数据已变化，请刷新核对' : ''}</p></>}</div></div></section>
     </div>
   </>
 }

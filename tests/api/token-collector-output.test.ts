@@ -80,17 +80,17 @@ test('scan defaults to every Agent and honors an explicitly narrowed list', asyn
   const { store, state } = await profile()
   result()
   await synchronize(store, state, { offline: true })
-  expect(execute.mock.calls[1][1]).toEqual(expect.arrayContaining(['--client', 'codex,grok,hermes,claude,workbuddy,cursor']))
+  expect(execute.mock.calls[1][1]).not.toContain('--client')
   store.set('config', { ...store.config(), agents: ['codex', 'grok', 'hermes'], agentsMode: 'explicit' })
   result()
   await synchronize(store, state, { offline: true })
   expect(execute.mock.calls[3][1]).toEqual(expect.arrayContaining(['--client', 'codex,grok,hermes']))
 })
 
-test('all six supported Agents can be authorized and are passed in one ordered client list', async () => {
+test('more than six Agents can be authorized and are passed in one ordered client list', async () => {
   const { store, state } = await profile()
-  const agents = ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor']
-  store.set('config', { ...store.config(), agents })
+  const agents = ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor', 'antigravity-cli', 'dsh']
+  store.set('config', { ...store.config(), agents, agentsMode: 'explicit' })
   result()
   await synchronize(store, state, { offline: true })
   expect(execute.mock.calls[1][1]).toEqual(expect.arrayContaining(['--client', agents.join(',')]))
@@ -115,6 +115,19 @@ test('a successful empty graph does not manufacture zero snapshots', async () =>
   expect(synced.scanFailed).toBe(false)
   expect(store.dates()).toEqual([])
   expect(store.tasks()).toEqual([])
+})
+
+test.each(['antigravity-cli', 'dsh', 'future-client', '9router', 'ts-9router'])('automatic discovery stores %s once', async client => {
+  const { store, state } = await profile()
+  const discovered = structuredClone(graph)
+  for (const day of discovered.contributions) for (const row of day.clients) row.client = client
+  for (let attempt = 0; attempt < 2; attempt++) {
+    result(JSON.stringify(discovered))
+    expect((await synchronize(store, state, { offline: true })).scanFailed).toBe(false)
+  }
+  const id = client.includes('9router') ? 'ts-' + client : client
+  expect(store.rollupKeys().map(row => row.agent)).toEqual(discovered.contributions.map(() => id))
+  expect(store.tasks()).toHaveLength(discovered.contributions.length)
 })
 
 test('unexpected upstream Agent is rejected before it can be saved', async () => {

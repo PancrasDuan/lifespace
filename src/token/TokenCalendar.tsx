@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { TokenDashboardSummary } from '../shared/token-backend-contract'
 import type { Resource } from './useResource'
 import { datesBetween, offsetDate, sundayOffset } from './dates'
-import { costText, fullCount } from './format'
+import { costText, detailCount, fullCount } from './format'
 import { Feedback } from './Feedback'
 
 type Props = { today: string; resource: Resource<TokenDashboardSummary>; selectedDate: string; selectDate: (date: string) => void; retry: () => void }
@@ -101,7 +101,7 @@ export function TokenCalendar({ today, resource, selectedDate, selectDate, retry
     </div></div>
     <div className="calendar-footer"><div className="heat-legend"><span>少</span>{[0, 1, 2, 3, 4].map(level => <i key={level} data-level={level} />)}<span>多</span></div></div>
     <div className="calendar-tooltip" ref={tooltip} role="tooltip" popover={popover} hidden={!hint} onPointerEnter={cancelHide} onPointerLeave={delayHide} onToggle={event => { if (event.newState === 'closed') close() }}>
-      {hint && <><strong>{hint.date.replaceAll('-', '/')}</strong>{hintDay ? <><span className="tooltip-total">{fullCount(hintDay.metrics.total)} Token</span><span>{costText(hintDay.costs)}</span></> : <span>当前筛选下没有记录</span>}</>}
+      {hint && <><strong>{hint.date.replaceAll('-', '/')}</strong>{hintDay ? <><span className="tooltip-total" title={fullCount(hintDay.metrics.total)}>{detailCount(hintDay.metrics.total)} Token</span><span>{costText(hintDay.costs)}</span></> : <span>当前筛选下没有记录</span>}</>}
     </div>
   </section>
 }

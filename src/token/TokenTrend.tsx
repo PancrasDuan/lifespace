@@ -3,7 +3,7 @@ import type { TokenDashboardPage, TokenDashboardSummary } from '../shared/token-
 import type { TokenCost } from '../shared/token-usage-contract'
 import type { Resource } from './useResource'
 import { datesBetween, shortDate, longDate, periodRange } from './dates'
-import { compact, fullCount, estimateValue, costText, money, coverageLabel } from './format'
+import { compact, detailCount, fullCount, estimateValue, costText, money, coverageLabel } from './format'
 import { Feedback } from './Feedback'
 import { matchesTrendDay, trendModels, type TrendMetric } from './trendModels'
 
@@ -160,9 +160,9 @@ export function TokenTrend({ current: resource, usage, range, selectedDate, sele
       </div>
       <figcaption id="token-chart-description" className="sr-only">移动指针、轻触或按左右方向键查看每日总量和模型明细。日统计明细提供每日总量表格。</figcaption>
       {showHint && <div className="trend-hint" ref={tooltip} popover={popover} tabIndex={0} role="region" aria-label="当日模型明细" onPointerEnter={cancelHide} onPointerLeave={delayHide} onToggle={event => { if (event.newState === 'closed') setHint(undefined) }}>
-        <div className="trend-hint-heading"><span>{date.replaceAll('-', '/')}</span><strong title={metric === 'cost' ? estimateTitle(selected?.costs ?? []) : undefined}>{total}</strong></div>
+        <div className="trend-hint-heading"><span>{date.replaceAll('-', '/')}</span><strong title={metric === 'cost' ? estimateTitle(selected?.costs ?? []) : total}>{selected && metric === 'tokens' ? `${detailCount(selected.metrics.total)} Token` : total}</strong></div>
         {changed ? <div className="trend-refresh"><p>{changeMessage}</p><button type="button" className="button" onClick={refresh}>刷新统计</button></div> : selected && <>{incomparable ? <p>费用币种不同，无法比较模型</p> : usage.loading || usage.error !== undefined ? <Feedback resource={usage} retry={retryUsage} label="正在读取完整模型明细…" /> : <>
-          {details.length ? <dl className="trend-models">{details.map(model => <div className="detail-model" key={model.key}><dt>{model.name}</dt><dd title={metric === 'cost' ? estimateTitle(model.costs) : undefined}>{model.amount}</dd></div>)}</dl> : <p>暂无模型明细</p>}
+          {details.length ? <dl className="trend-models">{details.map(model => <div className="detail-model" key={model.key}><dt>{model.name}</dt><dd title={metric === 'cost' ? estimateTitle(model.costs) : model.amount}>{metric === 'tokens' ? detailCount(model.total) : model.amount}</dd></div>)}</dl> : <p>暂无模型明细</p>}
           {modelNote && <p>{modelNote}</p>}
         </>}</>}
       </div>}

@@ -2,6 +2,9 @@ import type { TokenCost, TokenMetrics } from '../shared/token-usage-contract'
 
 export const number = new Intl.NumberFormat('en-US')
 export const compact = (value: number | null | undefined) => value == null ? '—' : value >= 1e9 ? `${(value / 1e9).toFixed(2)}B` : value >= 1e6 ? `${(value / 1e6).toFixed(2)}M` : value >= 1e3 ? `${(value / 1e3).toFixed(1)}K` : number.format(value)
+export function detailCount(value: number | null | undefined) {
+  return typeof value === 'number' && value >= 1e6 ? compact(value) : fullCount(value)
+}
 export const fullCount = (value: number | null | undefined) => value === undefined ? '未报告' : value === null ? '未知' : number.format(value)
 export const rate = (metrics?: TokenMetrics) => typeof metrics?.input === 'number' && metrics.input > 0 && typeof metrics.cacheRead === 'number' ? `${(metrics.cacheRead / metrics.input * 100).toFixed(1)}%` : '—'
 export const coverageLabel = { complete: '', partial: '可计价部分', unverified: '计价未核实', unknown: '费用未知' }

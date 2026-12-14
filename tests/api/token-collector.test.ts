@@ -47,7 +47,7 @@ test('state written before source modes is readable only for re-initialization; 
   expect(() => p.store.config()).toThrow('REINIT_REQUIRED')
   expect(p.store.legacyConfig()).toMatchObject({ deviceId: 'synthetic-device-213', hours: 1 })
   expect(p.store.status()).toMatchObject({ configured: true, reinitRequired: true, agents: null, agentsMode: null })
-  for (const agents of [[], ['codex', 'codex'], ['future']]) {
+  for (const agents of [[], ['codex', 'codex'], ['bad/client']]) {
     expect(configSchema.safeParse({ ...p.store.legacyConfig(), agents, agentsMode: 'explicit' }).success).toBe(false)
   }
   expect(configSchema.safeParse({ ...p.store.legacyConfig(), agents: ['codex', 'grok', 'hermes'], agentsMode: 'explicit' }).success).toBe(true)
@@ -62,7 +62,7 @@ test('all-mode requires every supported source while an explicit list may narrow
   p.store.set('config', { ...p.store.config(), agents: ['codex'], agentsMode: 'all' })
   expect(() => p.store.config()).toThrow('REINIT_REQUIRED')
   p.store.set('config', { ...p.store.legacyConfig(), agents: ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'], agentsMode: 'all' })
-  expect(p.store.config().agents).toEqual(['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'])
+  expect(p.store.config().agents).toEqual([])
 })
 test('multi-Agent rollups keep same model and date separate by agent', async () => {
   const p = await profile()
@@ -421,7 +421,7 @@ test('CLI init --replace rebuilds legacy state, keeping scope but not inheriting
     expect(JSON.parse(result.stdout)).toMatchObject({ code: 'ABCDEFGH' })
     const after = await Store.open(state); stores.push(after)
     expect(after.config().sourceHome).toBe(custom); expect(after.config().hours).toBe(3)
-    expect(after.config().agents).toEqual(['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'])
+    expect(after.config().agents).toEqual([])
     expect(after.config().agentsMode).toBe('all')
     expect(after.get('registration')).toMatchObject({ requestId: '00000000-0000-4000-8000-000000000219' })
   } finally { await new Promise<void>(r => server.close(() => r())) }
@@ -451,7 +451,10 @@ test('CLI defaults to all sources; explicit lists, sources add/set and reauthori
     expect(added).toMatchObject({ agents: ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'], agentsMode: 'explicit', added: ['hermes', 'claude', 'workbuddy', 'cursor'] })
     expect(JSON.parse((await run('sources', 'add', '--agents', 'grok')).stdout)).toMatchObject({ agents: ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'], agentsMode: 'explicit', added: [] })
     expect(JSON.parse((await run('sources', 'set', '--agents', 'claude')).stdout)).toMatchObject({ agents: ['claude'], agentsMode: 'explicit' })
-    await expect(run('sources', 'add', '--agents', 'future')).rejects.toMatchObject({ stderr: expect.stringContaining('AGENTS_INVALID') })
+    expect(JSON.parse((await run('sources', 'add', '--agents', 'dsh,antigravity-cli')).stdout).added).toEqual(['dsh', 'antigravity-cli'])
+    await expect(run('sources', 'set', '--agents', 'future')).rejects.toMatchObject({ stderr: expect.stringContaining('AGENTS_INVALID') })
+    expect(JSON.parse((await run('sources', 'set', '--agents', 'all')).stdout)).toEqual({ agents: [], agentsMode: 'all' })
+    await expect(run('sources', 'add', '--agents', 'bad/client')).rejects.toMatchObject({ stderr: expect.stringContaining('AGENTS_INVALID') })
     await expect(run('sources', 'add', '--agents', 'hermes,hermes')).rejects.toMatchObject({ stderr: expect.stringContaining('AGENTS_INVALID') })
     await expect(run('sources', 'add')).rejects.toMatchObject({ stderr: expect.stringContaining('AGENTS_REQUIRED') })
 
@@ -459,10 +462,10 @@ test('CLI defaults to all sources; explicit lists, sources add/set and reauthori
     // --agents it returns to the all-sources default.
     await run('init', '--replace', '--test-loopback')
     const reopened = await Store.open(state); stores.push(reopened)
-    expect(reopened.config().agents).toEqual(['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'])
+    expect(reopened.config().agents).toEqual([])
     expect(reopened.config().agentsMode).toBe('all')
     expect(reopened.config().sourceHome).toBe(home)
-    expect(reopened.status().agents).toEqual(['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'])
+    expect(reopened.status().agents).toEqual([])
     reopened.close(); stores.splice(stores.indexOf(reopened), 1)
     // In all-mode there is nothing to add; the operator must set explicitly.
     await expect(run('sources', 'add', '--agents', 'grok')).rejects.toMatchObject({ stderr: expect.stringContaining('AGENTS_ALREADY_ALL_USE_SOURCES_SET') })

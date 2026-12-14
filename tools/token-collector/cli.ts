@@ -5,20 +5,22 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { defaultStateDir, LocalError, noSymlinkPath, platform, requireNode24, systemDeviceId } from './local.ts'
-import { agentsSchema, configSchema, hoursSchema, Store, supportedAgents, type Agent } from './store.ts'
+import { agentsSchema, configSchema, hoursSchema, Store, type Agent } from './store.ts'
 import { claimRegistration, endpoint, registrationDisplay, startRegistration } from './transport.ts'
+import { validateClients } from './tokscale-cli.ts'
 import { synchronize } from './collector.ts'
 import { refreshPrices } from './prices.ts'
 import { applySchedule, schedulePlan, scheduleStatus } from './schedule.ts'
 
 process.umask(0o077)
-const help = `LifeSpace usage collector 0.1.6 (Node >=24.22.1 <25, Tokscale 4.23.0)
+const help = `LifeSpace usage collector 0.1.7 (Node >=24.22.1 <25, Tokscale 4.23.0)
 init --server https://lifespace.example [--source-home /absolute/home] [--agents codex,grok] [--replace]
 authorize [--wait]                 Continue saved browser authorization
 sync [--rescan] [--offline]        Scan all history; upload immutable queue
 sources list                       Show locally authorized Agent sources
 sources add --agents claude        Add explicit sources
 sources set --agents codex,grok    Replace sources with an explicit list
+sources set --agents all           Restore automatic discovery
 status                            Local redacted diagnostics
 prices refresh                    Refresh official Tokscale price caches
 timer install|uninstall|status [--hours 1|3|6|8|12|24] [--apply]
@@ -29,11 +31,12 @@ init --test-loopback permits numeric loopback HTTP for isolated tests only.
 All supported Agent sources are collected by default; pass --agents to narrow.
 State written before 0.1.6 must be re-initialized with init --replace.
 `
-function parseAgents(value: string | undefined, fallback: Agent[]): Agent[] {
-  if (value === undefined) return fallback
-  if (!value.trim()) throw new LocalError('AGENTS_REQUIRED')
+async function parseAgents(value: string | undefined): Promise<Agent[]> {
+  if (!value?.trim()) throw new LocalError('AGENTS_REQUIRED')
   const parsed = agentsSchema.safeParse(value.split(',').map(item => item.trim()))
   if (!parsed.success) throw new LocalError('AGENTS_INVALID')
+  try { await validateClients(parsed.data) }
+  catch { throw new LocalError('AGENTS_INVALID') }
   return parsed.data
 }
 async function main() {
@@ -59,8 +62,8 @@ async function main() {
       const sourceHome = values['source-home'] ?? priorConfig?.sourceHome ?? homedir(); if (!isAbsolute(sourceHome)) throw new LocalError('SOURCE_HOME_ABSOLUTE_REQUIRED')
       if (priorConfig && priorConfig.deviceId !== deviceId) throw new LocalError('SYSTEM_ID_CHANGED')
       // Sources are never inherited: init always states them explicitly.
-      const agents = parseAgents(values.agents, [...supportedAgents])
-      const agentsMode = values.agents === undefined ? 'all' : 'explicit'
+      const agentsMode = values.agents === undefined || values.agents === 'all' ? 'all' : 'explicit'
+      const agents = agentsMode === 'all' ? [] : await parseAgents(values.agents)
       const config = configSchema.parse({ deviceId, server, sourceHome: resolve(sourceHome), hours: hoursSchema.parse(Number(values.hours ?? priorConfig?.hours ?? 1)), loopback: values['test-loopback'] === true, agents, agentsMode })
       if (priorConfig && (config.server !== priorConfig.server || config.sourceHome !== priorConfig.sourceHome)) throw new LocalError('EXISTING_PROFILE_SCOPE_CANNOT_CHANGE')
       store.set('config', config)
@@ -71,9 +74,13 @@ async function main() {
     if (command === 'sources') {
       const action = positionals[1]
       if (!['list', 'add', 'set'].includes(action)) throw new LocalError('COMMAND_INVALID')
-      if (action === 'list') { console.log(JSON.stringify({ agents: config.agents, agentsMode: config.agentsMode, supported: supportedAgents })); return }
-      if (values.agents === undefined) throw new LocalError('AGENTS_REQUIRED')
-      const requested = parseAgents(values.agents, [])
+      if (action === 'list') { console.log(JSON.stringify({ agents: config.agents, agentsMode: config.agentsMode })); return }
+      if (action === 'set' && values.agents === 'all') {
+        store.set('config', { ...config, agents: [], agentsMode: 'all' })
+        console.log(JSON.stringify({ agents: [], agentsMode: 'all' }))
+        return
+      }
+      const requested = await parseAgents(values.agents)
       if (action === 'set') {
         const agents = agentsSchema.parse(requested)
         store.set('config', { ...config, agents, agentsMode: 'explicit' })

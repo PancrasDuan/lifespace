@@ -210,7 +210,7 @@ for (const count of [0, 4, 5, 6, 14]) {
     await opener.click()
     await expect(dialog.locator('.model-row')).toHaveCount(count)
     await page.keyboard.press('Escape')
-    await page.getByLabel('Agent', { exact: true }).selectOption(rows[0].agent === 'codex' ? 'claude' : 'codex')
+    await page.getByLabel('设备', { exact: true }).selectOption(rows[0].deviceId === 'linux' ? 'mac' : 'linux')
     await expect(panel).toContainText('暂无模型数据')
     await opener.click()
     await expect(dialog).toContainText('暂无模型数据')
@@ -218,19 +218,39 @@ for (const count of [0, 4, 5, 6, 14]) {
   })
 }
 
-test('agent options name all six sources and filter by client id', async ({ page }) => {
+test('agent options discover clients and filter by client id', async ({ page }) => {
+  const clients = ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor', 'antigravity-cli', 'dsh', 'future-agent']
+  let failDiscovery = true
+  await page.route('**/api/token/usage?*', route => {
+    const params = new URL(route.request().url()).searchParams
+    if (failDiscovery && params.get('startDate') === fixedToday && !params.has('agent')) {
+      failDiscovery = false
+      return route.fulfill({ status: 503, json: { error: { code: 'TOKEN_UNAVAILABLE' } } })
+    }
+    const available = params.get('startDate') === fixedToday ? [...clients, 'new-agent'] : clients
+    const rows = available.filter(agent => !params.has('agent') || params.get('agent') === agent)
+      .map(agent => ({ ...fixtureRows[0], agent }))
+    return route.fulfill({ json: { timeZone: 'Asia/Shanghai', scope: 'main', rows, nextCursor: null } })
+  })
   const queries: URL[] = []
   page.on('request', request => { if (request.url().includes('/api/token/summary')) queries.push(new URL(request.url())) })
   await page.goto('/token')
   const agent = page.getByLabel('Agent', { exact: true })
-  await expect(agent.locator('option')).toHaveText(['全部 Agent', 'Codex', 'Grok Build', 'Hermes Agent', 'Claude Code', 'WorkBuddy', 'Cursor'])
+  await expect(agent.locator('option')).toHaveText(['全部 Agent', 'Codex', 'Grok Build', 'Hermes Agent', 'Claude Code', 'WorkBuddy', 'Cursor', 'Antigravity CLI', 'DeepSeek', 'future-agent'])
   await agent.selectOption('grok')
   await expect(page.locator('.scope-line')).toContainText('Grok Build')
   await expect.poll(() => queries.some(url => url.searchParams.get('agent') === 'grok')).toBe(true)
+  await page.getByLabel('时间范围', { exact: true }).selectOption('1')
+  const warning = page.getByText('Agent 列表加载失败，部分来源可能缺失。')
+  await expect(warning).toBeVisible()
+  await page.getByRole('button', { name: '重试加载来源' }).click()
+  await expect(agent.locator('option[value="new-agent"]')).toHaveCount(1)
+  await expect(warning).toBeHidden()
+  await expect(agent).toHaveValue('grok')
   await agent.selectOption('hermes')
   await expect(page.locator('.scope-line')).toContainText('Hermes Agent')
   await expect.poll(() => queries.some(url => url.searchParams.get('agent') === 'hermes')).toBe(true)
-  for (const [value, label] of [['claude', 'Claude Code'], ['workbuddy', 'WorkBuddy'], ['cursor', 'Cursor']]) {
+  for (const [value, label] of [['claude', 'Claude Code'], ['workbuddy', 'WorkBuddy'], ['cursor', 'Cursor'], ['future-agent', 'future-agent']]) {
     await agent.selectOption(value)
     await expect(page.locator('.scope-line')).toContainText(label)
     await expect.poll(() => queries.some(url => url.searchParams.get('agent') === value)).toBe(true)
@@ -246,7 +266,8 @@ test('calendar hover, persistence, focus, arrows, Escape and findable detail sem
   await expect(cell).toBeEnabled()
   await cell.hover()
   await expect(hint).toBeVisible()
-  await expect(hint).toContainText('1,242,583 Token')
+  await expect(hint).toContainText('1.24M Token')
+  await expect(hint.locator('.tooltip-total')).toHaveAttribute('title', '1,242,583')
   await captureTokenViewport(page, tokenScreenshotPath('calendar-hint.png'))
   await hint.hover(); await expect(hint).toBeVisible()
   await page.keyboard.press('Escape'); await expect(hint).toBeHidden()

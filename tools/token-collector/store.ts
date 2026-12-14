@@ -2,34 +2,40 @@ import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { tokenUploadReceiptSchema, tokenUploadSchema } from '../../src/shared/token-backend-contract.ts'
-import { tokenUsageContentHash, type TokenUsageSnapshot } from '../../src/shared/token-usage-contract.ts'
+import { tokenAgentId, tokenUsageContentHash, type TokenUsageSnapshot } from '../../src/shared/token-usage-contract.ts'
 import { LocalError, privateDirectory, privateFile } from './local.ts'
 
 export const hoursSchema = z.union([z.literal(1), z.literal(3), z.literal(6), z.literal(8), z.literal(12), z.literal(24)])
-export const supportedAgents = ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'] as const
-export const agentSchema = z.enum(supportedAgents)
+const legacyAllAgents = ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'] as const
+export const agentSchema = z.string().regex(/^[a-z0-9][a-z0-9_-]*$/).refine(client => tokenAgentId(client).length <= 64)
 export type Agent = z.infer<typeof agentSchema>
-export const agentsSchema = z.array(agentSchema).min(1).max(6).superRefine((value, ctx) => {
+export const agentsSchema = z.array(agentSchema).min(1).superRefine((value, ctx) => {
   if (new Set(value).size !== value.length) ctx.addIssue({ code: 'custom', message: 'Agent 来源不能重复' })
 })
 export const agentsModeSchema = z.enum(['all', 'explicit'])
 const configObjectSchema = z.strictObject({
   deviceId: z.string(), server: z.string(), sourceHome: z.string(), hours: hoursSchema, loopback: z.boolean(),
-  agents: agentsSchema,
+  agents: agentsSchema.or(z.array(agentSchema).max(0)),
   agentsMode: agentsModeSchema,
 })
-export const configSchema = configObjectSchema.superRefine((value, ctx) => {
-  if (value.agentsMode === 'all' && (value.agents.length !== supportedAgents.length
-    || supportedAgents.some(agent => !value.agents.includes(agent)))) {
-    ctx.addIssue({ code: 'custom', message: '全量模式必须包含全部支持的 Agent' })
+export const configSchema = configObjectSchema.transform((value, ctx) => {
+  if (value.agentsMode === 'explicit') {
+    if (!value.agents.length) ctx.addIssue({ code: 'custom', message: '显式来源不能为空' })
+    return value
   }
+  // 0.1.6 persisted the then-current six clients alongside the all flag.
+  if (value.agents.length && (value.agents.length !== legacyAllAgents.length
+    || legacyAllAgents.some(agent => !value.agents.includes(agent)))) {
+    ctx.addIssue({ code: 'custom', message: '全量模式的历史配置无效' })
+  }
+  return { ...value, agents: [] as string[] }
 })
 // Read-only view of state written before source modes existed. It is used only
 // by init --replace so an upgrade can rebuild the profile; it is never treated
 // as a runnable configuration.
 export const legacyConfigSchema = z.strictObject({
   deviceId: z.string(), server: z.string(), sourceHome: z.string(), hours: hoursSchema, loopback: z.boolean(),
-  agents: agentsSchema.optional(),
+  agents: configObjectSchema.shape.agents.optional(),
   agentsMode: agentsModeSchema.optional(),
 })
 export type Config = z.infer<typeof configSchema>

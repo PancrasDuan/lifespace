@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'vitest'
 import { readFile } from 'node:fs/promises'
 import { beijingToday, periodRange, datesBetween } from '../../src/token/dates'
-import { compact, fullCount, money, rate, costText } from '../../src/token/format'
+import { compact, detailCount, fullCount, money, rate, costText } from '../../src/token/format'
 import { selectRows, summarize, fixtureRows } from '../fixtures/token-dashboard/fixture'
 import { trendModels } from '../../src/token/trendModels'
 import { tokenUsageContentSchema, type TokenModel } from '../../src/shared/token-usage-contract'
@@ -41,14 +41,18 @@ describe('Token frontend date and display contract', () => {
 })
 
 describe('Token Agent display contract', () => {
-  test('dashboard exposes all six Agents without renaming stored client ids', async () => {
+  test('detail counts use decimal million and billion thresholds', () => {
+    expect([999999, 1000000, 1242583, 1000000000, null, undefined].map(detailCount))
+      .toEqual(['999,999', '1.00M', '1.24M', '1.00B', '未知', '未报告'])
+  })
+  test('dashboard discovers Agents without renaming stored client ids', async () => {
     const source = await readFile('src/token/TokenDashboard.tsx', 'utf8')
     expect(source).toContain("grok: 'Grok Build'")
     expect(source).toContain("hermes: 'Hermes Agent'")
     expect(source).toContain("claude: 'Claude Code'")
     expect(source).toContain("workbuddy: 'WorkBuddy'")
     expect(source).toContain("cursor: 'Cursor'")
-    expect(source).toContain("useState(['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'])")
+    expect(source).toContain('allUsage.data ?? usage.data')
     expect(source).not.toContain('尚未接入')
     expect(source).toContain("agentName(agent)")
   })
