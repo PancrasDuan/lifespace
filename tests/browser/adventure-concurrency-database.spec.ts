@@ -8,7 +8,7 @@ const rpcUrl = process.env.ADVENTURE_LOCAL_RPC_URL
 const ownerId = '00000000-0000-4000-8000-000000000008'
 const dialog = (page: Page) => page.getByRole('dialog', { name: '编辑目标' }).or(page.getByRole('dialog', { name: '编辑任务' }))
 
-test.describe('真实 MCP 修改与浏览器旧编辑草稿并发', () => {
+test.describe('真实 另一端 修改与浏览器旧编辑草稿并发', () => {
   test.skip(!rpcUrl, '需要同一隔离 PostgreSQL/PostgREST 的 Adventure schema')
   test.describe.configure({ timeout: 60_000 })
   for (const width of [1440, 390]) test(`${width}px：同目标/一次性/周期父、其他实体并发，旧草稿保留而不能覆盖`, async ({ page, context }) => {
@@ -28,26 +28,23 @@ test.describe('真实 MCP 修改与浏览器旧编辑草稿并发', () => {
         globals.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
         Reflect.set(globalThis, name, value)
       })
-      const token = f.token(ownerId)
       const rest = (path: string, input?: unknown, clientVersion = adventureClientVersion, expectedOwner = ownerId) => f.request(path, { method: input === undefined ? 'GET' : 'POST', headers: {
         ...f.headers(ownerId), 'X-LifeSpace-Owner': expectedOwner, 'Content-Type': 'application/json', [adventureClientVersionHeader]: clientVersion,
       }, ...(input === undefined ? {} : { body: JSON.stringify(input) }) })
       const snapshot = async () => { const response = await rest('/api/adventure'); expect(response.status).toBe(200); return planningPageSchema.parse(await response.json()) }
       const today = (await snapshot()).today
-      const mcp = async (name: string, payload: object) => {
+      const write = async (path: string, payload: object) => {
         const input = { requestId: crypto.randomUUID(), expectedVersion: (await snapshot()).version, ...payload }
-        const response = await f.mcp(token, name, input)
+        const response = await rest('/api/adventure' + path, input)
         expect(response.status).toBe(200)
-        const { result } = await response.json() as { result: { isError?: boolean; structuredContent: unknown } }
-        expect(result.isError, JSON.stringify(result.structuredContent)).toBeUndefined()
-        return planningReceiptSchema.parse(result.structuredContent)
+        return planningReceiptSchema.parse(await response.json())
       }
       const prefix = `并发${width}`
       const goalTitle = `${prefix}目标`, onceTitle = `${prefix}一次性`, recurringTitle = `${prefix}周期`
       const standards = ['标准']
-      const goalId = (await mcp('create_adventure_goal', { title: goalTitle, standards })).result.entityId
-      const onceId = (await mcp('create_adventure_task', { title: onceTitle, description: '旧说明', plannedOn: today, destination: '' })).result.entityId
-      const recurringId = (await mcp('create_adventure_recurring_task', { title: recurringTitle, description: '旧周期说明', requiredCount: 5, periodType: 'week', startOn: today, destination: goalId, today })).result.entityId
+      const goalId = (await write('/goals/create', { title: goalTitle, standards })).result.entityId
+      const onceId = (await write('/tasks/create', { title: onceTitle, description: '旧说明', plannedOn: today, destination: '' })).result.entityId
+      const recurringId = (await write('/recurring/create', { title: recurringTitle, description: '旧周期说明', requiredCount: 5, periodType: 'week', startOn: today, destination: goalId, today })).result.entityId
       await context.route(/\/api\/(?!auth\/)/, route => route.fulfill({ status: 503, json: { error: { code: 'SOURCE_UNAVAILABLE', message: '未配置此合成数据源' } } }))
       const user = { id: ownerId, email: 'oauth@example.invalid', aud: 'authenticated', role: 'authenticated', email_confirmed_at: '2026-10-11', app_metadata: {}, user_metadata: {}, created_at: '2026-10-11' }
       await context.route('**/api/auth/me', route => route.fulfill({ json: { user: { id: user.id, email: user.email } } }))
@@ -90,44 +87,44 @@ test.describe('真实 MCP 修改与浏览器旧编辑草稿并发', () => {
       }
       await openGoal(goalTitle)
       await page.getByLabel('目标名称').fill('网页旧目标草稿')
-      await mcp('edit_adventure_goal', { id: goalId, title: `${goalTitle}新`, standards: ['MCP 新标准'] })
+      await write('/goals/edit', { id: goalId, title: `${goalTitle}新`, standards: ['另一端 新标准'] })
       await conflict('保存目标', '目标名称', '网页旧目标草稿')
       await openGoal(`${goalTitle}新`)
-      await expect(page.getByRole('textbox', { name: '完成标准 1', exact: true })).toHaveValue('MCP 新标准')
+      await expect(page.getByRole('textbox', { name: '完成标准 1', exact: true })).toHaveValue('另一端 新标准')
       await dialog(page).getByRole('button', { name: '取消', exact: true }).click()
       await page.getByRole('button', { name: '今日聚焦', exact: true }).click()
       await openOnce(onceTitle)
       await expect(page.getByRole('combobox', { name: '任务归属' })).toBeVisible()
       await expect(dialog(page).getByRole('button', { name: '保存任务' })).toBeEnabled()
       await page.getByLabel('任务名称', { exact: true }).fill('网页旧一次性草稿')
-      await mcp('edit_adventure_task', { id: onceId, title: `${onceTitle}新`, description: 'MCP 一次性新说明', plannedOn: today, destination: '' })
+      await write('/tasks/edit', { id: onceId, title: `${onceTitle}新`, description: '另一端 一次性新说明', plannedOn: today, destination: '' })
       await conflict('保存任务', '任务名称', '网页旧一次性草稿')
       await openOnce(`${onceTitle}新`)
-      await expect(page.getByLabel('任务说明', { exact: true })).toHaveValue('MCP 一次性新说明')
+      await expect(page.getByLabel('任务说明', { exact: true })).toHaveValue('另一端 一次性新说明')
       await expect(dialog(page).getByRole('button', { name: '保存任务' })).toBeEnabled()
       await page.getByLabel('任务说明', { exact: true }).fill('其他实体改变时的网页草稿')
-      await mcp('edit_adventure_goal', { id: goalId, title: `${goalTitle}再更新`, standards: ['MCP 新标准'] })
+      await write('/goals/edit', { id: goalId, title: `${goalTitle}再更新`, standards: ['另一端 新标准'] })
       await conflict('保存任务', '任务说明', '其他实体改变时的网页草稿')
       await openOnce(`${onceTitle}新`)
-      await expect(page.getByLabel('任务说明', { exact: true })).toHaveValue('MCP 一次性新说明')
+      await expect(page.getByLabel('任务说明', { exact: true })).toHaveValue('另一端 一次性新说明')
       await dialog(page).getByRole('button', { name: '取消', exact: true }).click()
       await openRecurring(recurringTitle)
       await expect(dialog(page).getByRole('button', { name: '保存任务' })).toBeEnabled()
       await page.getByLabel('任务名称', { exact: true }).fill('网页旧周期草稿')
-      await mcp('edit_adventure_recurring_task', { id: recurringId, title: `${recurringTitle}新`, description: 'MCP 周期新说明', requiredCount: 7, today })
+      await write('/recurring/edit', { id: recurringId, title: `${recurringTitle}新`, description: '另一端 周期新说明', requiredCount: 7, today })
       await conflict('保存任务', '任务名称', '网页旧周期草稿')
       await openRecurring(`${recurringTitle}新`)
       await expect(page.getByLabel('每期次数')).toHaveValue('7')
-      await expect(page.getByRole('textbox', { name: '任务说明', exact: true })).toHaveValue('MCP 周期新说明')
+      await expect(page.getByRole('textbox', { name: '任务说明', exact: true })).toHaveValue('另一端 周期新说明')
       await page.getByRole('textbox', { name: '任务说明', exact: true }).fill('看过新事实后主动编辑')
       await dialog(page).getByRole('button', { name: '保存任务' }).click()
       await expect(dialog(page)).toHaveCount(0)
       expect(webWrites.at(-1)?.status).toBe(200)
       const current = await snapshot()
-      const parent = await f.mcp(token, 'get_adventure_recurring_task', { expectedVersion: current.version, today, id: recurringId })
-      expect(await parent.json()).toMatchObject({ result: { structuredContent: { parent: { title: `${recurringTitle}新`, description: '看过新事实后主动编辑', requiredCount: 7 } } } })
-      expect(current.goals.find(goal => goal.id === goalId)).toMatchObject({ title: `${goalTitle}再更新`, standards: ['MCP 新标准'] })
-      expect(current.tasks.find(task => task.id === onceId)).toMatchObject({ title: `${onceTitle}新`, description: 'MCP 一次性新说明' })
+      const parent = await rest('/api/adventure/recurring/detail', { expectedVersion: current.version, today, id: recurringId })
+      expect(await parent.json()).toMatchObject({ parent: { title: `${recurringTitle}新`, description: '看过新事实后主动编辑', requiredCount: 7 } })
+      expect(current.goals.find(goal => goal.id === goalId)).toMatchObject({ title: `${goalTitle}再更新`, standards: ['另一端 新标准'] })
+      expect(current.tasks.find(task => task.id === onceId)).toMatchObject({ title: `${onceTitle}新`, description: '另一端 一次性新说明' })
     } finally {
       for (const [name, descriptor] of globals) {
         if (descriptor) Object.defineProperty(globalThis, name, descriptor); else Reflect.deleteProperty(globalThis, name)
