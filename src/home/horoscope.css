@@ -6,7 +6,11 @@
 .modal.horoscope-modal{width:min(510px,calc(100vw - 28px));padding:0;overflow:hidden}
 .horoscope-modal[open]{display:flex;flex-direction:column}
 .horoscope-modal>header{flex-shrink:0;padding:22px 26px;border-bottom:1px solid var(--line);margin:0}
+.fortune-periods{display:flex;flex-shrink:0;gap:4px;margin:10px 20px 0;padding:4px;background:#e5ede1;border-radius:var(--sage-pill)}
+.fortune-periods button{flex:1;min-width:0;min-height:44px;border:0;border-radius:var(--sage-pill);background:transparent;color:var(--sage-muted);font-size:13px}
+.fortune-periods button[aria-selected=true]{background:var(--sage-surface);color:var(--sage-action)}
 .fortune-stage{perspective:1300px;height:min(570px,calc(100dvh - 160px));min-height:0;flex-shrink:1}
+.fortune-stage>.horoscope-state{height:100%}
 .fortune-turn{height:100%;position:relative;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.22,.7,.3,1)}
 .fortune-stage.is-back .fortune-turn{transform:rotateY(180deg)}
 .fortune-face{position:absolute;inset:0;display:flex;flex-direction:column;backface-visibility:hidden;background:var(--sage-surface)}
@@ -44,4 +48,5 @@
 .horoscope-state{height:min(280px,calc(100dvh - 160px));min-height:0;overflow-y:auto;flex-shrink:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:25px;font-size:13px;color:var(--quiet)}
 @media(max-width:680px){.panel-horoscope{grid-column:1/-1}.zodiac-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.fortune-scroll{padding:18px 20px}.fortune-footer{padding:14px 20px}.fortune-scores{gap:12px}.horoscope-modal[open]{display:flex;flex-direction:column}
 .horoscope-modal>header{flex-shrink:0;padding:18px 22px}}
+@media(max-width:360px){.fortune-identity{gap:8px}.fortune-symbol{width:56px;height:56px;font-size:34px}}
 @media(prefers-reduced-motion:reduce){.fortune-turn,.fortune-stage.is-back .fortune-turn{transform:none;transition:none}.fortune-back{transform:none}.fortune-face[aria-hidden=true]{visibility:hidden}.zodiac-grid button{transition:none}}

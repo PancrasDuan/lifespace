@@ -15,8 +15,8 @@ test('正式接口首次点击读取当日内容并按北京零点缓存，后�
   const env = { ALAPI_TOKEN: 'test-horoscope-credential', HOROSCOPE_KV: { get, put } as unknown as KVNamespace }
   const first = await app.request('/api/horoscope?sign=libra', {}, env)
   expect(first.status).toBe(200)
-  expect(await first.json()).toMatchObject({ sign: 'libra', dataDate: '2026-10-22', validUntil: '2026-10-22T16:00:00.000Z', scores: { all: 85 }, texts: { all: '稳住节奏，踏实推进。' }, cacheHit: false })
-  expect(put).toHaveBeenCalledWith('horoscope:v1:alapi:Asia-Shanghai:2026-10-22:libra', expect.not.stringContaining('test-horoscope-credential'), { expiration: 1792684800 })
+  expect(await first.json()).toMatchObject({ sign: 'libra', dataDate: '2026-10-22', validUntil: '2026-10-22T16:00:00.000Z', version: 2, periods: { day: { date: '2026-10-22', scores: { all: 85 }, texts: { all: '稳住节奏，踏实推进。' } }, tomorrow: { date: '2026-10-23', scores: { all: 76 } } }, cacheHit: false })
+  expect(put).toHaveBeenCalledWith('horoscope:v2:alapi:Asia-Shanghai:2026-10-22:libra', expect.not.stringContaining('test-horoscope-credential'), { expiration: 1792684800 })
   const second = await app.request('/api/horoscope?sign=libra', {}, env)
   expect(await second.json()).toMatchObject({ cacheHit: true, sign: 'libra' })
   expect(fetch).toHaveBeenCalledTimes(1)
@@ -143,7 +143,7 @@ test('零点使用新日期键，上游未更新不展示昨日，也不写成�
   const response = await app.request('/api/horoscope?sign=libra', {}, s.env)
   expect(response.status).toBe(503)
   expect(await response.json()).toEqual({ error: { code: 'HOROSCOPE_NOT_UPDATED', message: '今日运势暂未更新' } })
-  expect(s.get).toHaveBeenCalledWith('horoscope:v1:alapi:Asia-Shanghai:2026-10-23:libra')
+  expect(s.get).toHaveBeenCalledWith('horoscope:v2:alapi:Asia-Shanghai:2026-10-23:libra')
   expect(s.put).not.toHaveBeenCalled()
 })
 
@@ -239,7 +239,7 @@ test('不完整合法内容保留 null，纯文本不改写；请求只传星座
   const s = setup()
   s.fetch.mockImplementation(async () => Response.json({ success: true, code: 200, data: { day: { date: '2026-10-22', love: '0%', all_text: '<script>alert(1)</script>' } } }))
   const response = await app.request('/api/horoscope?sign=libra', {}, s.env)
-  expect(await response.json()).toMatchObject({ scores: { all: null, love: 0 }, texts: { all: '<script>alert(1)</script>', health: null }, lucky: { color: null, number: null } })
+  expect(await response.json()).toMatchObject({ periods: { day: { scores: { all: null, love: 0 }, texts: { all: '<script>alert(1)</script>', health: null }, lucky: { color: null, number: null } }, tomorrow: null } })
   expect(s.fetch).toHaveBeenCalledWith('https://v3.alapi.cn/api/star', expect.objectContaining({ method: 'POST', headers: { token: 'test-horoscope-credential', 'Content-Type': 'application/json' }, body: '{"star":"libra"}', redirect: 'manual' }))
 })
 
@@ -248,7 +248,7 @@ test('真实 ALAPI 数字幸运数字转换后仍为本站字符串契约', asyn
   s.fetch.mockImplementation(async () => Response.json({ ...alapiSuccess(), data: { day: { ...alapiSuccess().data.day, lucky_number: 16 } } }))
   const response = await app.request('/api/horoscope?sign=libra', {}, s.env)
   expect(response.status).toBe(200)
-  expect(await response.json()).toMatchObject({ lucky: { number: '16' } })
+  expect(await response.json()).toMatchObject({ periods: { day: { lucky: { number: '16' } } } })
 })
 
 test('损坏结构、星座、日期、截止与未来获取时间的缓存不能成为命中', async () => {
@@ -256,7 +256,7 @@ test('损坏结构、星座、日期、截止与未来获取时间的缓存不�
   await app.request('/api/horoscope?sign=libra', {}, seed.env)
   const original = JSON.parse([...seed.entries.values()][0])
   for (const stored of ['bad-json', JSON.stringify({}), ...[
-    { sign: 'leo' }, { dataDate: '2026-10-21' }, { validUntil: '2026-10-22T15:00:00.000Z' },
+    { version: 1 }, { periods: { ...original.periods, day: { ...original.periods.day, date: '2026-10-21' } } }, { sign: 'leo' }, { dataDate: '2026-10-21' }, { validUntil: '2026-10-22T15:00:00.000Z' },
     { validUntil: '2026-10-23T16:00:00.000Z' }, { fetchedAt: '2026-10-22T09:00:00.000Z' },
   ].map(patch => JSON.stringify({ ...original, ...patch }))]) {
     const s = setup()
@@ -325,3 +325,18 @@ test('首请求尚未完成时，合并等待有界退出，不借用其 I/O Pro
   expect((await first).status).toBe(200)
 })
 
+
+test('明日缺失、日期错误、空内容或格式异常均只降级明日，缓存仍有效', async () => {
+  for (const tomorrow of [undefined, null, { date: '2026-10-22', all: '80%' },
+    { date: '2026-10-23' }, { date: '2026-10-23', all: '101%' }]) {
+    const s = setup()
+    const body = alapiSuccess()
+    s.fetch.mockImplementation(async () => Response.json({ ...body, data: { ...body.data, tomorrow } }))
+    const first = await app.request('/api/horoscope?sign=libra', {}, s.env)
+    expect(first.status).toBe(200)
+    expect(await first.json()).toMatchObject({ periods: { day: { scores: { all: 85 } }, tomorrow: null } })
+    const second = await app.request('/api/horoscope?sign=libra', {}, s.env)
+    expect(await second.json()).toMatchObject({ cacheHit: true, periods: { tomorrow: null } })
+    expect(s.fetch).toHaveBeenCalledTimes(1)
+  }
+})

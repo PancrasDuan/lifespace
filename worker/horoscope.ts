@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { beijingDate, horoscopeDeadline, horoscopeSchema, isCurrentHoroscope, signSchema, type Horoscope, type HoroscopeResult, type ZodiacSign } from '../src/shared/horoscope-contracts'
+import { beijingDate, horoscopeDeadline, nextHoroscopeDate, horoscopeEntrySchema, horoscopeSchema, isCurrentHoroscope, signSchema, type Horoscope, type HoroscopeResult, type ZodiacSign } from '../src/shared/horoscope-contracts'
 import { ApiError } from './upstream'
 import { BodyLimitError, readBoundedBody } from './read-body'
 import { traceUpstreamFailure, traceUpstreamStatus, upstreamFailureType } from './trace'
@@ -22,6 +22,17 @@ const daySchema = z.object({
   lucky_color: rawText, lucky_number: rawLuckyText, lucky_star: rawText, notice: rawText, yi: rawText, ji: rawText,
 })
 const envelopeSchema = z.object({ success: z.boolean(), code: z.number(), data: z.unknown().optional() })
+
+function normalizeEntry(day: z.infer<typeof daySchema>) {
+  const entry = horoscopeEntrySchema.safeParse({
+    date: day.date,
+    scores: { all: day.all, love: day.love, work: day.work, money: day.money, health: day.health },
+    texts: { all: day.all_text, love: day.love_text, work: day.work_text, money: day.money_text, health: day.health_text },
+    lucky: { color: day.lucky_color, number: day.lucky_number, sign: day.lucky_star },
+    notice: day.notice, yi: day.yi, ji: day.ji,
+  })
+  return entry.success ? entry.data : null
+}
 
 async function readAlapi(token: string, sign: ZodiacSign, date: string): Promise<Horoscope> {
   try {
@@ -46,18 +57,19 @@ async function readAlapi(token: string, sign: ZodiacSign, date: string): Promise
       if (value.code === 429) throw failure('HOROSCOPE_RATE_LIMITED', '运势读取过于频繁，请稍后重新读取', 429)
       throw failure('HOROSCOPE_BUSINESS_ERROR', '运势数据源请求失败，请稍后重新读取')
     }
-    const data = z.object({ star: z.string().optional(), day: daySchema }).safeParse(value.data)
+    const data = z.object({ star: z.string().optional(), day: daySchema, tomorrow: z.unknown().optional() }).safeParse(value.data)
     if (!data.success || (data.data.star !== undefined && data.data.star !== sign)) { traceUpstreamFailure('invalid-response'); throw invalid() }
     const day = data.data.day
     if (day.date < date) throw notUpdated()
     if (day.date !== date) throw invalid()
     if (beijingDate(Date.now()) !== date) throw notUpdated()
+    const tomorrow = daySchema.safeParse(data.data.tomorrow)
+    const next = tomorrow.success && tomorrow.data.date === nextHoroscopeDate(date)
+      ? normalizeEntry(tomorrow.data) : null
     const normalized = horoscopeSchema.safeParse({
-      version: 1, source: 'ALAPI', sign, dataDate: day.date, fetchedAt: new Date().toISOString(),
+      version: 2, source: 'ALAPI', sign, dataDate: day.date, fetchedAt: new Date().toISOString(),
       validUntil: new Date(horoscopeDeadline(date)).toISOString(),
-      scores: { all: day.all, love: day.love, work: day.work, money: day.money, health: day.health },
-      texts: { all: day.all_text, love: day.love_text, work: day.work_text, money: day.money_text, health: day.health_text },
-      lucky: { color: day.lucky_color, number: day.lucky_number, sign: day.lucky_star }, notice: day.notice, yi: day.yi, ji: day.ji,
+      periods: { day: normalizeEntry(day), tomorrow: next },
     })
     if (!normalized.success) { traceUpstreamFailure('invalid-response'); throw invalid() }
     return normalized.data
@@ -77,7 +89,7 @@ export async function readHoroscope(env: HoroscopeEnv, params: URLSearchParams):
   if (!kv) throw failure('HOROSCOPE_NOT_CONFIGURED', '服务尚未配置', 503)
   const sign = selected.data
   const date = beijingDate(Date.now())
-  const key = `horoscope:v1:alapi:Asia-Shanghai:${date}:${sign}`
+  const key = `horoscope:v2:alapi:Asia-Shanghai:${date}:${sign}`
   let cached: unknown
   try {
     const stored = await kv.get(key)
