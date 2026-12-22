@@ -94,25 +94,29 @@ test('classifies real Git changes conservatively, including moves and unavailabl
     file('package.json', JSON.stringify(pkgBase, null, 2))
     file('package-lock.json', JSON.stringify(lockBase, null, 2))
     const depBase = commit()
-    // Unrelated dev dependency bump (e.g. vite + semver) skips macOS collector job.
+    // Unrelated dev dependency bump (e.g. vite + semver + wrangler/workerd) skips macOS collector job.
     const pkgVite = structuredClone(pkgBase)
     pkgVite.devDependencies.vite = '8.4.5'
+    pkgVite.allowScripts['workerd@1.20261202.0'] = true
     const lockVite = structuredClone(lockBase)
     lockVite.packages[''].devDependencies.vite = '8.4.5'
     lockVite.packages['node_modules/vite'].version = '8.4.5'
     lockVite.packages['node_modules/semver'].version = '7.8.6'
+    lockVite.packages['node_modules/workerd'] = { version: '1.20261202.0', resolved: 'r6', integrity: 'i6', dev: true, hasInstallScript: true }
     file('package.json', JSON.stringify(pkgVite, null, 2))
     file('package-lock.json', JSON.stringify(lockVite, null, 2))
     assert.deepEqual(plan(depBase, commit()), { mode: 'full', skipMac: true })
-    // Collector-relevant dependency, script, allowScripts, or install-script changes must run macOS job.
+    // Collector-relevant dependency, nested lockfile entry, script, or lifecycle hook changes must run macOS job.
     for (const [label, mutate] of [
       ['zod', (p, l) => { p.dependencies.zod = '4.6.8'; l.packages[''].dependencies.zod = '4.6.8' }],
       ['typescript', (p, l) => { p.devDependencies.typescript = '7.0.3'; l.packages[''].devDependencies.typescript = '7.0.3' }],
       ['tokscale lock', (_p, l) => { l.packages['node_modules/@tokscale/cli'].version = '4.24.0' }],
       ['typescript darwin binding', (_p, l) => { l.packages['node_modules/@typescript/typescript-darwin-arm64'].version = '7.0.3' }],
+      ['nested @types/node dep', (_p, l) => { l.packages['node_modules/@types/node/node_modules/undici-types'] = { version: '8.9.1', resolved: 'r7', integrity: 'i7' } }],
       ['build:collector script', (p) => { p.scripts['build:collector'] = 'tsc -p other' }],
-      ['allowScripts', (p) => { p.allowScripts['workerd@1.0.0'] = true }],
-      ['new hasInstallScript', (_p, l) => { l.packages['node_modules/vite'].hasInstallScript = true }],
+      ['test:collector-pricing script', (p) => { p.scripts['test:collector-pricing'] = 'node p' }],
+      ['pretest:collector-package hook', (p) => { p.scripts['pretest:collector-package'] = 'echo pre' }],
+      ['postinstall hook', (p) => { p.scripts.postinstall = 'echo post' }],
     ]) {
       git('reset', '--hard', depBase)
       const p = structuredClone(pkgBase)

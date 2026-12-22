@@ -23,24 +23,41 @@ function git(args, cwd) {
 }
 
 const macCollectorPkgKeys = ['typescript', '@types/node', '@tokscale/cli', 'zod']
-const macCollectorScripts = ['build:collector', 'test:collector-package', 'test:collector-scheduler']
-const macCollectorExactLockKeys = new Set([
+const macCollectorLockPrefixes = [
+  'node_modules/@tokscale/', 'node_modules/@typescript/',
   'node_modules/typescript', 'node_modules/@types/node', 'node_modules/undici-types', 'node_modules/zod',
-])
+]
+const isMacCollectorScript = key =>
+  /^(?:pre|post)?(?:build:collector$|test:collector-|install$|prepare$)/.test(key)
+const isMacCollectorLockKey = key =>
+  macCollectorLockPrefixes.some(prefix =>
+    prefix.endsWith('/') ? key.startsWith(prefix) : key === prefix || key.startsWith(prefix + '/')
+  )
+
+function pickCollectorMeta(entry) {
+  const pick = group => Object.fromEntries(macCollectorPkgKeys.map(k => [k, group?.[k] ?? null]))
+  return {
+    engines: entry.engines ?? null,
+    dependencies: pick(entry.dependencies),
+    devDependencies: pick(entry.devDependencies),
+    optionalDependencies: pick(entry.optionalDependencies),
+  }
+}
 
 function macCollectorPackageSignature(rev, cwd) {
   const pkg = JSON.parse(git(['show', rev + ':package.json'], cwd))
   if (!pkg || typeof pkg !== 'object') return null
-  const pick = group => Object.fromEntries(macCollectorPkgKeys.map(k => [k, group?.[k] ?? null]))
+  const scripts = {}
+  if (pkg.scripts && typeof pkg.scripts === 'object') {
+    for (const key of Object.keys(pkg.scripts).sort()) {
+      if (isMacCollectorScript(key)) scripts[key] = pkg.scripts[key] ?? null
+    }
+  }
   return JSON.stringify({
     type: pkg.type ?? null,
-    engines: pkg.engines ?? null,
-    allowScripts: pkg.allowScripts ?? null,
     overrides: pkg.overrides ?? null,
-    scripts: Object.fromEntries(macCollectorScripts.map(k => [k, pkg.scripts?.[k] ?? null])),
-    dependencies: pick(pkg.dependencies),
-    devDependencies: pick(pkg.devDependencies),
-    optionalDependencies: pick(pkg.optionalDependencies),
+    scripts,
+    ...pickCollectorMeta(pkg),
   })
 }
 
@@ -53,17 +70,10 @@ function macCollectorLockSignature(rev, cwd) {
     const entry = pkgs[key]
     if (!entry || typeof entry !== 'object') continue
     if (key === '') {
-      const pick = group => Object.fromEntries(macCollectorPkgKeys.map(k => [k, group?.[k] ?? null]))
-      relevant[key] = {
-        engines: entry.engines ?? null,
-        dependencies: pick(entry.dependencies),
-        devDependencies: pick(entry.devDependencies),
-        optionalDependencies: pick(entry.optionalDependencies),
-      }
+      relevant[key] = pickCollectorMeta(entry)
       continue
     }
-    if (key.startsWith('node_modules/@tokscale/') || key.startsWith('node_modules/@typescript/') ||
-        macCollectorExactLockKeys.has(key) || entry.hasInstallScript) {
+    if (isMacCollectorLockKey(key)) {
       relevant[key] = {
         version: entry.version ?? null,
         resolved: entry.resolved ?? null,
