@@ -22,6 +22,69 @@ function git(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
 }
 
+const macCollectorPkgKeys = ['typescript', '@types/node', '@tokscale/cli', 'zod']
+const macCollectorLockPrefixes = [
+  'node_modules/@tokscale/', 'node_modules/@typescript/',
+  'node_modules/typescript', 'node_modules/@types/node', 'node_modules/undici-types', 'node_modules/zod',
+]
+const isMacCollectorScript = key =>
+  /^(?:pre|post)?(?:build:collector$|test:collector-|install$|prepare$)/.test(key)
+const isMacCollectorLockKey = key =>
+  macCollectorLockPrefixes.some(prefix =>
+    prefix.endsWith('/') ? key.startsWith(prefix) : key === prefix || key.startsWith(prefix + '/')
+  )
+
+function pickCollectorMeta(entry) {
+  const pick = group => Object.fromEntries(macCollectorPkgKeys.map(k => [k, group?.[k] ?? null]))
+  return {
+    engines: entry.engines ?? null,
+    dependencies: pick(entry.dependencies),
+    devDependencies: pick(entry.devDependencies),
+    optionalDependencies: pick(entry.optionalDependencies),
+  }
+}
+
+function macCollectorPackageSignature(rev, cwd) {
+  const pkg = JSON.parse(git(['show', rev + ':package.json'], cwd))
+  if (!pkg || typeof pkg !== 'object') return null
+  const scripts = {}
+  if (pkg.scripts && typeof pkg.scripts === 'object') {
+    for (const key of Object.keys(pkg.scripts).sort()) {
+      if (isMacCollectorScript(key)) scripts[key] = pkg.scripts[key] ?? null
+    }
+  }
+  return JSON.stringify({
+    type: pkg.type ?? null,
+    overrides: pkg.overrides ?? null,
+    scripts,
+    ...pickCollectorMeta(pkg),
+  })
+}
+
+function macCollectorLockSignature(rev, cwd) {
+  const lock = JSON.parse(git(['show', rev + ':package-lock.json'], cwd))
+  if (!lock || typeof lock !== 'object' || !lock.packages || typeof lock.packages !== 'object') return null
+  const pkgs = lock.packages
+  const relevant = {}
+  for (const key of Object.keys(pkgs).sort()) {
+    const entry = pkgs[key]
+    if (!entry || typeof entry !== 'object') continue
+    if (key === '') {
+      relevant[key] = pickCollectorMeta(entry)
+      continue
+    }
+    if (isMacCollectorLockKey(key)) {
+      relevant[key] = {
+        version: entry.version ?? null,
+        resolved: entry.resolved ?? null,
+        integrity: entry.integrity ?? null,
+        hasInstallScript: Boolean(entry.hasInstallScript),
+      }
+    }
+  }
+  return JSON.stringify({ lockfileVersion: lock.lockfileVersion ?? null, relevant })
+}
+
 // Skip only the macOS package / launchd tests, and only for known unrelated PR paths.
 function unrelatedToMacCollector(path, base, head, cwd) {
   if (path === '.github/workflows/ci.yml') {
@@ -34,6 +97,11 @@ function unrelatedToMacCollector(path, base, head, cwd) {
     }
     const before = job(base)
     return !!before && before === job(head)
+  }
+  if (path === 'package.json' || path === 'package-lock.json') {
+    const sig = path === 'package.json' ? macCollectorPackageSignature : macCollectorLockSignature
+    const before = sig(base, cwd)
+    return before !== null && before === sig(head, cwd)
   }
   if (/^(src\/shared\/token-|docs\/evidence\/token-|tests\/api\/token-collector)/.test(path)) return false
   return /^(worker|src|public|db|docs|tests\/(api|browser|ci))\//.test(path) ||
