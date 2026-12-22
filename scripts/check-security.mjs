@@ -204,10 +204,10 @@ try {
   const horoscopeText = await firstHoroscope.text()
   assertClean(horoscopeText, '运势接口响应')
   const fortune = JSON.parse(horoscopeText)
-  assert.equal(fortune.texts.all, '安全测试运势')
+  assert.equal(fortune.periods.day.texts.all, '安全测试运势')
   if (Date.parse(fortune.validUntil) - Date.now() >= 60000) {
     const namespace = await runtime.getKVNamespace('HOROSCOPE_KV')
-    const key = `horoscope:v1:alapi:Asia-Shanghai:${fortune.dataDate}:libra`
+    const key = `horoscope:v2:alapi:Asia-Shanghai:${fortune.dataDate}:libra`
     const stored = await namespace.get(key)
     assert(stored, '生产运行时未写入当日 KV')
     assertClean(stored, '运势 KV 缓存')

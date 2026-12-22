@@ -39,11 +39,17 @@ test('认证成功后把业务 owner 和路径写到根 span，且不改变响�
 test('运势缓存命中仍在认证成功后写入业务 owner 和路径', async () => {
   vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-22T08:00:00Z'))
   const cached = {
-    version: 1, source: 'ALAPI', sign: 'libra', dataDate: '2026-10-22',
+    version: 2, source: 'ALAPI', sign: 'libra', dataDate: '2026-10-22',
     fetchedAt: '2026-10-22T01:00:00.000Z', validUntil: '2026-10-22T16:00:00.000Z',
-    scores: { all: 85, love: null, work: null, money: null, health: null },
-    texts: { all: '稳住节奏，踏实推进。', love: null, work: null, money: null, health: null },
-    lucky: { color: null, number: null, sign: null }, notice: null, yi: null, ji: null,
+    periods: {
+      day: {
+        date: '2026-10-22',
+        scores: { all: 85, love: null, work: null, money: null, health: null },
+        texts: { all: '稳住节奏，踏实推进。', love: null, work: null, money: null, health: null },
+        lucky: { color: null, number: null, sign: null }, notice: null, yi: null, ji: null,
+      },
+      tomorrow: null,
+    },
   }
   const upstream = vi.fn(async () => testJwks())
   vi.stubGlobal('fetch', upstream)
