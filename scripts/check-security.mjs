@@ -16,6 +16,7 @@ const markers = {
   DNSHE_API_SECRET: 'SECURITY_TEST_DNSHE_SECRET_20261006',
   SUPABASE_SECRET_KEY: 'sb_secret_SECURITY_TEST_SUPABASE_20261006',
   ALAPI_TOKEN: 'SECURITY_TEST_ALAPI_TOKEN_20261022',
+  GITHUB_TOKEN: 'SECURITY_TEST_GITHUB_TOKEN_20261225',
 }
 const allowedEmail = 'security-user@example.com'
 const allowlistMarkers = [allowedEmail, 'security-other@example.com']
@@ -98,6 +99,7 @@ try {
   let newsCalls = 0
   let authCalls = 0
   let horoscopeCalls = 0
+  let starsCalls = 0
   const workerModules = [resolve(workerOutput, 'index.js'), ...(await files(workerOutput)).filter(path => path.endsWith('.js') && path !== resolve(workerOutput, 'index.js'))]
   runtime = new Miniflare(convertV4MiniflareOptions({ workers: [{
     name: generated.name, modules: workerModules.map(path => ({ type: 'ESModule', path })), modulesRoot: workerOutput,
@@ -136,6 +138,32 @@ try {
           date, all: '85%', all_text: '安全测试运势', extra: markers,
         } }, extra: markers }), { headers: { 'Content-Type': 'application/json' } })
       }
+      if (new URL(request.url).origin === 'https://api.github.com') {
+        assert.equal(new URL(request.url).pathname, '/users/PancrasDuan/starred')
+        assert.equal(request.method, 'GET')
+        assert.equal(request.headers.get('Authorization'), `Bearer ${markers.GITHUB_TOKEN}`)
+        assert.equal(request.headers.get('Accept'), 'application/vnd.github.star+json')
+        starsCalls++
+        return new RuntimeResponse(JSON.stringify([{
+          starred_at: '2026-12-25T10:00:00Z',
+          repo: {
+            id: 42,
+            name: 'lifespace',
+            full_name: 'PancrasDuan/lifespace',
+            owner: { login: 'PancrasDuan' },
+            description: '安全测试星标项目',
+            html_url: 'https://github.com/PancrasDuan/lifespace',
+            homepage: 'https://lifespace.onepeace.cc.cd',
+            language: 'TypeScript',
+            topics: ['web'],
+            stargazers_count: 10,
+            archived: false,
+            pushed_at: '2026-12-25T12:00:00Z',
+            extra: markers,
+          },
+          extra: markers,
+        }]), { headers: { 'Content-Type': 'application/json' } })
+      }
       assert.equal(new URL(request.url).origin, 'https://api005.dnshe.com')
       assert.equal(request.method, 'GET')
       upstreamCalls++
@@ -149,10 +177,14 @@ try {
   await (await runtime.getKVNamespace('AUTH_KV')).put('ACCESS_EMAIL_OWNER_MAPPINGS', ownerMappings)
   assert((await runtimeBindings.DNSHE_READ_LIMITER.limit({ key: 'security-probe' })).success, '运行时读取限流绑定不可用')
   assert((await runtimeBindings.NEWS_READ_LIMITER.limit({ key: 'security-probe' })).success, '新闻读取限流绑定不可用')
+  assert((await runtimeBindings.STARS_READ_LIMITER.limit({ key: 'security-probe' })).success, '星标读取限流绑定不可用')
   const newsProtection = generated.ratelimits.find(binding => binding.name === 'NEWS_READ_LIMITER')
   assert.equal(newsProtection.simple.limit, 30)
   assert.equal(newsProtection.simple.period, 60)
-  for (const path of ['/', '/news', '/.dev.vars', '/.env.private', '/dist/lifespace/.dev.vars', '/.git/config', '/__private-cache/domains-v1/test', '/__private-cache/news-v1/baidu']) {
+  const starsProtection = generated.ratelimits.find(binding => binding.name === 'STARS_READ_LIMITER')
+  assert.equal(starsProtection.simple.limit, 10)
+  assert.equal(starsProtection.simple.period, 60)
+  for (const path of ['/', '/news', '/stars', '/.dev.vars', '/.env.private', '/dist/lifespace/.dev.vars', '/.git/config', '/__private-cache/domains-v1/test', '/__private-cache/news-v1/baidu', '/__private-cache/stars-v1/pancrasduan']) {
     const response = await runtime.dispatchFetch(`https://lifespace.onepeace.cc.cd${path}`)
     if (path === '/') {
       assert(response.headers.get('Content-Security-Policy')?.includes("script-src 'self'"), '生产页面缺少脚本来源限制')
@@ -223,6 +255,21 @@ try {
     assert.equal(authCalls, 9, '运势缓存命中也必须逐次验证身份')
     assert.equal(horoscopeCalls, 1)
   }
+  const starsUrl = 'https://lifespace.onepeace.cc.cd/api/stars'
+  assert.equal((await runtime.dispatchFetch(starsUrl)).status, 401)
+  assert.equal(starsCalls, 0)
+  const firstStars = await runtime.dispatchFetch(starsUrl, { headers: authHeaders })
+  assert.equal(firstStars.status, 200, '生产运行时星标接口不可用')
+  assert.equal(firstStars.headers.get('Cache-Control'), 'no-store')
+  const starsText = await firstStars.text()
+  assertClean(starsText, '星标接口响应')
+  const starsPayload = JSON.parse(starsText)
+  assert.equal(starsPayload.cacheHit, false)
+  assert.equal(starsPayload.items[0].fullName, 'PancrasDuan/lifespace')
+  const cachedStars = await runtime.dispatchFetch(starsUrl, { headers: authHeaders })
+  assert.equal(cachedStars.status, 200)
+  assert.equal((await cachedStars.json()).cacheHit, true)
+  assert.equal(starsCalls, 1, '生产运行时星标缓存未命中')
   checks.push({ name: '生产构建在隔离运行时的公开路径、接口与缓存', passed: true })
   await runtime.dispose(); runtime = undefined
   devServer = await createServer({ configFile: resolve(fixture, 'vite.config.ts'), customLogger: logger,

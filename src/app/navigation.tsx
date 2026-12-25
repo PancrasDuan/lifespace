@@ -15,7 +15,7 @@ export function PageLink({
   onClick,
   ...props
 }: AnchorHTMLAttributes<HTMLAnchorElement> & {
-  href: '/bookmarks' | '/tasks' | '/' | '/news' | '/adventure' | '/finance' | '/token'
+  href: '/stars' | '/bookmarks' | '/tasks' | '/' | '/news' | '/adventure' | '/finance' | '/token'
 }) {
   return (
     <a

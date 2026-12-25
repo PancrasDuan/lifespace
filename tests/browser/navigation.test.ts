@@ -9,11 +9,15 @@ const pages = [
   { path: '/token', name: 'Token' },
   { path: '/tasks', name: '任务' },
   { path: '/bookmarks', name: '书签' },
+  { path: '/stars', name: '星标' },
 ] as const
 
 test.beforeEach(async ({ context }) => {
   await planningFixture(context)
   await context.route('**/api/bookmarks', route => route.fulfill({ json: [] }))
+  await context.route('**/api/stars*', route => route.fulfill({
+    json: { username: 'PancrasDuan', fetchedAt: '2026-12-25T14:00:00.000Z', cacheHit: false, stale: false, truncated: false, warning: null, items: [] },
+  }))
   await context.route('**/api/tasks', route => route.fulfill({ json: { version: '0', planningDate: '2026-12-13', items: [], history: [], upcoming: [], tags: [], groups: [] } }))
   await context.route('**/api/ledger/entries?**', route => route.fulfill({
     json: { items: [], total: 0, page: 1, pageSize: 30, version: 0 },
@@ -175,11 +179,11 @@ test('导航切页、刷新和浏览器前进后退正确标识当前页面', as
     await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName(name)
   }
   await page.reload()
-  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('书签')
+  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('星标')
   await page.goBack()
-  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('任务')
-  await page.goForward()
   await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('书签')
+  await page.goForward()
+  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('星标')
   await page.getByRole('link', { name: 'LifeSpace 首页', exact: true }).click()
   await expect(page).toHaveURL('/')
   await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('首页')

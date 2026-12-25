@@ -16,6 +16,7 @@ import { readWeatherDetail, readAirQuality } from './weather-detail'
 import { readDomainCard } from './domain-card'
 import { newsSources } from '../src/shared/news-sources'
 import { readNews } from './news'
+import { readStars } from './stars'
 import { readAiStatus } from './ai-status'
 import { verifyIdentity, verifyRequestBoundary, type AuthEnv, type Identity } from './auth'
 import { handleAgentMcp } from './agent-mcp'
@@ -111,6 +112,7 @@ app.get('/api/domains', async c => c.json(await readDomainCard(c.env)))
 app.get('/api/ai-status', async c => c.json(await readAiStatus()))
 app.get('/api/news/sources', c => c.json({ sources: newsSources }))
 app.get('/api/news/source', async c => c.json(await readNews(c.env, c.req.query('id'))))
+app.get('/api/stars', async c => c.json(await readStars(c.env, new URL(c.req.url).searchParams)))
 app.get('/api/weather/detail', async c => c.json(await readWeatherDetail(c.req.query('latitude'), c.req.query('longitude'), c.req.query('timeZone'))))
 app.get('/api/weather/air-quality', async c => c.json(await readAirQuality(c.req.query('latitude'), c.req.query('longitude'), c.req.query('timeZone'))))
 app.get('/api/weather/locations', async c => c.json(await searchLocations(c.req.query('q'))))
