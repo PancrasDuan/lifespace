@@ -56,7 +56,7 @@ export async function tokscaleSubmit(c: SubmitContext) {
   }
   let value: z.infer<typeof submission>
   try {
-    value = submission.parse(JSON.parse(await readBoundedBody(c.req.raw.body!, 10 * 1024 * 1024, 10000)))
+    value = submission.parse(JSON.parse(await readBoundedBody(c.req.raw.body!, 10 * 1024 * 1024, 10000, { fatal: true })))
   } catch (error) {
     if (error instanceof BodyLimitError) throw new ApiError('TOKEN_INVALID', '上传超过 10 MiB', 413)
     throw invalid()
@@ -66,7 +66,7 @@ export async function tokscaleSubmit(c: SubmitContext) {
   const dates = contributions.map(day => day.date).sort()
   if (new Set(dates).size !== dates.length) throw invalid()
   const clients = new Set<string>()
-  const daily = []
+  const dailyClients = []
   let totalTokens = 0, totalCost = 0, activeDays = 0
   for (const day of contributions) {
     const groups = new Map<string, typeof day.clients>()
@@ -80,13 +80,13 @@ export async function tokscaleSubmit(c: SubmitContext) {
       models.push(row)
       groups.set(row.client, models)
     }
-    for (const [client, models] of groups) daily.push({ date: day.date, client, models })
+    for (const [client, models] of groups) dailyClients.push({ date: day.date, client, models })
   }
   if (!Number.isSafeInteger(totalTokens) || totalCost > Number.MAX_SAFE_INTEGER) throw invalid()
   await tokenRpc(c, 'tokscale_submit_upsert', {
     p_device_id: device.id, p_device_name: device.name ?? null,
     p_cli_version: meta.version ?? null, p_time_metrics: timeMetrics ?? null,
-    p_clients: daily,
+    p_clients: dailyClients,
     p_activity: contributions.map(day => ({ date: day.date, active_time_ms: day.activeTimeMs ?? null })),
   }, z.literal(true))
 

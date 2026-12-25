@@ -32,6 +32,7 @@ test('CLI login and sync, bearer grants no browser access', async () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store')
     expect(await response.json()).toEqual({ valid: true, user: { id: 'lifespace', username: 'lifespace' }, username: 'lifespace' })
   }
+  expect((await app.request(origin + '/api/auth/token', { method: 'HEAD', headers }, env)).status).toBe(401)
   expect((await app.request(origin + '/api/auth/me', { headers }, env)).status).toBe(401)
 })
 
@@ -43,6 +44,9 @@ test('rejects malformed or unsafe submissions before RPC', async () => {
   }, env)
   expect((await raw('{}', 'text/plain')).status).toBe(415)
   expect((await raw('{')).status).toBe(400)
+  const damaged = new TextEncoder().encode(JSON.stringify({ ...payload, device: { id: '~' } }))
+  damaged[damaged.indexOf(0x7e)] = 0xff
+  expect((await app.request(origin + '/api/submit', { method: 'POST', headers, body: damaged }, env)).status).toBe(400)
   expect((await raw(' '.repeat(10 * 1024 * 1024 + 1))).status).toBe(413)
   for (const invalid of [{ device: { id: ' ' } }, { timeMetrics: { sessionCount: -1 } }, { contributions: [day, day] },
     { contributions: [{ ...day, date: '2026-02-29' }] }, { contributions: [{ ...day, activeTimeMs: 0.5 }] }]) {
