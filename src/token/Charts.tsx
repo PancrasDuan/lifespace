@@ -24,9 +24,18 @@ export function Charts({ data, date, period, inspect, children }: Props) {
   const [stack, toggle] = useState(true)
   const { days, current, agents, weekdays, peak } = data
   const mode = current.mixed && metric === '费用' ? 'Token' : metric
-  const max = Math.max(...days.map((d) => value(d, mode)))
+  const max = days.reduce((peak, d) => Math.max(peak, value(d, mode)), 0)
+  const weekMax = Math.max(...weekdays.map((n) => n ?? 0))
   const active = days.find((d) => d.date === date) ?? days.reduce((a, b) => (value(b, mode) > value(a, mode) ? b : a))
   const index = days.indexOf(active)
+  const bars = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = bars.current!
+    const bar = el.children[index] as HTMLElement
+    if (bar.offsetLeft < el.scrollLeft || bar.offsetLeft + bar.offsetWidth > el.scrollLeft + el.clientWidth) {
+      el.scrollLeft = bar.offsetLeft - el.clientWidth / 2
+    }
+  }, [index, days.length])
   const stacked = stack && mode !== 'AI 工时'
   return (
     <>
@@ -45,9 +54,9 @@ export function Charts({ data, date, period, inspect, children }: Props) {
           <div className="summary" aria-live="polite">
             <b>{info(active)}</b>
             <div>
-              Top 3 ·{' '}
+              {mode === 'AI 工时' ? '按设备/天汇总 · Token 前三' : 'Top 3'} ·{' '}
               {group(active.rows, (r) => r.client)
-                .sort((a, b) => value(b, mode) - value(a, mode))
+                .sort((a, b) => (mode === '费用' ? (b.cost ?? -1) - (a.cost ?? -1) : b.total - a.total))
                 .slice(0, 3)
                 .map((s) => s.name + ' (' + (mode === '费用' ? money(s) : compact(s.total)) + ')')
                 .join(' · ') || '暂无记录'}
@@ -64,6 +73,8 @@ export function Charts({ data, date, period, inspect, children }: Props) {
             </div>
             <div
               className="bars"
+              ref={bars}
+              data-long={days.length > 30}
               role="slider"
               tabIndex={0}
               aria-label="趋势查日"
@@ -97,7 +108,15 @@ export function Charts({ data, date, period, inspect, children }: Props) {
           </div>
           <header className="dates">
             <span>{short(days[0])}</span>
-            <b className="amber">{short(active)}</b>
+            <div className="step">
+              <button disabled={!index} aria-label="前一天" onClick={() => inspect(days[index - 1].date)}>
+                ‹
+              </button>
+              <b className="amber">{short(active)}</b>
+              <button disabled={index === days.length - 1} aria-label="后一天" onClick={() => inspect(days[index + 1].date)}>
+                ›
+              </button>
+            </div>
             <span>{short(days.at(-1)!)}</span>
           </header>
           {stacked && (
@@ -140,7 +159,8 @@ export function Charts({ data, date, period, inspect, children }: Props) {
               <div className="week">
                 {weekdays.map((n, i) => (
                   <div key={i} title={duration(n)}>
-                    <i style={{ height: (80 * n) / (Math.max(...weekdays) || 1) + '%', background: color(i < 5 ? 0 : 2) }} />
+                    <i style={{ height: (80 * (n ?? 0)) / (weekMax || 1) + '%', background: color(i < 5 ? 0 : 2) }} />
+                    {n === null && <span>—</span>}
                     {'一二三四五六日'[i]}
                   </div>
                 ))}

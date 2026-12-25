@@ -101,6 +101,17 @@ export function aggregate(raw: Raw, period: Period, filters: Filters) {
     period === '全部' ? first : period === '今年' ? year : offset(today, 1 - [1, 7, 30, 90][periods.indexOf(period)])
   const length = 1 + (Date.parse(today) - Date.parse(start)) / day
   const previous = period === '全部' ? start : offset(start, -length)
+  // Keep each active option available when a period change leaves no matches.
+  const options = new Map<Dimension, Set<string>>()
+  for (const key of Object.keys(dimensions) as Dimension[]) {
+    const values = new Set<string>()
+    if (filters[key]) values.add(filters[key])
+    for (const r of all) {
+      if (r.date < start || r.date > today) continue
+      if (Object.entries(filters).every(([k, v]) => key === k || !v || r[k as Dimension] === v)) values.add(r[key])
+    }
+    options.set(key, values)
+  }
   const byDate = new Map(group(rows, (r) => r.date).map((s) => [s.name, s]))
   const daily = (date: string) => ({ date, ...(byDate.get(date) ?? summary([])), hours: hours.get(date) ?? null })
   const calendar = Array.from({ length: (Date.parse(offset(today, 1)) - Date.parse(year)) / day }, (_, i) =>
@@ -109,7 +120,7 @@ export function aggregate(raw: Raw, period: Period, filters: Filters) {
   const days = Array.from({ length }, (_, i) => daily(offset(start, i)))
   const current = summary(rows.filter((r) => r.date >= start && r.date <= today))
   const prior = period === '全部' ? null : summary(rows.filter((r) => r.date >= previous && r.date < start))
-  const weekdays = Array<number>(7).fill(0)
+  const weekdays = Array<number | null>(7).fill(null)
   let streak = 0,
     longest = 0,
     work: number | null = null
@@ -118,11 +129,12 @@ export function aggregate(raw: Raw, period: Period, filters: Filters) {
     longest = Math.max(streak, longest)
     if (d.hours !== null) {
       work = (work ?? 0) + d.hours
-      weekdays[(new Date(d.date).getUTCDay() + 6) % 7] += d.hours
+      const weekday = (new Date(d.date).getUTCDay() + 6) % 7
+      weekdays[weekday] = (weekdays[weekday] ?? 0) + d.hours
     }
   }
   const peak = [...days]
-    .filter((d) => d.hours)
+    .filter((d) => d.hours !== null)
     .sort((a, b) => b.hours! - a.hours!)
     .slice(0, 3)
   const metrics = devices.map((d) => d.last_time_metrics)
@@ -130,6 +142,7 @@ export function aggregate(raw: Raw, period: Period, filters: Filters) {
     xs.every((n) => n === undefined) ? null : Math.max(...xs.map((n) => n ?? 0))
   return {
     all,
+    options,
     devices,
     today,
     calendar,

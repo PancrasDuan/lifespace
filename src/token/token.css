@@ -237,6 +237,8 @@
     min-width: 38px;
   }
   .bars {
+    position: relative;
+    overflow-x: auto;
     display: flex;
     flex: 1;
     background: repeating-linear-gradient(to bottom, var(--sage-outline) 0 1px, transparent 1px 25%);
@@ -249,6 +251,15 @@
     align-items: center;
     cursor: pointer;
   }
+  .bars[data-long='true'] > div {
+    min-width: 24px;
+  }
+  .step button {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 20px;
+    vertical-align: middle;
+  }
   .bars i {
     width: 68%;
     max-width: 52px;
@@ -258,7 +269,7 @@
     background: linear-gradient(to right, transparent 47%, var(--token-3) 47% 53%, transparent 53%);
   }
   .dates {
-    margin: 6px 0 20px 46px;
+    margin: 2px 0 5px 40px;
   }
   .pair .legend {
     justify-content: flex-start;
@@ -391,7 +402,7 @@
   .calendar [data-month]::before {
     content: attr(data-month);
     position: absolute;
-    top: calc(-25px - (var(--weekday, 0) * 17px));
+    top: calc(-25px - (var(--weekday, 0) * var(--day-step, 17px)));
     left: 0;
     white-space: nowrap;
     font-size: 12px;
@@ -422,7 +433,7 @@
     grid-column: 1/-1;
   }
   .td .pickers {
-    flex: 1;
+    flex: 1 0 560px;
   }
   .td select {
     width: 100%;
@@ -452,7 +463,8 @@
     }
     .wide,
     .controls .tabs button:nth-child(4),
-    .controls .tabs button:nth-child(5) {
+    .controls[data-year='true'] .tabs button:nth-child(2),
+    .controls[data-year='false'] .tabs button:nth-child(5) {
       display: none;
     }
     & section {
@@ -544,5 +556,27 @@
     scroll-behavior: auto;
     transition: none;
     animation: none;
+  }
+}
+
+@media (pointer: coarse), (max-width: 860px) {
+  .td .calendar {
+    --day-step: 26px;
+    grid-auto-columns: 24px;
+    grid-auto-rows: 24px;
+    gap: 2px;
+  }
+  .td .calendar button {
+    width: 24px;
+    height: 24px;
+  }
+  .td .calendar [data-month]::before {
+    pointer-events: none;
+  }
+  .td .tabs button {
+    min-height: 44px;
+  }
+  .td .dates {
+    margin-left: 0;
   }
 }

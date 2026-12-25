@@ -36,14 +36,14 @@ export function TokenDashboard({ raw }: { raw: Raw }) {
     select('')
   }
   const inspect = (v: string) => {
-    if (v < data.days[0].date) setPeriod('全部')
+    if (v < data.days[0].date) setPeriod('今年')
     select(v)
   }
   const { current } = data
   const filtered = !!(filters.modelId || filters.client || filters.providerId)
   return (
     <>
-      <div className="controls">
+      <div className="controls" data-year={period === '今年'}>
         <Tabs options={periods} value={period} select={choose} />
         <div className="pickers">
           {(Object.keys(dimensions) as Dimension[]).map((key) => (
@@ -54,12 +54,14 @@ export function TokenDashboard({ raw }: { raw: Raw }) {
                   {dimensions[key]}
                 </option>
                 {key === 'device_id'
-                  ? raw.devices.map((d) => (
-                      <option key={d.device_id} value={d.device_id}>
-                        {deviceName(d)}
-                      </option>
-                    ))
-                  : [...new Set(data.all.map((r) => r[key]))].sort().map((v) => <option key={v}>{v}</option>)}
+                  ? raw.devices
+                      .filter((d) => data.options.get(key)!.has(d.device_id))
+                      .map((d) => (
+                        <option key={d.device_id} value={d.device_id}>
+                          {deviceName(d)}
+                        </option>
+                      ))
+                  : [...data.options.get(key)!].sort().map((v) => <option key={v}>{v}</option>)}
               </select>
               <span aria-hidden className="material-symbol">
                 expand_more

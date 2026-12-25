@@ -25,11 +25,15 @@ test('filters never allocate device time to a model', () => {
   expect(selected.current.rows).toHaveLength(15)
   expect(selected.work).toBe(data.work)
   expect(selected.longest).toBe(1)
-  expect(selected.weekdays.reduce((a, b) => a + b)).toBe(data.work)
+  expect(selected.weekdays.reduce<number>((a, b) => a + (b ?? 0), 0)).toBe(data.work)
   expect(selected.peak).toHaveLength(3)
   expect(selected.concurrency).toBe(16)
   expect(deviceName({ ...raw.devices[0], device_name: ' ' })).toBe('machine-')
-  expect(aggregate({ ...raw, dailyActivity: [] }, '今天', {}).work).toBeNull()
+  const missing = aggregate({ ...raw, dailyActivity: [] }, '今天', {})
+  expect(missing.work).toBeNull()
+  expect(missing.weekdays).toEqual(Array(7).fill(null))
+  raw.dailyActivity[0].active_time_ms = 0
+  expect(aggregate(raw, '今天', {}).weekdays).toEqual([null, null, null, null, 0, null, null])
 })
 test('unknown prices, zero messages, five buckets, mixed currencies', () => {
   const raw = fixture()
