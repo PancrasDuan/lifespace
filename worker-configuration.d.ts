@@ -5,9 +5,12 @@ interface __BaseEnv_CloudflareEnv {
 	AUTH_KV: KVNamespace;
 	DNSHE_READ_LIMITER: RateLimit;
 	NEWS_READ_LIMITER: RateLimit;
+	STARS_READ_LIMITER: RateLimit;
 	ASSETS: Fetcher;
 	SUPABASE_URL: string;
 	ACCESS_APP_ORIGIN: string;
+	GITHUB_USERNAME: string;
+	GITHUB_TOKEN?: string;
 	SUPABASE_SECRET_KEY: string;
 	DNSHE_API_KEY: string;
 	DNSHE_API_SECRET: string;
@@ -28,7 +31,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "SUPABASE_URL" | "ACCESS_APP_ORIGIN" | "SUPABASE_SECRET_KEY" | "DNSHE_API_KEY" | "DNSHE_API_SECRET" | "SUPABASE_PUBLISHABLE_KEY" | "ACCESS_ISSUER" | "ACCESS_AUD" | "ALAPI_TOKEN" | "TOKSCALE_SUBMIT_TOKEN">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "SUPABASE_URL" | "ACCESS_APP_ORIGIN" | "GITHUB_USERNAME" | "SUPABASE_SECRET_KEY" | "DNSHE_API_KEY" | "DNSHE_API_SECRET" | "SUPABASE_PUBLISHABLE_KEY" | "ACCESS_ISSUER" | "ACCESS_AUD" | "ALAPI_TOKEN" | "TOKSCALE_SUBMIT_TOKEN">> {}
 }
 declare module "*.txt" {
 	const value: string;

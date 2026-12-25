@@ -9,11 +9,15 @@ const pages = [
   { path: '/token', name: 'Token' },
   { path: '/tasks', name: '任务' },
   { path: '/bookmarks', name: '书签' },
+  { path: '/stars', name: '星标' },
 ] as const
 
 test.beforeEach(async ({ context }) => {
   await planningFixture(context)
   await context.route('**/api/bookmarks', route => route.fulfill({ json: [] }))
+  await context.route('**/api/stars*', route => route.fulfill({
+    json: { username: 'PancrasDuan', fetchedAt: '2026-12-25T14:00:00.000Z', cacheHit: false, stale: false, truncated: false, warning: null, items: [] },
+  }))
   await context.route('**/api/tasks', route => route.fulfill({ json: { version: '0', planningDate: '2026-12-13', items: [], history: [], upcoming: [], tags: [], groups: [] } }))
   await context.route('**/api/ledger/entries?**', route => route.fulfill({
     json: { items: [], total: 0, page: 1, pageSize: 30, version: 0 },
@@ -60,7 +64,11 @@ async function navigationSnapshot(page: Page) {
       brand: layout(sidebar.querySelector('.brand-mark')!),
       nav: layout(sidebar.querySelector('nav')!),
       account: layout(sidebar.querySelector('.auth-avatar')!),
-      items: [...sidebar.querySelectorAll('.nav-item')].map(layout),
+      items: [...sidebar.querySelectorAll('.nav-item')].map(item => ({
+        ...layout(item),
+        // 比较滚动内容中的坐标，当前入口滚入视野时视口坐标会变化。
+        x: item.getBoundingClientRect().x + item.parentElement!.scrollLeft,
+      })),
       states: {
         active: appearances('.nav-item[aria-current="page"]'),
         inactive: appearances('a.nav-item:not([aria-current="page"])'),
@@ -70,7 +78,7 @@ async function navigationSnapshot(page: Page) {
   })
 }
 
-for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
+for (const width of [1440, 957, 952, 721, 720, 701, 700, 390, 320]) {
   test(`${width}px 各页面共用相同导航结构、品牌和布局`, async ({ page }) => {
     test.setTimeout(45_000)
     await page.setViewportSize({ width, height: 954 })
@@ -94,6 +102,23 @@ for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
       await expect(account).toBeInViewport()
       const avatar = (await account.boundingBox())!
       expect(avatar.y).toBeGreaterThan(844)
+
+      if (width === 390 || width === 320) {
+        await expect(navigation.locator('a[aria-current="page"]')).toBeInViewport({ ratio: 1 })
+        const labels = await navigation.locator('a.nav-item > span:last-child').evaluateAll(nodes =>
+          nodes.map(label => {
+            const range = document.createRange()
+            range.selectNodeContents(label)
+            const text = range.getBoundingClientRect()
+            const item = label.parentElement!.getBoundingClientRect()
+            return range.getClientRects().length === 1 && text.left >= item.left && text.right <= item.right
+          }))
+        expect(labels).toEqual(Array(8).fill(true))
+        if (path === '/stars') {
+          await page.keyboard.press('Tab')
+          await expect(page.getByRole('link', { name: '跳到主要内容' })).toBeFocused()
+        }
+      }
 
       if (width === 1440 || width === 390) {
         const home = navigation.getByRole('link', { name: '首页', exact: true })
@@ -175,11 +200,11 @@ test('导航切页、刷新和浏览器前进后退正确标识当前页面', as
     await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName(name)
   }
   await page.reload()
-  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('书签')
+  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('星标')
   await page.goBack()
-  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('任务')
-  await page.goForward()
   await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('书签')
+  await page.goForward()
+  await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('星标')
   await page.getByRole('link', { name: 'LifeSpace 首页', exact: true }).click()
   await expect(page).toHaveURL('/')
   await expect(page.getByLabel('主导航', { exact: true }).locator('[aria-current="page"]')).toHaveAccessibleName('首页')
