@@ -114,6 +114,10 @@ for (const width of [1440, 957, 952, 721, 720, 701, 700, 390, 320]) {
             return range.getClientRects().length === 1 && text.left >= item.left && text.right <= item.right
           }))
         expect(labels).toEqual(Array(8).fill(true))
+        if (path === '/stars') {
+          await page.keyboard.press('Tab')
+          await expect(page.getByRole('link', { name: '跳到主要内容' })).toBeFocused()
+        }
       }
 
       if (width === 1440 || width === 390) {

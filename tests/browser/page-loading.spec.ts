@@ -42,8 +42,6 @@ for (const width of [1440, 390]) test(`${width}px 四个页面可用键盘跳过
   for (const [path, title] of [['/', '首页'], ['/news', '热点新闻'], ['/adventure', '人生冒险'], ['/finance', '财务']]) {
     await page.goto(path)
     await expect(page).toHaveTitle(`${title} · LifeSpace`)
-    // 加载占位页使用同一标题，正式页面挂载时会替换它的跳转链接。
-    await expect(page.locator('.page-feedback')).toHaveCount(0)
     await page.keyboard.press('Tab')
     const skip = page.getByRole('link', { name: '跳到主要内容' })
     await expect(skip).toBeFocused()

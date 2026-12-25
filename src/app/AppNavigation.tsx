@@ -29,7 +29,12 @@ export function AppNavigation({ page }: { page: AppPage }) {
   useLayoutEffect(() => {
     const list = nav.current
     if (list && list.scrollWidth > list.clientWidth) {
-      list.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      // 仅移动底栏，避免 scrollIntoView 改变浏览器首次 Tab 的起点。
+      const active = list.querySelector('[aria-current="page"]')?.getBoundingClientRect()
+      if (!active) return
+      const bounds = list.getBoundingClientRect()
+      if (active.left < bounds.left) list.scrollLeft += active.left - bounds.left
+      else if (active.right > bounds.right) list.scrollLeft += active.right - bounds.right
     }
   }, [page])
   return <aside className="app-navigation" aria-label="主导航">
