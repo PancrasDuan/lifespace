@@ -365,6 +365,7 @@ export function Stars() {
     queryKey: ['github-stars'],
     queryFn: ({ signal }) => fetchStars(signal, false),
     staleTime: starsFreshMs,
+    gcTime: starsFreshMs,
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

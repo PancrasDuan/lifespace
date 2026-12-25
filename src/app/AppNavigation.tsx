@@ -1,5 +1,5 @@
 import { Bookmark, Star } from 'lucide-react'
-import { useContext } from 'react'
+import { useContext, useLayoutEffect, useRef } from 'react'
 import { AccountMenu } from '../auth/AccountMenu'
 import { VerifiedIdentityContext } from '../auth/identity'
 import { MaterialIcon } from './MaterialIcon'
@@ -25,11 +25,18 @@ const placeholders = [
 
 export function AppNavigation({ page }: { page: AppPage }) {
   const identity = useContext(VerifiedIdentityContext)
+  const nav = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const list = nav.current
+    if (list && list.scrollWidth > list.clientWidth) {
+      list.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [page])
   return <aside className="app-navigation" aria-label="主导航">
     <PageLink className="brand-mark" href="/" aria-label="LifeSpace 首页">
       <img src="/favicon.svg" alt="" width={41} height={41} />
     </PageLink>
-    <nav className="app-nav-items" aria-label="页面">
+    <nav ref={nav} className="app-nav-items" aria-label="页面">
       {items.map(item => <PageLink key={item.page} href={item.href}
         className={page === item.page ? 'nav-item active' : 'nav-item'}
         aria-current={page === item.page ? 'page' : undefined}>

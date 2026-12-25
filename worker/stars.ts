@@ -91,7 +91,7 @@ function normalizeEntry(entry: z.infer<typeof rawEntrySchema>): StarRepo | null 
   const rawDescription = repo.description?.trim() ?? ''
   const description = rawDescription ? rawDescription.slice(0, 500) : null
   const language = repo.language?.trim() || null
-  const topics = [...new Set((repo.topics ?? []).map(topic => topic.trim()).filter(Boolean))].slice(0, 12)
+  const topics = [...new Set((repo.topics ?? []).map(topic => topic.trim()).filter(Boolean))]
   return {
     id: repo.id,
     name,

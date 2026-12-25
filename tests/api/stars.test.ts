@@ -84,7 +84,7 @@ test('拉取星标并透传只读认证头，过滤多余字段与非法链接',
     expect(headers.get('Authorization')).toBe('Bearer test-github-token')
     expect(headers.get('User-Agent')).toBe('lifespace-stars/1.0')
     return Response.json([
-      makeRawStar(1, { homepage: 'vite.dev' }),
+      makeRawStar(1, { homepage: 'vite.dev', topics: ['topic-0', ...Array.from({ length: 13 }, (_, i) => 'topic-' + i)] }),
       makeRawStar(2, { homepage: 'javascript:alert(1)', description: '  ', language: null, archived: true }),
       makeRawStar(3, { html_url: 'https://evil.example.com/phish' }),
     ])
@@ -112,7 +112,7 @@ test('拉取星标并透传只读认证头，过滤多余字段与非法链接',
     owner: 'google',
     ownerType: 'Organization',
     homepage: 'https://vite.dev/',
-    topics: ['cli', 'ai'],
+    topics: Array.from({ length: 13 }, (_, i) => 'topic-' + i),
     archived: false,
   })
   expect(body.items[1]).toMatchObject({

@@ -64,7 +64,11 @@ async function navigationSnapshot(page: Page) {
       brand: layout(sidebar.querySelector('.brand-mark')!),
       nav: layout(sidebar.querySelector('nav')!),
       account: layout(sidebar.querySelector('.auth-avatar')!),
-      items: [...sidebar.querySelectorAll('.nav-item')].map(layout),
+      items: [...sidebar.querySelectorAll('.nav-item')].map(item => ({
+        ...layout(item),
+        // 比较滚动内容中的坐标，当前入口滚入视野时视口坐标会变化。
+        x: item.getBoundingClientRect().x + item.parentElement!.scrollLeft,
+      })),
       states: {
         active: appearances('.nav-item[aria-current="page"]'),
         inactive: appearances('a.nav-item:not([aria-current="page"])'),
@@ -74,7 +78,7 @@ async function navigationSnapshot(page: Page) {
   })
 }
 
-for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
+for (const width of [1440, 957, 952, 721, 720, 701, 700, 390, 320]) {
   test(`${width}px 各页面共用相同导航结构、品牌和布局`, async ({ page }) => {
     test.setTimeout(45_000)
     await page.setViewportSize({ width, height: 954 })
@@ -98,6 +102,19 @@ for (const width of [1440, 957, 721, 720, 701, 700, 390, 320]) {
       await expect(account).toBeInViewport()
       const avatar = (await account.boundingBox())!
       expect(avatar.y).toBeGreaterThan(844)
+
+      if (width === 390 || width === 320) {
+        await expect(navigation.locator('a[aria-current="page"]')).toBeInViewport({ ratio: 1 })
+        const labels = await navigation.locator('a.nav-item > span:last-child').evaluateAll(nodes =>
+          nodes.map(label => {
+            const range = document.createRange()
+            range.selectNodeContents(label)
+            const text = range.getBoundingClientRect()
+            const item = label.parentElement!.getBoundingClientRect()
+            return range.getClientRects().length === 1 && text.left >= item.left && text.right <= item.right
+          }))
+        expect(labels).toEqual(Array(8).fill(true))
+      }
 
       if (width === 1440 || width === 390) {
         const home = navigation.getByRole('link', { name: '首页', exact: true })
