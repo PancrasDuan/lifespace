@@ -115,10 +115,10 @@ test('retired application protocol and auth routes do not grant access', async (
   }
 })
 
-test('machine registration paths retain only their exact independent POST contract', async () => {
+test('retired registration paths require Access', async () => {
   const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher)
   for (const path of ['start', 'claim']) {
-    expect((await app.request(`/api/token/registrations/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, { ACCESS_APP_ORIGIN: testOrigin })).status).toBe(400)
+    expect((await app.request(`/api/token/registrations/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, env)).status).toBe(401)
     expect((await app.request(`/api/token/registrations/${path}`, {}, env)).status).toBe(401)
     expect((await app.request(`/api/token/registrations/${path}/other`, { method: 'POST', body: '{}' }, env)).status).toBe(401)
   }
@@ -166,11 +166,11 @@ test.each(unknownApiPaths)('已鉴权请求 %s 的 404 仍禁止缓存', async p
   expect(upstream).toHaveBeenCalledOnce()
 })
 
-test('machine registration exceptions exist only on the configured application origin', async () => {
+test('retired paths cannot bypass Access on another origin', async () => {
   const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher)
   for (const path of ['start', 'claim']) {
     const response = await app.request(`https://another.example.invalid/api/token/registrations/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, env)
-    expect(response.status).toBe(403)
+    expect(response.status).toBe(401)
   }
   expect(fetcher).not.toHaveBeenCalled()
 })

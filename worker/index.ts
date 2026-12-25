@@ -3,7 +3,7 @@ import { callBookmarkTool } from './bookmark-mcp'
 import { bookmarks } from './bookmarks'
 import { taskSpace } from './task-space/index'
 import { Hono, type Context } from 'hono'
-import { startTokenRegistration, claimTokenRegistration, inspectTokenRegistration, decideTokenRegistration, disableTokenDevice, queryTokenDashboard, queryTokenDevices, summarizeTokenDashboard } from './token-usage'
+import { readTokenDashboard } from './token-usage'
 import { listLedgerProjects, setLedgerProject, listLedger, detailLedger, createLedger, createLedgerEntry, createLedgerRefund, createLedgerTransfer, refundLedger, previewLedgerDelete, deleteLedger, listLedgerAccounts, readLedgerAccounts, readLedgerList, readLedgerDetail, createLedgerAccount, updateLedgerAccount } from './ledger'
 import { readRecurringList, readRecurringParent, readRecurringChildren, readRecurringChild, readDateTaskList, readTaskList, readRewardSource, readGrowth, readTaskHistory, readMigrationOptions, readPlanning, previewPlanning, writePlanningAction, lookupPlanningReceipt, oldClientUnavailable } from './adventure/planning'
 import { adventureActions } from '../src/shared/adventure-actions'
@@ -17,7 +17,7 @@ import { readDomainCard } from './domain-card'
 import { newsSources } from '../src/shared/news-sources'
 import { readNews } from './news'
 import { readAiStatus } from './ai-status'
-import { verifyIdentity, verifyRequestBoundary, verifyTargetOrigin, type AuthEnv, type Identity } from './auth'
+import { verifyIdentity, verifyRequestBoundary, type AuthEnv, type Identity } from './auth'
 import { handleAgentMcp } from './agent-mcp'
 import { beginTrace, traceErrorCode, traceIdentity, withRootSpan } from './trace'
 const app = new Hono<{ Bindings: AuthEnv; Variables: { identity: Identity } }>()
@@ -48,14 +48,6 @@ app.use('/api/*', async (c, next) => {
 // Retired before all identity middleware: stale configuration or credentials
 // must never reactivate this endpoint or fall back to browser authentication.
 app.all('/api/agent/legacy/mcp', c => c.json({ error: { code: 'NOT_FOUND', message: '接口不存在' } }, 404))
-app.post('/api/token/registrations/start', c => {
-  verifyTargetOrigin(c.env, c.req.raw)
-  return startTokenRegistration(c)
-})
-app.post('/api/token/registrations/claim', c => {
-  verifyTargetOrigin(c.env, c.req.raw)
-  return claimTokenRegistration(c)
-})
 app.get('/api/auth/token', (c, next) => c.req.method === 'GET' ? tokscaleLogin(c) : next())
 app.post('/api/submit', tokscaleSubmit)
 app.use('/api/*', async (c, next) => {
@@ -78,12 +70,7 @@ app.all('/api/agent/mcp', async c => {
   return response
 })
 app.get('/api/auth/me', c => c.json({ user: c.get('identity') }))
-app.post('/api/token/registrations/inspect', inspectTokenRegistration)
-app.post('/api/token/registrations/decide', decideTokenRegistration)
-app.post('/api/token/devices/disable', disableTokenDevice)
-app.get('/api/token/devices', queryTokenDevices)
-app.get('/api/token/usage', queryTokenDashboard)
-app.get('/api/token/summary', summarizeTokenDashboard)
+app.get('/api/token/raw', readTokenDashboard)
 app.get('/api/horoscope', async c => c.json(await readHoroscope(c.env, new URL(c.req.url).searchParams)))
 app.get('/api/ledger/projects', listLedgerProjects)
 app.patch('/api/ledger/entries/:id/project', setLedgerProject)

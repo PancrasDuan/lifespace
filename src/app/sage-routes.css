@@ -168,51 +168,8 @@
 .sage-app.sage-finance .lp-dialog .lp-form-actions button { border-radius: var(--sage-pill); min-height: 44px; }
 .sage-app.sage-finance .lp-dialog .lp-detail-hero { background: #e7f0e3; border: 0; border-radius: 20px; }
 
-/* TOKEN: preserve precision, graph encoding, filter/query and data contracts. */
-.sage-app.sage-token {
-  --page: #f7f8f3; --surface: var(--sage-surface); --ink: var(--sage-ink); --muted: var(--sage-muted);
-  --line: #dce5d9; --accent: var(--sage-primary); --accent-light: #e2edde; --copper: #a17142;
-  --radius: 24px;
-}
-.sage-app.sage-token .proto-route-token { font-variant-numeric: tabular-nums; }
-.sage-app.sage-token .page-heading { margin-bottom: 24px; }
 .sage-app.sage-token h1[id=page-title] { font-size: 36px; font-weight: 470; letter-spacing: -.025em; }
-.sage-app.sage-token .filters {
-  border: 0; background: var(--sage-surface); border-radius: 22px; padding: 18px 21px; box-shadow: var(--calm-shadow);
-}
-.sage-app.sage-token .filters label { gap: 7px; font-size: 12px; color: var(--sage-muted); }
-.sage-app.sage-token .filters select { border: 0; border-radius: var(--sage-pill); min-height: 42px; background-color: #edf3e9; font-size: 13px; color: var(--sage-action); padding-left: 13px; }
-.sage-app.sage-token .reset-button { min-height: 42px; padding: 8px 13px; background: #e7f0e3; color: var(--sage-action); border-radius: var(--sage-pill); font-size: 13px; }
-.sage-app.sage-token .timezone,.sage-app.sage-token .scope-line { font-size: 12px; color: var(--sage-muted); }
-.sage-app.sage-token .scope-line { margin: 15px 0 13px; }
-.sage-app.sage-token .metric-band { background: var(--sage-surface); border: 0; box-shadow: var(--calm-shadow); margin-bottom: 16px; border-radius: var(--sage-panel-radius); padding: 22px 24px; }
-.sage-app.sage-token .metric-label { font-size: 13px; color: var(--sage-muted); }
-.sage-app.sage-token .metric-number strong { font-weight: 465; color: #26382c; }
-.sage-app.sage-token .metric-primary .metric-number strong { font-size: 40px; color: var(--sage-primary); font-weight: 450; }
-.sage-app.sage-token .metric-foot { color: var(--sage-muted); font-size: 12px; }
-.sage-app.sage-token .metric-foot.positive { color: var(--sage-primary); }
-.sage-app.sage-token .metric-number > span { color:var(--sage-muted); font-size:12px; }
-.sage-app.sage-token :is(.analysis-grid,.bottom-grid) { gap: 16px; }
-.sage-app.sage-token .analysis-grid { margin-bottom: 16px; }
-.sage-app.sage-token .panel { background: var(--sage-surface); border: 0; border-radius: var(--sage-panel-radius); box-shadow: var(--calm-shadow); }
-.sage-app.sage-token .panel-heading h2,.sage-app.sage-token h2 { color: #26382c; font-weight: 540; font-size: 17px; letter-spacing: 0; }
-.sage-app.sage-token .panel-heading p,.sage-app.sage-token .small-note { color: var(--sage-muted); font-size: 12px; }
-.sage-app.sage-token .segmented { background: #e5ede1; padding: 4px; border-radius: var(--sage-pill); }
-.sage-app.sage-token .segmented button { border-radius: var(--sage-pill); min-height: 33px; padding: 6px 14px; color: var(--sage-muted); font-size: 13px; }
-.sage-app.sage-token .segmented button[aria-pressed=true] { background: var(--sage-surface); color: var(--sage-action); }
-.sage-app.sage-token .plot .axis-label { font: 12px 'Google Sans Flex', sans-serif; fill: var(--sage-muted); }
-.sage-app.sage-token .plot .chart-grid { stroke: #e0e9de; }
-.sage-app.sage-token .button,.sage-app.sage-token .model-row-action button { border: 0; background: #e2ecdf; border-radius: var(--sage-pill); min-height: 40px; color: var(--sage-action); padding: 9px 15px; font-size: 13px; }
-.sage-app.sage-token :is(.registration-panel, .device-confirm) .button { min-height: 44px; }
-.sage-app.sage-token .registration-panel form .button { background: var(--sage-primary); color: white; }
-.sage-app.sage-token .button:hover:enabled { filter: brightness(.94); }
-.sage-app.sage-token .button:active:enabled { filter: brightness(.87); }
-.sage-app.sage-token .model-row { border-radius: 13px; }
-.sage-app.sage-token .model-row:hover { background: #f0f4ec; }
-.sage-app.sage-token .device-row,.sage-app.sage-token .model-row { color: #26382c; }
-.sage-app.sage-token .heat-cell { border-radius: 4px; }
-.sage-app.sage-token .daily-toggle { min-height: 44px; }
-.sage-app.sage-token .daily-panel { border-radius: var(--sage-panel-radius); }
+.sage-app.sage-token h2 { color: #26382c; font-weight: 540; font-size: 17px; letter-spacing: 0; }
 
 /* Keep the shared rail and the content column responsive and identical on every route. */
 @media (max-width: 1130px) {
@@ -264,14 +221,7 @@
   .sage-app.sage-finance .lp-table td { padding: 0; font-size: 13px; }
   .sage-app.sage-finance .lp-table time strong,.sage-app.sage-finance .lp-table time small { font-size: 11px; }
   .sage-app.sage-finance .lp-table .lp-row-note { font-size: 12px; }
-  .sage-app.sage-token .filters { padding: 16px; border-radius: 20px; }
-  .sage-app.sage-token .metric-band { border-radius: 20px; padding: 16px; }
-  .sage-app.sage-token .metric-label,.sage-app.sage-token .metric-foot { font-size: 12px; }
-  .sage-app.sage-token .metric-primary .metric-number strong { font-size: 31px; }
-  .sage-app.sage-token .metric-number strong { font-size: 24px; }
-  .sage-app.sage-token .metric-number.pair strong { font-size: 19px; }
-  .sage-app.sage-token .panel { border-radius: 20px; }
-  .sage-app.sage-token .panel-heading h2,.sage-app.sage-token h2 { font-size: 16px; }
+  .sage-app.sage-token h2 { font-size: 16px; }
   .sage-app:not(.sage-home) :is(.modal,.lp-dialog,.adventure-dialog) > header { padding: 14px 18px; }
 }
 @media (max-width: 360px) {
@@ -293,11 +243,6 @@
 .sage-app.sage-adventure .adventure-page.prototype-page .aside-link { padding: 10px 16px; }
 .sage-app.sage-adventure .adventure-page.prototype-page .milestone-line p { color: var(--sage-muted); }
 .sage-app.sage-adventure .adventure-page.prototype-page .growth-numbers dt { color: var(--sage-muted); }
-.sage-app.sage-token .device-text strong { font-size: 14px; font-weight: 520; }
-.sage-app.sage-token .device-text small { font-size: 12px; color: var(--sage-muted); }
-.sage-app.sage-token .model-row-values strong { font-size: 16px; font-weight: 500; }
-.sage-app.sage-token .model-name { font-size: 13px; }
-.sage-app.sage-token .model-share { font-size: 12px; }
 .sage-app.sage-finance .la-balance.negative { color: #905a3c; }
 @media (max-width: 680px) {
   .sage-app.sage-adventure .adventure-page.prototype-page .today-task-copy strong { font-size: 13px; }
@@ -393,7 +338,6 @@ body:has(.sage-app.sage-adventure) .adventure-dialog .task-date-trigger:disabled
 .sage-app.sage-adventure .adventure-page.prototype-page .recurring-copy > small,
 .sage-app.sage-finance .lp-list-heading b,
 .sage-app.sage-finance .lp-pagination,
-.sage-app.sage-token .device-text p { color: var(--sage-muted); font-size: 12px; }
 .sage-app.sage-adventure .adventure-page.prototype-page .today-search input::placeholder { color: var(--sage-muted); }
 .sage-app.sage-adventure .adventure-page.prototype-page .milestone-line.is-muted { opacity: 1; }
 .sage-app.sage-adventure .adventure-page.prototype-page .milestone-line.is-muted :is(strong,p) { color: var(--sage-muted); }

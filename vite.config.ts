@@ -4,13 +4,11 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import { fileURLToPath } from 'node:url'
 import { rm } from 'node:fs/promises'
 import { sensitiveFileDeny } from './build-plugins/sensitive-file-deny.ts'
-import { tokenCollectorBoundary } from './build-plugins/token-collector-boundary.ts'
 
 const projectRoot = fileURLToPath(new URL('.', import.meta.url)).replace(/\/$/, '')
 
 export default defineConfig({
   plugins: [
-    tokenCollectorBoundary(),
     react(),
     cloudflare(),
     // The Vite plugin serializes local dev vars beside the Worker bundle for preview.

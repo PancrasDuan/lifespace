@@ -1,6 +1,6 @@
 # 认证接入与验收
 
-网页与 MCP 由同一个 Cloudflare Access 应用准入，使用邮箱验证码和 Managed OAuth。Worker 核验可信 assertion 后，用管理员预配的邮箱映射原业务 owner。旧 Supabase 登录、自建 OAuth、旧名单键与 grant 永久退役，不能作为回退。当前两条设备登记/领取机器路径与 Supabase 受限设备上传协议不变。
+网页与 MCP 由同一个 Cloudflare Access 应用准入，使用邮箱验证码和 Managed OAuth。Worker 核验可信 assertion 后，用管理员预配的邮箱映射原业务 owner。旧 Supabase 登录、自建 OAuth、旧名单键与 grant 永久退役，不能作为回退。Token 二期仅保留官方 CLI 的 /api/auth/token 和 /api/submit 两条机器例外。看板查询必须通过 Access，旧登记例外按 [ADR 0039](adr/0039-token-dashboard-v2-and-retire-legacy-collector.md) 在发布时撤销。
 
 - [ADR 0027](adr/0027-cloudflare-access-auth.md)：认证与身份映射。
 - [ADR 0028](adr/0028-retire-supabase-auth-and-oauth-grants.md)：旧认证退役。

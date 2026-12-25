@@ -7,13 +7,6 @@
     "node": "^22.12.0 || >=24.0.0"
   },
   "scripts": {
-    "pretest:api": "npm run build:collector",
-    "build:collector": "tsc -p tools/token-collector/tsconfig.json",
-    "test:collector-package": "npm run build:collector && node tests/support/token-collector-package.mjs",
-    "test:collector-scheduler": "npm run build:collector && node tests/support/token-collector-scheduler.mjs",
-    "test:collector-pricing": "npm run build:collector && node tests/support/token-collector-pricing.mjs",
-    "test:collector-evidence": "npm run build:collector && node --test tests/security/token-local-evidence.test.mjs",
-    "pretest:token-database": "npm run build:collector",
     "dev": "WRANGLER_LOG_PATH=./.cache/wrangler.log CLOUDFLARE_DEV_REGISTRY_PATH=./.cache/registry vite --host 127.0.0.1 --port 5174 --strictPort",
     "types": "WRANGLER_LOG_PATH=./.cache/wrangler.log wrangler types --env-interface CloudflareEnv --include-runtime false --strict-vars false",
     "typecheck": "tsc --noEmit",
@@ -36,7 +29,6 @@
     "test:token-database": "node tests/support/run-token-database.mjs",
     "test:database:runner": "node --test tests/database/planning-runner-cli.test.mjs",
     "test:ledger-cleanup": "node tests/support/run-ledger-account-name-cleanup.mjs",
-    "preview:token": "node tests/support/token-preview.mjs",
     "check:docs": "node scripts/check-doc-links.mjs",
     "test:ci": "node --test tests/ci/*.test.mjs"
   },
@@ -60,7 +52,6 @@
     "@cloudflare/vite-plugin": "1.72.1",
     "@cloudflare/workers-types": "5.20261201.1",
     "@playwright/test": "1.63.0",
-    "@tokscale/cli": "4.23.0",
     "@types/node": "26.6.4",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
