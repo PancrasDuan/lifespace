@@ -1,12 +1,12 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { Context } from 'hono'
 import { z } from 'zod'
-import { verifyTargetOrigin, type AuthEnv, type Identity } from './auth'
+import { verifyTargetOrigin, type AuthEnv } from './auth'
 import { BodyLimitError, readBoundedBody } from './read-body'
 import { tokenRpc } from './token-usage'
 import { ApiError } from './upstream'
 
-type SubmitContext = Context<{ Bindings: AuthEnv; Variables: { identity: Identity } }>
+type SubmitContext = Pick<Context<{ Bindings: AuthEnv }>, 'env' | 'req' | 'json'>
 const username = 'lifespace'
 const digest = (value: string) => createHash('sha256').update(value).digest()
 function authorize(c: SubmitContext) {
@@ -29,12 +29,17 @@ export function tokscaleLogin(c: SubmitContext) {
 const count = z.int().nonnegative()
 const label = z.string().max(256).regex(/\S/).refine(value => !value.includes('\0'))
 const date = z.iso.date().refine(value => !value.startsWith('0000'))
+// Guard numbers in retained upstream extensions before JSON serialization.
+function safeNumbers(value: unknown): boolean {
+  if (typeof value === 'number') return Math.abs(value) <= Number.MAX_SAFE_INTEGER
+  return value === null || typeof value !== 'object' || Object.values(value).every(safeNumbers)
+}
 const model = z.looseObject({
   client: label, modelId: label, providerId: z.string().optional(),
   tokens: z.looseObject({ input: count, output: count, cacheRead: count, cacheWrite: count, reasoning: count }),
   cost: z.number().nonnegative().max(Number.MAX_SAFE_INTEGER), messages: count.optional(),
   costProvenance: z.unknown().optional(),
-})
+}).refine(safeNumbers)
 const submission = z.object({
   meta: z.object({
     generatedAt: z.string().optional(), version: z.string().optional(),
@@ -44,7 +49,7 @@ const submission = z.object({
   timeMetrics: z.looseObject({
     totalActiveTimeMs: count.optional(), longestContinuousMs: count.optional(),
     maxConcurrentSessions: count.optional(), sessionCount: count.optional(),
-  }).optional(),
+  }).refine(safeNumbers).optional(),
   contributions: z.array(z.object({ date, activeTimeMs: count.optional(), clients: z.array(model) })),
 })
 const invalid = () => new ApiError('TOKEN_INVALID', '上传格式无效', 400)

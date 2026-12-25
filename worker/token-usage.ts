@@ -10,7 +10,7 @@ type TokenContext = Context<{ Bindings: AuthEnv; Variables: { identity: Identity
 const failure = (code = 'TOKEN_UNAVAILABLE', status: 400 | 404 | 409 | 429 | 503 = 503) => new ApiError(code, ({ TOKEN_UNAVAILABLE: 'Token 服务暂时不可用，未确认操作可沿用原请求重试', TOKEN_INVALID: '请求格式无效', TOKEN_NOT_FOUND: '登记请求不存在或已过期', TOKEN_STATE_CONFLICT: '登记状态已变化', TOKEN_REBIND_REQUIRED: '请明确确认替换现有设备授权', TOKEN_RATE_LIMIT: '请求过于频繁，请稍后重试' } as Record<string, string>)[code] ?? 'Token 请求失败', status)
 const errorStatuses = { TOKEN_INVALID: 400, TOKEN_QUERY_TOO_BROAD: 400, TOKEN_TOTAL_OVERFLOW: 400, TOKEN_NOT_FOUND: 404, TOKEN_STATE_CONFLICT: 409, TOKEN_REBIND_REQUIRED: 409, TOKEN_RATE_LIMIT: 429 } as const
 export { rpc as tokenRpc }
-async function rpc<T>(c: TokenContext, name: string, params: object, schema: z.ZodType<T>): Promise<T> {
+async function rpc<T>(c: { env: AuthEnv }, name: string, params: object, schema: z.ZodType<T>): Promise<T> {
   const { SUPABASE_URL: base, SUPABASE_SECRET_KEY: key } = c.env
   if (!base || !key) throw failure()
   try {

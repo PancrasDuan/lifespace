@@ -44,6 +44,10 @@ test('rejects malformed or unsafe submissions before RPC', async () => {
   }, env)
   expect((await raw('{}', 'text/plain')).status).toBe(415)
   expect((await raw('{')).status).toBe(400)
+  const extended = { ...payload, contributions: [{ ...day, clients: [{ ...row, costProvenance: { extra: 'overflow' } }] }] }
+  for (const number of ['9007199254740993', '1e400']) {
+    expect((await raw(JSON.stringify(extended).replace('"overflow"', number))).status).toBe(400)
+  }
   const damaged = new TextEncoder().encode(JSON.stringify({ ...payload, device: { id: '~' } }))
   damaged[damaged.indexOf(0x7e)] = 0xff
   expect((await app.request(origin + '/api/submit', { method: 'POST', headers, body: damaged }, env)).status).toBe(400)
