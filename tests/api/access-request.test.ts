@@ -49,7 +49,6 @@ test.each([
   ['/api/adventure/recurring/list', 'POST'],
   ['/api/adventure/tasks/create', 'POST'],
   ['/api/ledger/accounts/fixture', 'PATCH'],
-  ['/api/token/registrations/decide', 'POST'],
 ] as const)('%s sends a single same-origin %s with an origin-only referrer policy', async (path, method) => {
   browser()
   const fetcher = vi.fn(async (_path: string, _init: RequestInit) => Response.json({}))

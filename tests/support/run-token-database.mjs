@@ -5,7 +5,8 @@ import { createServer } from 'node:net'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
+import { SignJWT } from 'jose'
 import pg from 'pg'
 import { auditTokenMigrations } from './token-migration-audit.mjs'
 
@@ -52,19 +53,36 @@ try {
     await new Promise(r => setTimeout(r, 100))
   }
   console.log(`Token isolated PostgreSQL ${version}; real PostgREST enabled`)
-  // The collector integration uses a real HTTPS test gateway with a private CA,
-  // not disabled TLS verification or a global fetch mock. Generated key material
-  // is confined to this disposable cluster, never recorded in test artifacts.
-  const cert = join(work, 'gateway.crt'), key = join(work, 'gateway.key')
-  await run('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=token-collector-isolated-test', '-addext', 'subjectAltName=IP:127.0.0.1'])
-  const reportPath = join(work, 'token-http-report.json')
-  const child = spawn(process.execPath, [resolve('node_modules/vitest/vitest.mjs'), 'run', '--no-file-parallelism', 'tests/api/token-backend-database.test.ts', 'tests/api/token-collector-integration.test.ts', '--reporter=default', '--reporter=json', `--outputFile.json=${reportPath}`], { env: { ...env, PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH || '.cache/playwright', NODE_EXTRA_CA_CERTS: cert, TOKEN_TEST_TLS_CERT: cert, TOKEN_TEST_TLS_KEY: key, TOKEN_TEST_JWT_SECRET: jwtSecret, TOKEN_DB_URL: url, TOKEN_DB_RPC_URL: rpcUrl }, stdio: 'inherit' })
-  const [code] = await once(child, 'exit'); if (code !== 0) throw new Error(`Token database tests failed (${code})`)
-  const report = JSON.parse(await readFile(reportPath, 'utf8'))
-  assert.ok(report.numPassedTests > 0)
-  assert.equal(report.numPassedTests, report.numTotalTests)
-  assert.equal(report.numPendingTests, 0)
-  console.log(`PASS: Token isolated SQL/HTTP/device integration ${report.numPassedTests} tests, 0 skipped`)
+  const rpc = async (role, method, payload) => {
+    const jwt = await new SignJWT({ role }).setProtectedHeader({ alg: 'HS256' }).sign(new TextEncoder().encode(jwtSecret))
+    return fetch(rpcUrl + '/rpc/tokscale_' + method, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + jwt, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  }
+  const payload = {
+    p_device_id: 'test', p_device_name: null, p_cli_version: '1', p_time_metrics: null,
+    p_clients: [{ date: '2026-12-01', client: 'a', models: [{ modelId: 'm', cost: 1 }] }],
+    p_activity: [{ date: '2026-12-01', active_time_ms: 0 }],
+  }
+  for (const role of ['anon', 'authenticated']) {
+    for (const [method, body] of [['submit_upsert', payload], ['dashboard_read', {}]]) {
+      assert([401, 403].includes((await rpc(role, method, body)).status))
+    }
+  }
+  const submit = body => rpc('service_role', 'submit_upsert', body)
+  const read = async () => (await rpc('service_role', 'dashboard_read', {})).json()
+  assert.equal(await (await submit(payload)).json(), true)
+  const first = await read()
+  assert.equal(first.devices[0].device_id, 'test')
+  assert.deepEqual(first.dailyClients[0].models, payload.p_clients[0].models)
+  assert.equal(first.dailyActivity[0].active_time_ms, 0)
+  assert(Number.isFinite(Date.parse(first.serverTime)))
+  assert.equal(await (await submit(payload)).json(), true)
+  assert.deepEqual((await read()).dailyClients, first.dailyClients)
+  assert.equal((await submit({ ...payload, p_device_name: 'rollback', p_activity: [{ date: '2026-12-01', active_time_ms: -1 }] })).ok, false)
+  assert.equal((await read()).devices[0].device_name, null)
+  console.log('PASS: isolated Token RPC round trip, permissions, replay and rollback')
 } finally {
   if (rest?.pid && rest.exitCode === null && rest.signalCode === null) { rest.kill('SIGTERM'); await once(rest, 'exit') }
   await client?.end()

@@ -45,3 +45,13 @@
   --sage-pill: 999px;
   --sage-font: 'Google Sans Flex', 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
+
+.sage-token {
+  --token-0: var(--sage-primary);
+  --token-1: #4b817a;
+  --token-2: #84917b;
+  --token-3: #a87943;
+  --token-4: var(--sage-outline-strong);
+  --token-5: var(--sage-outline);
+  --token-amber: #8a5f2d;
+}
