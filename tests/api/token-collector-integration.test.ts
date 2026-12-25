@@ -33,6 +33,7 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
   let dispatcher: Agent
   let dropUpload = false, uploadCalls = 0, heartbeatCalls = 0, hadCorrectHeaders = false
   const owner = '00000000-0000-4000-8000-000000000213', device = 'synthetic-device-213-e2e'
+  const submitKey = randomBytes(32).toString('base64url')
   const serviceKey = randomBytes(32).toString('base64url'), publishableKey = 'sb_publishable_' + randomBytes(12).toString('base64url')
   const browserToken = () => testAssertion(owner, 'collector@example.com')
   const browser = async (path: string, body: unknown) => {
@@ -66,7 +67,7 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
     const connector = buildConnector({ ca: await readFile(process.env.TOKEN_TEST_TLS_CERT) })
     dispatcher = new Agent({ connect(options, callback) { connector({ ...options, ...(options.protocol === 'https:' && options.hostname === '127.0.0.1' ? { port: String(gatewayPort) } : {}) }, callback) } })
     setGlobalDispatcher(dispatcher)
-    const bindings = authEnv({ SUPABASE_URL: gatewayUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey, SUPABASE_SECRET_KEY: serviceKey }, [{ email: 'collector@example.com', ownerId: owner }])
+    const bindings = authEnv({ TOKSCALE_SUBMIT_TOKEN: submitKey, SUPABASE_URL: gatewayUrl, SUPABASE_PUBLISHABLE_KEY: publishableKey, SUPABASE_SECRET_KEY: serviceKey }, [{ email: 'collector@example.com', ownerId: owner }])
     const nativeFetch = globalThis.fetch
     vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => isTestJwks(input) ? testJwks() : nativeFetch(input, init))
     worker = httpServer(async (req, res) => {
@@ -84,6 +85,59 @@ describe.skipIf(!process.env.TOKEN_DB_URL)('collector actual Worker HTTPS gatewa
     store.set('config', { deviceId: device, server: workerUrl + '/', sourceHome: home, hours: 3, loopback: true, agents: ['codex', 'grok', 'hermes', 'claude', 'workbuddy', 'cursor'], agentsMode: 'all' })
   }, 15000)
   afterAll(async () => { vi.unstubAllGlobals(); store?.close(); setGlobalDispatcher(previousDispatcher); await dispatcher?.close(); await close(worker); await close(gateway); await db?.end(); if (root) await rm(root, { recursive: true, force: true }) })
+  test('Tokscale full upload, identical replay, partial week, separate device and empty heartbeat', async () => {
+    const row = { client: 'codex', modelId: 'sample', tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, reasoning: 5 }, cost: 0 }
+    const day = { date: '2026-12-24', activeTimeMs: 10, clients: [row] }
+    const full = [{ ...day, date: '2026-12-01' }, { ...day, clients: [row, { ...row, client: 'other' }] }]
+    const submit = async (id: string, contributions: typeof full, name = 'desktop') => {
+      const response = await fetch(workerUrl + '/api/submit', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + submitKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device: { id, name }, meta: { version: '4.27.2' }, contributions }),
+      })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({ success: true, mode: 'upsert' })
+    }
+    const clients = async () => (await db.query(`select device_id, date::text, client, models, content_updated_at::text, xmin::text
+      from token_private.tokscale_daily_clients order by device_id, date, client`)).rows
+    const activity = async () => (await db.query(`select device_id, date::text, active_time_ms::int, content_updated_at::text, xmin::text
+      from token_private.tokscale_daily_activity order by device_id, date`)).rows
+    await submit('a', full)
+    await submit('b', [day])
+    const before = await clients(), times = await activity()
+    expect(before).toHaveLength(4)
+    expect(before[1]).toMatchObject({ device_id: 'a', date: day.date, client: 'codex', models: [row] })
+    expect(times).toHaveLength(3)
+    expect(times[1].active_time_ms).toBe(10)
+    await submit('a', full)
+    expect(await clients()).toEqual(before)
+    expect(await activity()).toEqual(times)
+    const changed = { ...row, cost: 1 }
+    await submit('a', [{ ...day, clients: [changed], activeTimeMs: 0 }])
+    const after = await clients(), updated = await activity()
+    expect(after).toEqual([before[0], expect.objectContaining({ models: [changed] }), before[2], before[3]])
+    expect(updated).toEqual([times[0], expect.objectContaining({ active_time_ms: 0 }), times[2]])
+    expect(after[1].content_updated_at).not.toBe(before[1].content_updated_at)
+    expect(updated[1].content_updated_at).not.toBe(times[1].content_updated_at)
+    await submit('a', [], 'renamed')
+    expect(await clients()).toEqual(after)
+    expect(await activity()).toEqual(updated)
+    expect((await db.query("select device_name from token_private.tokscale_devices where device_id='a'")).rows[0].device_name).toBe('renamed')
+  })
+
+  test('Tokscale RPC denies unprivileged roles and rolls back device and clients on invalid activity', async () => {
+    const params = { p_device_id: 'rollback', p_device_name: null, p_cli_version: null, p_time_metrics: null,
+      p_clients: [{ date: '2026-12-01', client: 'codex', models: [{ modelId: 'sample' }] }], p_activity: [] }
+    const rpc = (role: string, body: object) => fetch(process.env.TOKEN_DB_RPC_URL + '/rpc/tokscale_submit_upsert', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token({ role }) },
+      body: JSON.stringify(body),
+    })
+    for (const role of ['anon', 'authenticated']) expect([401, 403, 404]).toContain((await rpc(role, params)).status)
+    for (const invalid of [{ p_device_id: '' }, { p_clients: null }, { p_clients: [{ ...params.p_clients[0], models: [] }] },
+      { p_activity: [{ date: '2026-12-01', active_time_ms: -1 }] }]) {
+      expect((await rpc('service_role', { ...params, ...invalid })).status).toBe(400)
+    }
+    expect((await db.query("select * from token_private.tokscale_devices where device_id='rollback'")).rows).toEqual([])
+  })
   test('real registration/browser approval and lost claim retry retain same credential; actual CLI accounting matches PG', async () => {
     const display = await startRegistration(store, store.config(), 'synthetic-host', 'linux')
     expect(display.url).toBe(workerUrl + '/token/devices/confirm')

@@ -1,3 +1,4 @@
+import { tokscaleLogin, tokscaleSubmit } from './tokscale-submit'
 import { callBookmarkTool } from './bookmark-mcp'
 import { bookmarks } from './bookmarks'
 import { taskSpace } from './task-space/index'
@@ -55,6 +56,8 @@ app.post('/api/token/registrations/claim', c => {
   verifyTargetOrigin(c.env, c.req.raw)
   return claimTokenRegistration(c)
 })
+app.get('/api/auth/token', (c, next) => c.req.method === 'GET' ? tokscaleLogin(c) : next())
+app.post('/api/submit', tokscaleSubmit)
 app.use('/api/*', async (c, next) => {
   const identity = await verifyIdentity(c.env, c.req.header('Cf-Access-Jwt-Assertion'))
   verifyRequestBoundary(c.env, c.req.raw, identity, c.req.path === '/api/agent/mcp', c.req.path === '/api/auth/me' && c.req.method === 'GET')
