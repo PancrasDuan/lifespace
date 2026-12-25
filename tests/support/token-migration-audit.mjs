@@ -17,10 +17,18 @@ export async function auditTokenMigrations(admin, url, files, work, bin) {
   const connection = name => { const u = new URL(url); u.pathname = '/' + name; return u.href }
   const auditACL = async db => {
     const rls = (await db.query("select c.relname,c.relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='token_private' and c.relkind='r' order by c.relname")).rows
-    assert.equal(rls.length, 5); assert(rls.every(r => r.relrowsecurity))
-    const functions = (await db.query("select p.proname,p.proconfig,has_function_privilege('anon',p.oid,'execute') anon,has_function_privilege('authenticated',p.oid,'execute') authenticated,has_function_privilege('service_role',p.oid,'execute') service from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'token_%' order by p.proname")).rows
+    assert.equal(rls.length, 8); assert(rls.every(r => r.relrowsecurity))
+    const functions = (await db.query("select p.proname,p.prosecdef,p.proconfig,has_function_privilege('anon',p.oid,'execute') anon,has_function_privilege('authenticated',p.oid,'execute') authenticated,has_function_privilege('service_role',p.oid,'execute') service from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and (p.proname like 'token_%' or p.proname like 'tokscale_%') order by p.proname")).rows
     assert.deepEqual(functions.filter(f => f.anon).map(f => f.proname), ['token_usage_heartbeat', 'token_usage_upload'])
     assert(functions.every(f => !f.authenticated && f.proconfig?.includes('search_path=""')))
+    const submit = functions.filter(f => f.proname.startsWith('tokscale_'))
+    assert.deepEqual(submit.map(f => f.proname), ['tokscale_submit_upsert'])
+    assert(submit.every(f => f.service && f.prosecdef && !f.anon && !f.authenticated))
+    const grants = await db.query(`select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
+      cross join lateral aclexplode(c.relacl) a
+      where n.nspname='token_private' and c.relname like 'tokscale_%'
+      and a.grantee in (0, 'anon'::regrole::oid, 'authenticated'::regrole::oid)`)
+    assert.equal(grants.rowCount, 0)
     const permissions = (await db.query("select has_schema_privilege(role,'token_private','usage') allowed from unnest(array['anon','authenticated','service_role']) role")).rows
     assert(permissions.every(p => !p.allowed))
     return { rls, functions, permissions }
