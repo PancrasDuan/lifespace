@@ -3,6 +3,24 @@ import { z } from 'zod'
 export const starsFreshMs = 30 * 60 * 1000
 export const starsRetentionMs = 24 * 60 * 60 * 1000
 
+const httpUrlSchema = z.string().url().refine(value => {
+  try {
+    const url = new URL(value)
+    return (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password
+  } catch {
+    return false
+  }
+})
+
+const githubRepoUrlSchema = z.string().url().refine(value => {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' && url.hostname === 'github.com' && !url.username && !url.password && !url.port
+  } catch {
+    return false
+  }
+})
+
 export const starRepoSchema = z.object({
   id: z.number().int().positive(),
   name: z.string().min(1),
@@ -10,8 +28,8 @@ export const starRepoSchema = z.object({
   owner: z.string().min(1),
   ownerType: z.enum(['Organization', 'User']),
   description: z.string().nullable(),
-  htmlUrl: z.string().url(),
-  homepage: z.string().url().nullable(),
+  htmlUrl: githubRepoUrlSchema,
+  homepage: httpUrlSchema.nullable(),
   language: z.string().nullable(),
   topics: z.array(z.string()),
   stargazersCount: z.number().int().nonnegative(),

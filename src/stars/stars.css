@@ -341,7 +341,6 @@
 
 .stars-pill-count {
   font-size: 12px;
-  opacity: 0.82;
 }
 
 .stars-summary-row {
@@ -520,7 +519,7 @@
 }
 
 .star-card-desc.is-empty {
-  opacity: 0.72;
+  color: var(--sage-muted);
 }
 
 .star-card-meta {
@@ -572,8 +571,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 32px;
-  padding: 2px 11px;
+  min-height: 36px;
+  padding: 2px 12px;
   border: 0;
   border-radius: var(--sage-pill);
   font-size: 12px;
@@ -678,16 +677,28 @@
   gap: 2px;
 }
 
+.company-card-name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--sage-ink);
+  min-width: 0;
+}
+
 .company-card-trigger {
   display: block;
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
   text-align: left;
   cursor: pointer;
   color: inherit;
+  font: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .company-card-trigger::after {
@@ -695,17 +706,6 @@
   position: absolute;
   inset: 0;
   border-radius: var(--sage-panel-radius);
-}
-
-.company-card-name {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.25;
-  color: var(--sage-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .company-card:hover .company-card-name {

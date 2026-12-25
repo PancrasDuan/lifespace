@@ -152,6 +152,7 @@ async function fetchGithubStars(username: string, token: string | undefined): Pr
     }
 
     if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined)
       traceUpstreamStatus(response.status)
       if (response.status === 401) throw new ApiError('STARS_TOKEN_INVALID', 'GitHub 授权失效，请检查服务端配置', 502)
       if (
@@ -172,8 +173,14 @@ async function fetchGithubStars(username: string, token: string | undefined): Pr
     }
 
     let text: string
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) {
+      void response.body.cancel().catch(() => undefined)
+      traceUpstreamFailure('timeout')
+      throw new ApiError('STARS_TIMEOUT', 'GitHub 星标读取超时，请稍后重试', 504)
+    }
     try {
-      text = await readBoundedBody(response.body, pageBodyLimit, pageTimeoutMs)
+      text = await readBoundedBody(response.body, pageBodyLimit, Math.min(pageTimeoutMs, remainingMs))
     } catch (error) {
       traceUpstreamFailure(upstreamFailureType(error))
       if (error instanceof BodyLimitError) throw new ApiError('STARS_INVALID_RESPONSE', 'GitHub 响应体过大', 502)

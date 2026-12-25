@@ -12,12 +12,10 @@ import {
   Star,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { AppLayout } from '../app/AppLayout'
-import { useVerifiedIdentity } from '../auth/identity'
 import { starsFreshMs, type StarRepo, type StarsResult } from '../shared/stars-contracts'
 import { fetchStars } from './api'
-import { clearLocalStarsCache, loadLocalStarsCache, saveLocalStarsCache } from './local-cache'
 import {
   appIconPalette,
   appMonogram,
@@ -41,6 +39,78 @@ const sortOptions: readonly { value: StarsSort; label: string }[] = [
   { value: 'stars', label: '最多 Star' },
   { value: 'updated', label: '最近更新' },
 ]
+
+function StarsSearchForm({
+  inputRef,
+  value,
+  ariaLabel,
+  placeholder,
+  onChange,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>
+  value: string
+  ariaLabel: string
+  placeholder: string
+  onChange: (next: string) => void
+}) {
+  return (
+    <form className="stars-search-wrap" role="search" onSubmit={event => event.preventDefault()}>
+      <Search className="stars-search-icon" size={17} aria-hidden="true" />
+      <input
+        ref={inputRef}
+        type="search"
+        className="stars-search-input"
+        aria-label={ariaLabel}
+        placeholder={placeholder}
+        title="按 / 键快速聚焦搜索"
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Escape' && value) {
+            event.preventDefault()
+            onChange('')
+          }
+        }}
+      />
+      {value && (
+        <button
+          type="button"
+          className="stars-search-clear"
+          aria-label="清空搜索关键词"
+          onClick={() => onChange('')}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      )}
+    </form>
+  )
+}
+
+function StarsSortGroup({
+  sort,
+  ariaLabel,
+  onChange,
+}: {
+  sort: StarsSort
+  ariaLabel: string
+  onChange: (next: StarsSort) => void
+}) {
+  return (
+    <div className="stars-sort-group" role="group" aria-label={ariaLabel}>
+      {sortOptions.map(option => (
+        <button
+          key={option.value}
+          type="button"
+          className={sort === option.value ? 'stars-sort-btn active' : 'stars-sort-btn'}
+          aria-pressed={sort === option.value}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 function StarRepoCard({
   repo,
@@ -192,14 +262,16 @@ function CompanyCard({
           {monogram}
         </span>
         <div className="company-card-title-wrap">
-          <button
-            type="button"
-            className="company-card-trigger"
-            onClick={() => onSelect(group.id)}
-            aria-label={`查看 ${group.name} 的全部 ${group.repos.length} 个星标项目`}
-          >
-            <h2 className="company-card-name">{group.name}</h2>
-          </button>
+          <h2 className="company-card-name">
+            <button
+              type="button"
+              className="company-card-trigger"
+              onClick={() => onSelect(group.id)}
+              aria-label={`查看 ${group.name} 的全部 ${group.repos.length} 个星标项目`}
+            >
+              {group.name}
+            </button>
+          </h2>
           <span className="company-kind-label">
             {group.owners.length > 1
               ? `聚合自 ${group.owners.length} 个 GitHub 组织`
@@ -260,7 +332,6 @@ function CompanyCard({
 }
 
 export function Stars() {
-  const { ownerId } = useVerifiedIdentity()
   const queryClient = useQueryClient()
   const searchInputRef = useRef<HTMLInputElement>(null)
 
@@ -275,18 +346,6 @@ export function Stars() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshError, setRefreshError] = useState<string | null>(null)
-
-  const localInitial = useMemo(() => loadLocalStarsCache(ownerId), [ownerId])
-
-  useEffect(() => {
-    const clear = () => clearLocalStarsCache()
-    window.addEventListener('lifespace-auth-rejected', clear)
-    window.addEventListener('lifespace-auth-session-changed', clear)
-    return () => {
-      window.removeEventListener('lifespace-auth-rejected', clear)
-      window.removeEventListener('lifespace-auth-session-changed', clear)
-    }
-  }, [])
 
   // 键盘快捷聚焦搜索（`/`）
   useEffect(() => {
@@ -303,14 +362,8 @@ export function Stars() {
   }, [])
 
   const starsQuery = useQuery<StarsResult>({
-    queryKey: ['github-stars', ownerId],
-    queryFn: async ({ signal }) => {
-      const result = await fetchStars(signal, false)
-      saveLocalStarsCache(ownerId, result)
-      return result
-    },
-    initialData: localInitial?.result,
-    initialDataUpdatedAt: localInitial?.savedAt,
+    queryKey: ['github-stars'],
+    queryFn: ({ signal }) => fetchStars(signal, false),
     staleTime: starsFreshMs,
     retry: false,
     refetchOnWindowFocus: false,
@@ -331,14 +384,20 @@ export function Stars() {
     [companyGroups],
   )
 
+  const effectiveOnlyMulti = onlyMultiCompanies && multiCompanyCount > 0
+
   const activeCompany = useMemo(
     () => (selectedCompanyId ? companyGroups.find(group => group.id === selectedCompanyId) ?? null : null),
     [companyGroups, selectedCompanyId],
   )
+  const activeCompanyPalette = useMemo(
+    () => (activeCompany ? appIconPalette(activeCompany.id) : null),
+    [activeCompany],
+  )
 
   const visibleCompanies = useMemo(
-    () => filterCompanies(companyGroups, { query: queryText, onlyMulti: onlyMultiCompanies }),
-    [companyGroups, queryText, onlyMultiCompanies],
+    () => filterCompanies(companyGroups, { query: queryText, onlyMulti: effectiveOnlyMulti }),
+    [companyGroups, queryText, effectiveOnlyMulti],
   )
 
   const visibleAllRepos = useMemo(
@@ -376,8 +435,7 @@ export function Stars() {
     const controller = new AbortController()
     try {
       const fresh = await fetchStars(controller.signal, true)
-      saveLocalStarsCache(ownerId, fresh)
-      queryClient.setQueryData(['github-stars', ownerId], fresh)
+      queryClient.setQueryData(['github-stars'], fresh)
     } catch (error) {
       setRefreshError(error instanceof Error ? error.message : '星标刷新失败，请稍后再试')
     } finally {
@@ -386,12 +444,14 @@ export function Stars() {
   }
 
   function switchToAll() {
+    if (selectedCompanyId !== null) setQueryText('')
     setViewMode('all')
     setSelectedCompanyId(null)
     setSelectedSubOrg(null)
   }
 
   function switchToCompanies() {
+    if (selectedCompanyId !== null) setQueryText('')
     setViewMode('companies')
     setSelectedCompanyId(null)
     setSelectedSubOrg(null)
@@ -522,7 +582,6 @@ export function Stars() {
 
         {data && items.length > 0 && (
           <>
-            {/* 统一常驻视图切换栏 + 公司详情返回条 */}
             <div className="stars-mode-bar">
               <div className="stars-view-switcher" role="group" aria-label="浏览视图">
                 <button
@@ -555,54 +614,18 @@ export function Stars() {
               )}
             </div>
 
-            {/* 视图 1：全部项目应用墙 */}
             {viewMode === 'all' && (
               <>
                 <section className="stars-controls" aria-label="搜索与筛选">
                   <div className="stars-controls-row">
-                    <form className="stars-search-wrap" role="search" onSubmit={event => event.preventDefault()}>
-                      <Search className="stars-search-icon" size={17} aria-hidden="true" />
-                      <input
-                        ref={searchInputRef}
-                        type="search"
-                        className="stars-search-input"
-                        aria-label="搜索星标项目"
-                        placeholder="搜索项目名、公司、简介、语言或标签…"
-                        title="按 / 键快速聚焦搜索"
-                        value={queryText}
-                        onChange={event => setQueryText(event.target.value)}
-                        onKeyDown={event => {
-                          if (event.key === 'Escape' && queryText) {
-                            event.preventDefault()
-                            setQueryText('')
-                          }
-                        }}
-                      />
-                      {queryText && (
-                        <button
-                          type="button"
-                          className="stars-search-clear"
-                          aria-label="清空搜索关键词"
-                          onClick={() => setQueryText('')}
-                        >
-                          <X size={16} aria-hidden="true" />
-                        </button>
-                      )}
-                    </form>
-
-                    <div className="stars-sort-group" role="group" aria-label="排序方式">
-                      {sortOptions.map(option => (
-                        <button
-                          key={option.value}
-                          type="button"
-                          className={sort === option.value ? 'stars-sort-btn active' : 'stars-sort-btn'}
-                          aria-pressed={sort === option.value}
-                          onClick={() => setSort(option.value)}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
+                    <StarsSearchForm
+                      inputRef={searchInputRef}
+                      value={queryText}
+                      ariaLabel="搜索星标项目"
+                      placeholder="搜索项目名、公司、简介、语言或标签…"
+                      onChange={setQueryText}
+                    />
+                    <StarsSortGroup sort={sort} ariaLabel="排序方式" onChange={setSort} />
 
                     {(facets.languages.length > 0 || facets.topics.length > 0) && (
                       <button
@@ -719,66 +742,45 @@ export function Stars() {
               </>
             )}
 
-            {/* 视图 2：按公司 / 组织聚合列表 */}
             {viewMode === 'companies' && !activeCompany && (
               <>
                 <section className="stars-controls" aria-label="公司与组织筛选">
                   <div className="stars-controls-row">
-                    <form className="stars-search-wrap" role="search" onSubmit={event => event.preventDefault()}>
-                      <Search className="stars-search-icon" size={17} aria-hidden="true" />
-                      <input
-                        ref={searchInputRef}
-                        type="search"
-                        className="stars-search-input"
-                        aria-label="搜索公司、组织或旗下项目"
-                        placeholder="搜索公司、组织或旗下项目…"
-                        title="按 / 键快速聚焦搜索"
-                        value={queryText}
-                        onChange={event => setQueryText(event.target.value)}
-                        onKeyDown={event => {
-                          if (event.key === 'Escape' && queryText) {
-                            event.preventDefault()
-                            setQueryText('')
-                          }
-                        }}
-                      />
-                      {queryText && (
+                    <StarsSearchForm
+                      inputRef={searchInputRef}
+                      value={queryText}
+                      ariaLabel="搜索公司、组织或旗下项目"
+                      placeholder="搜索公司、组织或旗下项目…"
+                      onChange={setQueryText}
+                    />
+
+                    {multiCompanyCount > 0 && (
+                      <div className="stars-sort-group" role="group" aria-label="公司显示范围">
                         <button
                           type="button"
-                          className="stars-search-clear"
-                          aria-label="清空搜索关键词"
-                          onClick={() => setQueryText('')}
+                          className={effectiveOnlyMulti ? 'stars-sort-btn active' : 'stars-sort-btn'}
+                          aria-pressed={effectiveOnlyMulti}
+                          onClick={() => setOnlyMultiCompanies(true)}
                         >
-                          <X size={16} aria-hidden="true" />
+                          多项目公司 {multiCompanyCount}
                         </button>
-                      )}
-                    </form>
-
-                    <div className="stars-sort-group" role="group" aria-label="公司显示范围">
-                      <button
-                        type="button"
-                        className={onlyMultiCompanies ? 'stars-sort-btn active' : 'stars-sort-btn'}
-                        aria-pressed={onlyMultiCompanies}
-                        onClick={() => setOnlyMultiCompanies(true)}
-                      >
-                        多项目公司 {multiCompanyCount}
-                      </button>
-                      <button
-                        type="button"
-                        className={!onlyMultiCompanies ? 'stars-sort-btn active' : 'stars-sort-btn'}
-                        aria-pressed={!onlyMultiCompanies}
-                        onClick={() => setOnlyMultiCompanies(false)}
-                      >
-                        全部组织与作者 {companyGroups.length}
-                      </button>
-                    </div>
+                        <button
+                          type="button"
+                          className={!effectiveOnlyMulti ? 'stars-sort-btn active' : 'stars-sort-btn'}
+                          aria-pressed={!effectiveOnlyMulti}
+                          onClick={() => setOnlyMultiCompanies(false)}
+                        >
+                          全部组织与作者 {companyGroups.length}
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div className="stars-summary-row">
                     <p className="stars-summary-text" role="status" aria-live="polite" aria-atomic="true">
                       {queryText.trim()
                         ? `匹配 ${visibleCompanies.length} 个公司/组织`
-                        : onlyMultiCompanies
+                        : effectiveOnlyMulti
                           ? `共聚合 ${multiCompanyCount} 个多项目公司/组织 · 涵盖 ${multiCompanyRepoCount} 个星标项目`
                           : `共 ${companyGroups.length} 个公司、组织与作者 · 涵盖 ${items.length} 个星标项目`}
                     </p>
@@ -794,12 +796,12 @@ export function Stars() {
                   <section className="stars-state-panel">
                     <h2>没有找到匹配的公司或组织</h2>
                     <p>
-                      {onlyMultiCompanies
+                      {effectiveOnlyMulti
                         ? '可尝试切换到「全部组织与作者」或清空搜索关键词。'
                         : '换个关键词试试看。'}
                     </p>
                     <div className="stars-state-actions">
-                      {onlyMultiCompanies && (
+                      {effectiveOnlyMulti && (
                         <button
                           type="button"
                           className="stars-primary-btn"
@@ -825,8 +827,7 @@ export function Stars() {
               </>
             )}
 
-            {/* 视图 3：公司聚合详情 */}
-            {viewMode === 'companies' && activeCompany && (
+            {viewMode === 'companies' && activeCompany && activeCompanyPalette && (
               <>
                 <section className="stars-controls stars-company-hero" aria-label={`${activeCompany.name} 聚合详情`}>
                   <div className="company-hero-head">
@@ -834,9 +835,9 @@ export function Stars() {
                       className="company-badge company-badge-lg"
                       aria-hidden="true"
                       style={{
-                        backgroundColor: appIconPalette(activeCompany.id).background,
-                        color: appIconPalette(activeCompany.id).foreground,
-                        borderColor: appIconPalette(activeCompany.id).border,
+                        backgroundColor: activeCompanyPalette.background,
+                        color: activeCompanyPalette.foreground,
+                        borderColor: activeCompanyPalette.border,
                       }}
                     >
                       {appMonogram(activeCompany.name)}
@@ -859,48 +860,14 @@ export function Stars() {
                   </div>
 
                   <div className="stars-controls-row">
-                    <form className="stars-search-wrap" role="search" onSubmit={event => event.preventDefault()}>
-                      <Search className="stars-search-icon" size={17} aria-hidden="true" />
-                      <input
-                        ref={searchInputRef}
-                        type="search"
-                        className="stars-search-input"
-                        aria-label={`搜索 ${activeCompany.name} 旗下项目`}
-                        placeholder={`搜索 ${activeCompany.name} 项目或子组织…`}
-                        value={queryText}
-                        onChange={event => setQueryText(event.target.value)}
-                        onKeyDown={event => {
-                          if (event.key === 'Escape' && queryText) {
-                            event.preventDefault()
-                            setQueryText('')
-                          }
-                        }}
-                      />
-                      {queryText && (
-                        <button
-                          type="button"
-                          className="stars-search-clear"
-                          aria-label="清空搜索关键词"
-                          onClick={() => setQueryText('')}
-                        >
-                          <X size={16} aria-hidden="true" />
-                        </button>
-                      )}
-                    </form>
-
-                    <div className="stars-sort-group" role="group" aria-label="公司项目排序">
-                      {sortOptions.map(option => (
-                        <button
-                          key={option.value}
-                          type="button"
-                          className={sort === option.value ? 'stars-sort-btn active' : 'stars-sort-btn'}
-                          aria-pressed={sort === option.value}
-                          onClick={() => setSort(option.value)}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
+                    <StarsSearchForm
+                      inputRef={searchInputRef}
+                      value={queryText}
+                      ariaLabel={`搜索 ${activeCompany.name} 旗下项目`}
+                      placeholder={`搜索 ${activeCompany.name} 项目或子组织…`}
+                      onChange={setQueryText}
+                    />
+                    <StarsSortGroup sort={sort} ariaLabel="公司项目排序" onChange={setSort} />
                   </div>
 
                   {showCompanySubOrgFilter && (
