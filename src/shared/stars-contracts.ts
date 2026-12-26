@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export const starsFreshMs = 30 * 60 * 1000
+export const starsFreshMs = 60 * 60 * 1000
 export const starsRetentionMs = 24 * 60 * 60 * 1000
 
 const httpUrlSchema = z.string().url().refine(value => {
