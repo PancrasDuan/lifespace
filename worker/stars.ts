@@ -14,6 +14,7 @@ const userAgent = 'lifespace-stars/1.0'
 const pageSize = 100
 const maxPages = 20
 const pageBodyLimit = 2_000_000
+const maxSnapshotChars = 2_000_000
 const pageTimeoutMs = 10_000
 const totalTimeoutMs = 25_000
 const usernamePattern = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/
@@ -21,6 +22,8 @@ const usernamePattern = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/
 export type StarsEnv = Partial<Pick<CloudflareEnv, 'GITHUB_USERNAME' | 'GITHUB_TOKEN' | 'STARS_READ_LIMITER' | 'HOROSCOPE_KV'>>
 
 const rawRepoSchema = z.object({
+  private: z.boolean().optional(),
+  visibility: z.string().optional(),
   id: z.number().int().positive(),
   name: z.string().min(1),
   full_name: z.string().min(1),
@@ -81,6 +84,8 @@ function sanitizeHomepage(value: string | null | undefined): string | null {
 
 function normalizeEntry(entry: z.infer<typeof rawEntrySchema>): StarRepo | null {
   const repo = 'repo' in entry ? entry.repo : entry
+  if (repo.private || (repo.visibility !== undefined && repo.visibility !== 'public')) return null
+  if (repo.private === undefined && repo.visibility === undefined) return null
   const starredAt = 'repo' in entry ? parseIsoTimestamp(entry.starred_at) : null
   const htmlUrl = sanitizeGithubUrl(repo.html_url)
   if (!htmlUrl) return null
@@ -237,7 +242,7 @@ export async function readStars(env: StarsEnv, params?: URLSearchParams): Promis
   }
 
   let snapshot: StarsResult | undefined
-  if (cached && cached.length <= 2_000_000) {
+  if (cached && cached.length <= maxSnapshotChars) {
     let parsed: unknown
     try {
       parsed = JSON.parse(cached)

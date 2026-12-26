@@ -148,6 +148,7 @@ try {
           starred_at: '2026-12-25T10:00:00Z',
           repo: {
             id: 42,
+            private: false,
             name: 'lifespace',
             full_name: 'PancrasDuan/lifespace',
             owner: { login: 'PancrasDuan' },

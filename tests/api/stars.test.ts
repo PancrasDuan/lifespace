@@ -16,6 +16,7 @@ function makeRawStar(id: number, overrides: Record<string, unknown> = {}) {
     starred_at: '2026-12-20T08:00:00Z',
     repo: {
       id,
+      private: false,
       name: `repo-${id}`,
       full_name: `google/repo-${id}`,
       owner: { login: 'google', type: 'Organization', avatar_url: 'https://avatars.githubusercontent.com/u/1342004?v=4' },
@@ -77,6 +78,9 @@ test('拉取星标并透传只读认证头，过滤多余字段与非法链接',
       makeRawStar(1, { homepage: 'vite.dev', topics: ['topic-0', ...Array.from({ length: 13 }, (_, i) => 'topic-' + i)] }),
       makeRawStar(2, { homepage: 'javascript:alert(1)', description: '  ', language: null, archived: true }),
       makeRawStar(3, { html_url: 'https://evil.example.com/phish' }),
+      makeRawStar(4, { private: true }),
+      makeRawStar(5, { visibility: 'internal' }),
+      makeRawStar(6, { private: undefined }),
     ])
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -95,6 +99,7 @@ test('拉取星标并透传只读认证头，过滤多余字段与非法链接',
   expect(body.truncated).toBe(false)
   expect(body.warning).toBeNull()
   expect(body.items).toHaveLength(2)
+  expect(JSON.parse(put.mock.calls[0][1])).toEqual(body)
   expect(body.items[0]).toMatchObject({
     id: 1,
     name: 'repo-1',
