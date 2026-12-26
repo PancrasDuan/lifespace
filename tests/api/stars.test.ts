@@ -1,9 +1,12 @@
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import app from './authenticated-app'
 import { starsResultSchema } from '../../src/shared/stars-contracts'
 
+const get = vi.fn<() => Promise<string | null>>()
+const put = vi.fn<(_key: string, value: string) => Promise<void>>()
 const env: Partial<CloudflareEnv> = {
   GITHUB_USERNAME: 'PancrasDuan',
+  HOROSCOPE_KV: { get, put } as unknown as KVNamespace,
   GITHUB_TOKEN: 'test-github-token',
   STARS_READ_LIMITER: { limit: async () => ({ success: true }) },
 }
@@ -13,6 +16,7 @@ function makeRawStar(id: number, overrides: Record<string, unknown> = {}) {
     starred_at: '2026-12-20T08:00:00Z',
     repo: {
       id,
+      private: false,
       name: `repo-${id}`,
       full_name: `google/repo-${id}`,
       owner: { login: 'google', type: 'Organization', avatar_url: 'https://avatars.githubusercontent.com/u/1342004?v=4' },
@@ -30,27 +34,13 @@ function makeRawStar(id: number, overrides: Record<string, unknown> = {}) {
   }
 }
 
-function createMemoryCache() {
-  const store = new Map<string, Response>()
-  const cache = {
-    async match(request: RequestInfo | URL) {
-      const key = typeof request === 'string' ? request : request instanceof URL ? request.href : request.url
-      return store.get(key)?.clone()
-    },
-    async put(request: RequestInfo | URL, response: Response) {
-      const key = typeof request === 'string' ? request : request instanceof URL ? request.href : request.url
-      store.set(key, response.clone())
-    },
-  }
-  return {
-    store,
-    storage: {
-      open: async () => cache,
-    },
-  }
-}
+beforeEach(() => {
+  get.mockReset().mockResolvedValue(null)
+  put.mockReset().mockResolvedValue(undefined)
+})
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -61,8 +51,9 @@ test('未配置或非法的 GitHub 用户名与限流器返回 503 且不请求�
 
   for (const brokenEnv of [
     {},
-    { GITHUB_USERNAME: '../bad', STARS_READ_LIMITER: env.STARS_READ_LIMITER },
-    { GITHUB_USERNAME: 'PancrasDuan' },
+    { ...env, GITHUB_USERNAME: '../bad' },
+    { ...env, HOROSCOPE_KV: undefined },
+    { ...env, STARS_READ_LIMITER: undefined },
   ]) {
     const response = await app.request('/api/stars', {}, brokenEnv)
     expect(response.status).toBe(503)
@@ -87,6 +78,9 @@ test('拉取星标并透传只读认证头，过滤多余字段与非法链接',
       makeRawStar(1, { homepage: 'vite.dev', topics: ['topic-0', ...Array.from({ length: 13 }, (_, i) => 'topic-' + i)] }),
       makeRawStar(2, { homepage: 'javascript:alert(1)', description: '  ', language: null, archived: true }),
       makeRawStar(3, { html_url: 'https://evil.example.com/phish' }),
+      makeRawStar(4, { private: true }),
+      makeRawStar(5, { visibility: 'internal' }),
+      makeRawStar(6, { private: undefined }),
     ])
   })
   vi.stubGlobal('fetch', fetchMock)
@@ -105,6 +99,7 @@ test('拉取星标并透传只读认证头，过滤多余字段与非法链接',
   expect(body.truncated).toBe(false)
   expect(body.warning).toBeNull()
   expect(body.items).toHaveLength(2)
+  expect(JSON.parse(put.mock.calls[0][1])).toEqual(body)
   expect(body.items[0]).toMatchObject({
     id: 1,
     name: 'repo-1',
@@ -167,9 +162,58 @@ test('支持分页聚合、去重并在达到 20 页上限时标记 truncated', 
   expect(truncatedBody.truncated).toBe(true)
 })
 
-test('边缘缓存命中跳过上游与限流，refresh=1 强制回源并在失败时回退快照', async () => {
-  const memoryCache = createMemoryCache()
-  vi.stubGlobal('caches', memoryCache.storage)
+test('KV 读取故障返回 503，不回源', async () => {
+  get.mockRejectedValue(new Error('test-github-token'))
+  const fetchMock = vi.fn()
+  vi.stubGlobal('fetch', fetchMock)
+  const response = await app.request('/api/stars', {}, env)
+  expect(response.status).toBe(503)
+  expect(await response.json()).toMatchObject({ error: { code: 'STARS_CACHE_UNAVAILABLE' } })
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+test('KV 写失败仅记录事件，仍返回合法结果', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  put.mockRejectedValue(new Error('test-github-token'))
+  vi.stubGlobal('fetch', async () => Response.json([makeRawStar(1)]))
+  const response = await app.request('/api/stars', {}, env)
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ cacheHit: false, items: [{ id: 1 }] })
+  expect(warn.mock.calls).toEqual([[JSON.stringify({ event: 'stars_cache_write_failed' })]])
+})
+
+test('损坏、超限、异用户、未来或非干净快照均按未命中处理', async () => {
+  vi.stubGlobal('fetch', async () => Response.json([]))
+  const clean = await (await app.request('/api/stars', {}, env)).json() as object
+  for (const value of [
+    '{', '{}', JSON.stringify(clean).padEnd(2_000_001),
+    ...[{ username: 'other' }, { fetchedAt: new Date(Date.now() + 60000).toISOString() },
+      { stale: true }, { cacheHit: true }, { warning: { code: 'x', message: 'x' } }]
+      .map(fields => JSON.stringify({ ...clean, ...fields })),
+  ]) {
+    get.mockResolvedValue(value)
+    expect(await (await app.request('/api/stars', {}, env)).json()).toMatchObject({ cacheHit: false })
+  }
+})
+
+test('满 1 小时重新限流，限流失败只回退到不足 24 小时的快照', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const start = Date.now()
+  vi.stubGlobal('fetch', async () => Response.json([]))
+  get.mockResolvedValue(await (await app.request('/api/stars', {}, env)).text())
+  const limited = { ...env, STARS_READ_LIMITER: { limit: async () => ({ success: false }) } }
+  for (const age of [3_600_000, 86_399_999]) {
+    vi.setSystemTime(start + age)
+    const response = await app.request('/api/stars', {}, limited)
+    expect(await response.json()).toMatchObject({ cacheHit: true, stale: true, warning: { code: 'STARS_RATE_LIMITED' } })
+  }
+  vi.setSystemTime(start + 86_400_000)
+  expect((await app.request('/api/stars', {}, limited)).status).toBe(429)
+})
+
+test('KV 缓存命中跳过上游与限流，refresh=1 强制回源并在失败时回退快照', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  put.mockImplementation(async (_key, value) => { get.mockResolvedValue(value) })
   const limiter = vi.fn(async () => ({ success: true }))
   let callCount = 0
   const fetchMock = vi.fn(async () => {
@@ -191,6 +235,9 @@ test('边缘缓存命中跳过上游与限流，refresh=1 强制回源并在失�
   expect(limiter).toHaveBeenCalledTimes(1)
   expect(fetchMock).toHaveBeenCalledTimes(1)
 
+  expect(get).toHaveBeenCalledWith('stars:v1:pancrasduan')
+  expect(put).toHaveBeenCalledWith('stars:v1:pancrasduan', JSON.stringify(first), { expirationTtl: 86400 })
+  vi.setSystemTime(Date.now() + 3_599_999)
   // 第二次走缓存，不触发上游与限流
   const second = starsResultSchema.parse(await (await app.request('/api/stars', {}, testEnv)).json())
   expect(second.cacheHit).toBe(true)
@@ -200,6 +247,9 @@ test('边缘缓存命中跳过上游与限流，refresh=1 强制回源并在失�
 
   // refresh=1 回源失败时，回退 24h 内旧快照并附带告警（不泄露 token）
   const refreshed = await app.request('/api/stars?refresh=1', {}, testEnv)
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(limiter).toHaveBeenCalledTimes(2)
+  expect(put).toHaveBeenCalledTimes(1)
   expect(refreshed.status).toBe(200)
   const refreshedText = await refreshed.text()
   expect(refreshedText).not.toContain('test-github-token')

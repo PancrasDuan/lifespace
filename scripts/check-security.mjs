@@ -148,6 +148,7 @@ try {
           starred_at: '2026-12-25T10:00:00Z',
           repo: {
             id: 42,
+            private: false,
             name: 'lifespace',
             full_name: 'PancrasDuan/lifespace',
             owner: { login: 'PancrasDuan' },
@@ -255,6 +256,7 @@ try {
     assert.equal(authCalls, 9, '运势缓存命中也必须逐次验证身份')
     assert.equal(horoscopeCalls, 1)
   }
+  const beforeStarsAuth = authCalls
   const starsUrl = 'https://lifespace.onepeace.cc.cd/api/stars'
   assert.equal((await runtime.dispatchFetch(starsUrl)).status, 401)
   assert.equal(starsCalls, 0)
@@ -266,9 +268,19 @@ try {
   const starsPayload = JSON.parse(starsText)
   assert.equal(starsPayload.cacheHit, false)
   assert.equal(starsPayload.items[0].fullName, 'PancrasDuan/lifespace')
+  assert.equal(authCalls, beforeStarsAuth + 1)
+  const starsNamespace = await runtime.getKVNamespace('HOROSCOPE_KV')
+  const storedStars = await starsNamespace.get('stars:v1:pancrasduan')
+  assert(storedStars, '星标快照未写入 KV')
+  assertClean(storedStars, '星标 KV 缓存')
+  assert.deepEqual(JSON.parse(storedStars), starsPayload)
+  assert.equal((await runtime.dispatchFetch(starsUrl)).status, 401)
+  assert.equal(authCalls, beforeStarsAuth + 1)
   const cachedStars = await runtime.dispatchFetch(starsUrl, { headers: authHeaders })
   assert.equal(cachedStars.status, 200)
-  assert.equal((await cachedStars.json()).cacheHit, true)
+  assert.equal(cachedStars.headers.get('Cache-Control'), 'no-store')
+  assert.deepEqual(await cachedStars.json(), { ...starsPayload, cacheHit: true })
+  assert.equal(authCalls, beforeStarsAuth + 2, '星标缓存命中也必须逐次验证身份')
   assert.equal(starsCalls, 1, '生产运行时星标缓存未命中')
   checks.push({ name: '生产构建在隔离运行时的公开路径、接口与缓存', passed: true })
   await runtime.dispose(); runtime = undefined

@@ -14,13 +14,16 @@ const userAgent = 'lifespace-stars/1.0'
 const pageSize = 100
 const maxPages = 20
 const pageBodyLimit = 2_000_000
+const maxSnapshotChars = 2_000_000
 const pageTimeoutMs = 10_000
 const totalTimeoutMs = 25_000
 const usernamePattern = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/
 
-export type StarsEnv = Partial<Pick<CloudflareEnv, 'GITHUB_USERNAME' | 'GITHUB_TOKEN' | 'STARS_READ_LIMITER'>>
+export type StarsEnv = Partial<Pick<CloudflareEnv, 'GITHUB_USERNAME' | 'GITHUB_TOKEN' | 'STARS_READ_LIMITER' | 'HOROSCOPE_KV'>>
 
 const rawRepoSchema = z.object({
+  private: z.boolean().optional(),
+  visibility: z.string().optional(),
   id: z.number().int().positive(),
   name: z.string().min(1),
   full_name: z.string().min(1),
@@ -81,6 +84,8 @@ function sanitizeHomepage(value: string | null | undefined): string | null {
 
 function normalizeEntry(entry: z.infer<typeof rawEntrySchema>): StarRepo | null {
   const repo = 'repo' in entry ? entry.repo : entry
+  if (repo.private || (repo.visibility !== undefined && repo.visibility !== 'public')) return null
+  if (repo.private === undefined && repo.visibility === undefined) return null
   const starredAt = 'repo' in entry ? parseIsoTimestamp(entry.starred_at) : null
   const htmlUrl = sanitizeGithubUrl(repo.html_url)
   if (!htmlUrl) return null
@@ -222,37 +227,41 @@ async function fetchGithubStars(username: string, token: string | undefined): Pr
 
 export async function readStars(env: StarsEnv, params?: URLSearchParams): Promise<StarsResult> {
   const username = env.GITHUB_USERNAME?.trim() ?? ''
-  if (!username || !usernamePattern.test(username)) {
+  const kv = env.HOROSCOPE_KV
+  if (!kv || !username || !usernamePattern.test(username)) {
     throw new ApiError('STARS_NOT_CONFIGURED', 'GitHub 星标来源尚未配置', 503)
   }
 
   const forceRefresh = params?.get('refresh') === '1'
-  const key = new Request(`https://lifespace.onepeace.cc.cd/__private-cache/stars-v1/${username.toLowerCase()}`)
-  let cache: Cache | undefined
-  let snapshot: StarsResult | undefined
-
+  const key = `stars:v1:${username.toLowerCase()}`
+  let cached: string | null
   try {
-    cache = typeof caches !== 'undefined' ? await caches.open('lifespace-stars-v1') : undefined
-    const cached = await cache?.match(key)
-    if (cached) {
-      const decoded = starsResultSchema.safeParse(await cached.json())
-      if (decoded.success) {
-        const age = Date.now() - Date.parse(decoded.data.fetchedAt)
-        if (
-          decoded.data.username.toLowerCase() === username.toLowerCase() &&
-          !decoded.data.cacheHit &&
-          !decoded.data.stale &&
-          decoded.data.warning === null &&
-          age >= 0 &&
-          age < starsRetentionMs
-        ) {
-          snapshot = decoded.data
-          if (!forceRefresh && age < starsFreshMs) return { ...snapshot, cacheHit: true }
-        }
+    cached = await kv.get(key)
+  } catch {
+    throw new ApiError('STARS_CACHE_UNAVAILABLE', '星标缓存暂时不可用，请稍后重试', 503)
+  }
+
+  let snapshot: StarsResult | undefined
+  if (cached && cached.length <= maxSnapshotChars) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(cached)
+    } catch {
+      // 损坏的快照按未命中处理。
+    }
+    const decoded = starsResultSchema.safeParse(parsed)
+    if (decoded.success) {
+      const data = decoded.data
+      const age = Date.now() - Date.parse(data.fetchedAt)
+      if (
+        data.username.toLowerCase() === username.toLowerCase() &&
+        !data.cacheHit && !data.stale && data.warning === null &&
+        age >= 0 && age < starsRetentionMs
+      ) {
+        snapshot = data
+        if (!forceRefresh && age < starsFreshMs) return { ...snapshot, cacheHit: true }
       }
     }
-  } catch {
-    /* 缓存不可用时，仍经过读取保护；不放开上游调用。 */
   }
 
   try {
@@ -276,9 +285,9 @@ export async function readStars(env: StarsEnv, params?: URLSearchParams): Promis
       items: fetched.items,
     }
     try {
-      await cache?.put(key, Response.json(normalized, { headers: { 'Cache-Control': 'public, max-age=86400' } }))
+      await kv.put(key, JSON.stringify(normalized), { expirationTtl: starsRetentionMs / 1000 })
     } catch {
-      /* 保存失败不影响本次经过校验的成功读取。 */
+      console.warn(JSON.stringify({ event: 'stars_cache_write_failed' }))
     }
     return normalized
   } catch (error) {
